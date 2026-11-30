@@ -1,0 +1,24 @@
+:root:has(>#root>.workspace-boot),:root:has(>body>#root>.workspace-boot) {scrollbar-gutter:auto;overflow:hidden;background:#191c1e;}
+body:has(>#root>.workspace-boot) {margin:0;overflow:hidden;}
+.workspace-boot {
+  position:fixed;inset:0;display:grid;place-items:center;width:100vw;min-height:100dvh;
+  background-color:#191c1e;color:#d7dcda;
+  background-image:radial-gradient(ellipse at 50% 45%,#30363855,transparent 65%),url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.045'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='%23888' filter='url(%23g)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+}
+.workspace-boot-symbols {width:28px;height:28px;overflow:visible;}
+.workspace-boot-symbol {transform-origin:16px 16px;opacity:0;animation:workspace-boot-cycle 1.5s ease-in-out infinite;}
+.workspace-boot-symbol:nth-child(2) {animation-delay:-1s;}
+.workspace-boot-symbol:nth-child(3) {animation-delay:-.5s;}
+@keyframes workspace-boot-cycle {
+  0%,29%,100% {opacity:0;transform:translateY(3px) scale(.9);}
+  6%,23% {opacity:1;transform:translateY(0) scale(1);}
+}
+@media(prefers-reduced-motion:reduce) {
+  .workspace-boot .workspace-boot-symbol {animation:workspace-boot-fade 1.5s ease-in-out infinite!important;transform:none;}
+  .workspace-boot .workspace-boot-symbol:nth-child(2) {animation-delay:-1s!important;}
+  .workspace-boot .workspace-boot-symbol:nth-child(3) {animation-delay:-.5s!important;}
+}
+@keyframes workspace-boot-fade {
+  0%,29%,100% {opacity:0;}
+  6%,23% {opacity:1;}
+}

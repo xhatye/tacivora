@@ -1,0 +1,21 @@
+name: Tacivora availability and backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: tacivora-monitor
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check service and recent verified backup
+        env:
+          TACIVORA_ORIGIN: https://www.tacivora.com
+          TACIVORA_MONITOR_SECRET: ${{ secrets.TACIVORA_MONITOR_SECRET }}
+        run: node check-monitor.mjs

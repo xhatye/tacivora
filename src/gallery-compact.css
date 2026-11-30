@@ -1,0 +1,25 @@
+/* Keep the product overview together on a desktop viewport. Full captures remain in the dialog. */
+.nv-site .pc-gallery{max-width:1120px;padding-block:24px;scroll-margin-top:0}
+.pc-gallery .nv-section-heading{display:flex;margin-bottom:24px;gap:32px;align-items:flex-end}
+.pc-gallery .nv-section-heading h2{font-size:32px;line-height:1.15;letter-spacing:-.045em;margin:8px 0 0}
+.pc-gallery .nv-section-heading>p{font-size:12px;line-height:1.8;max-width:288px;margin:0}
+.pc-gallery .nv-eyebrow{font-size:9px}
+.pc-gallery .pc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pc-gallery .pc-feature{grid-column:auto;height:clamp(192px,calc((100svh - 240px)/2),240px)}
+.pc-gallery .pc-feature-copy{padding:16px 24px;flex-shrink:0}
+.pc-gallery .pc-feature h3{font-size:18px;line-height:24px;letter-spacing:-.03em;margin:0 0 8px}
+.pc-gallery .pc-feature p{font-size:12px;line-height:20px;margin:0;max-width:none}
+.pc-gallery .pc-capture-button{flex:1;min-height:0;height:auto;display:flex;align-items:flex-start;justify-content:center;padding:0;margin:0}
+.pc-gallery .pc-capture-button>img{width:calc(100% - 32px);height:100%;margin:0 0 0 16px;max-width:none;object-fit:cover;object-position:50% 40%;border-radius:8px 0 0 0;transform:none}
+.pc-gallery .pc-feature-entretien .pc-capture-button>img{width:calc(100% - 32px);object-position:50% 46%;margin-left:16px}
+.pc-gallery .pc-feature-fiche .pc-capture-button>img{object-position:50% 48%}
+.pc-gallery .pc-feature-mobile .pc-capture-button{padding-top:8px}
+.pc-gallery .pc-feature-mobile .pc-phone-asset{width:120px;transform:none}
+.pc-gallery .pc-expand{right:8px;bottom:8px;padding:8px;font-size:9px;gap:8px}
+.pc-gallery .pc-expand svg{width:12px;height:12px}
+.pc-gallery .pc-gallery-footer{padding-top:16px;gap:24px}
+.pc-gallery .pc-gallery-footer p{font-size:9px;line-height:16px;max-width:656px}
+.pc-gallery .pc-gallery-footer .nv-text-link{font-size:11px}
+@media(min-width:701px) and (max-width:1000px){.nv-site .pc-gallery{padding-block:16px}.pc-gallery .nv-section-heading h2{font-size:28px}.pc-gallery .nv-section-heading>p{max-width:224px;font-size:11px}.pc-gallery .pc-feature-copy{padding:16px}.pc-gallery .pc-feature h3{font-size:17px}.pc-gallery .pc-feature p{font-size:11px;line-height:18px}.pc-gallery .pc-gallery-footer p{max-width:480px}}
+@media(max-width:700px){.nv-site .pc-gallery{padding-block:40px}.pc-gallery .nv-section-heading{display:block;margin-bottom:24px}.pc-gallery .nv-section-heading h2{font-size:28px;line-height:1.2}.pc-gallery .nv-section-heading>p{font-size:12px;max-width:440px;margin-top:16px}.pc-gallery .pc-grid{grid-template-columns:1fr;gap:16px}.pc-gallery .pc-feature{height:304px}.pc-gallery .pc-feature-copy{padding:24px}.pc-gallery .pc-feature h3{font-size:20px;line-height:24px}.pc-gallery .pc-feature p{font-size:12px;line-height:20px}.pc-gallery .pc-feature-mobile .pc-phone-asset{width:160px}.pc-gallery .pc-gallery-footer{display:block}.pc-gallery .pc-gallery-footer p{font-size:10px;line-height:18px}.pc-gallery .pc-gallery-footer a{margin-top:16px}}
+@media(max-width:360px){.pc-gallery .nv-section-heading h2{font-size:26px}.pc-gallery .pc-feature-copy{padding:16px}.pc-gallery .pc-feature h3{font-size:18px}}

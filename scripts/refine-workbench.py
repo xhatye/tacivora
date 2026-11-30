@@ -1,0 +1,20 @@
+from pathlib import Path
+p=Path('src/App.tsx');s=p.read_text(encoding='utf-8')
+s="import SectionGuide from './SectionGuide';\nimport {ProductIcon} from './ProductIcon';\nimport './workbench-panels.css';\n"+s
+s=s.replace("const [fromVat,setFromVat]", "const [sideChat,setSideChat]=useState(false);\n  const [fromVat,setFromVat]")
+s=s.replace('items:NAV_ITEMS.slice(0,4)',"items:NAV_ITEMS.filter(i=>['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))").replace('items:NAV_ITEMS.slice(4)',"items:NAV_ITEMS.filter(i=>!['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))")
+s=s.replace('<item.icon size={18} strokeWidth={1.65} aria-hidden="true"/>', '<ProductIcon icon={item.icon} tone={item.key===\'matrix\'?\'violet\':item.key===\'review\'?\'amber\':item.key===\'clients\'?\'blue\':\'neutral\'}/>')
+s=s.replace('<div className="topbar-actions">','<div className="topbar-actions"><SectionGuide view={view} user={state.user.id}/>{view!==\'assistant\'&&<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}')
+s=s.replace('<div className="workspace-main" inert={mobileNav}', '<div className="workspace-main" data-side-chat={sideChat&&view!==\'assistant\'||undefined} inert={mobileNav}')
+s=s.replace('    <GuidedTour key=', '''    {sideChat&&view!=='assistant'&&<aside className="workspace-side-chat" aria-label="Chat latéral"><header><strong>Chat</strong><button aria-label="Fermer le chat latéral" onClick={()=>setSideChat(false)}><X size={18}/></button></header><DossierAssistant key={'side:'+state.user.id+':'+(clientId||'cabinet')} data={state} initialClientId={clientId||undefined} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}/></aside>}
+    <GuidedTour key=''')
+p.write_text(s,encoding='utf-8')
+p=Path('src/MatrixWorkspace.tsx');s=p.read_text(encoding='utf-8');s="import {FileBadge} from './ProductIcon';\n"+s
+s=s.replace('const generation=useRef(0)',"const [density,setDensity]=useState('standard');\n const generation=useRef(0)")
+s=s.replace('<section className="mx-workspace">','<section className="mx-workspace" data-density={density}>')
+start=s.index('<label>Ouvrir<select');end=s.index('</div></details>',start)
+s=s[:start]+'''{saved.length>0&&<div className="mx-saved-list"><strong>Mes matrices enregistrées</strong>{saved.map(value=><button key={value.id} onClick={()=>change(value,true)}>{value.name}</button>)}</div>}<div className="mx-models"><strong>Modèle de colonnes</strong>{Object.entries(presets).map(([name,questions])=><button key={name} disabled={running} onClick={()=>change({...config,columns:columns(questions)})}>{name}</button>)}</div><div className="mx-engine"><strong>Analyse</strong><button aria-pressed={engine==='documentary'} disabled={running} onClick={()=>{setEngine('documentary');setResults({})}}>Recherche dans les documents</button>{!data.demo&&data.ai?.enabled?<button aria-pressed={engine==='ai'} disabled={running} onClick={()=>{setEngine('ai');setResults({})}}>Synthèse avec l’IA</button>:<p>{data.demo?'La démo utilise la recherche dans les documents.':'Activez l’IA dans les paramètres du cabinet pour générer des synthèses.'}</p>}</div>'''+s[end:]
+s=s.replace('<details className="mx-options">','<div className="mx-density" role="group" aria-label="Hauteur des lignes">{[[\'compact\',\'Compact\'],[\'standard\',\'Standard\'],[\'expanded\',\'Détaillé\']].map(([value,label])=><button key={value} aria-label={label} aria-pressed={density===value} onClick={()=>setDensity(value)}>{value===\'compact\'?\'≡\':value===\'standard\'?\'☷\':\'▤\'}</button>)}</div><details className="mx-options">')
+s=s.replace('<th>Dossier / document</th><th className="mx-sources-heading">Sources</th>','<th><FolderClosed size={14}/> Dossier / document</th><th className="mx-sources-heading"><FileText size={14}/> Sources</th>')
+s=s.replace('<FileText size={13}/><span>{source.name}</span>','<FileBadge name={source.name} type={source.type}/><span>{source.name}</span>')
+p.write_text(s,encoding='utf-8')

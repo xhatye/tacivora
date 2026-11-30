@@ -1,0 +1,5 @@
+/* Screen coordinates follow the supplied 800 × 489 PNG; its frame is unmodified. */
+.pc-macbook{position:relative;isolation:isolate;width:100%;aspect-ratio:800/489;filter:drop-shadow(0 24px 24px #24262b18)}
+.pc-macbook-frame{position:relative;z-index:2;display:block;width:100%;height:auto;pointer-events:none}
+/* The transparent screen spans x=75..724, y=21..438. Extend beneath its opaque bezel. */
+.pc-macbook-screen{position:absolute;z-index:1;left:9.25%;top:4.09%;width:81.5%;height:85.89%;object-fit:cover;object-position:center top}

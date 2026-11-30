@@ -1,0 +1,25 @@
+.workspace-glyph-region {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.workspace-glyphs {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  user-select: none;
+  background-repeat: repeat;
+  background-size: 672px 418px;
+  mask-image: radial-gradient(ellipse 232px 172px at var(--glow-x, 50%) var(--glow-y, 50%), black, rgb(0 0 0 / .58) 46%, transparent);
+  opacity: 0;
+}
+.workspace-glyph-fill { inset: 0; }
+.workspace-main > .workspace-glyph-region { margin-inline: clamp(18px, 3vw, 40px); }
+.workspace-glyph-gutter { inset-block: var(--desk-topbar-height) 0; width: max(14px, calc((100% - 1560px) / 2)); }
+.workspace-glyph-gutter.start { inset-inline-start: 0; }
+.workspace-glyph-gutter.end { inset-inline-end: 0; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .workspace-glyphs { display: block; transition: opacity 180ms ease; }
+  .workspace-glyphs[data-lit] { opacity: .34; }
+  .tc-workbench[data-theme='dark'] .workspace-glyphs[data-lit] { opacity: .64; }
+}

@@ -1,0 +1,18 @@
+{
+  "at": "2026-10-28T17:24:54.186Z",
+  "mode": "fictional-only",
+  "calls": [
+    {
+      "purpose": "followup",
+      "status": "verified",
+      "questions": 2,
+      "evidence": true
+    },
+    {
+      "purpose": "transcribe",
+      "status": "verified",
+      "durationSeconds": 6.405,
+      "transcript": "sassi est un dossier fictif Julie collecte les pièces chocs vendredi"
+    }
+  ]
+}

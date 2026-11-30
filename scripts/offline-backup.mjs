@@ -1,0 +1,10 @@
+import {list,get} from '@vercel/blob';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {openSnapshot} from '../server/backup.mjs';
+const copies=(await list({prefix:'tacivora-backups/',limit:1000})).blobs.filter(b=>b.pathname.endsWith('.enc.json')).sort((a,b)=>new Date(b.uploadedAt)-new Date(a.uploadedAt));
+if(!copies.length)throw new Error('Aucune copie chiffrée disponible.');
+const remote=await get(copies[0].url,{access:'private',useCache:false});if(remote?.statusCode!==200)throw new Error('Copie privée inaccessible.');
+const envelope=await new Response(remote.stream).json(),snapshot=openSnapshot(envelope,process.env.TACIVORA_BACKUP_KEY);
+mkdirSync(new URL('../.recovery/offline/',import.meta.url),{recursive:true});writeFileSync(new URL('../.recovery/offline/latest.enc.json',import.meta.url),JSON.stringify(envelope));
+const report={createdAt:new Date().toISOString(),snapshotAt:snapshot.createdAt,offlineCopyCreated:true,decryptionVerified:true,keyPrinted:false,keySource:'Windows-DPAPI-CurrentUser'};
+writeFileSync(new URL('../../offline-recovery-result.json',import.meta.url),JSON.stringify(report,null,2));console.log(JSON.stringify(report));

@@ -1,0 +1,133 @@
+{
+  "version": "2026-11-21.2",
+  "title": "Accord de traitement des données du cabinet",
+  "operator": {
+    "name": "Marcus Bonnafis EI",
+    "siren": "940355274",
+    "address": "27 rue de la Paix, 95870 Bezons, France",
+    "contact": "tacivora@protonmail.com"
+  },
+  "scope": "Consignes de passation et contacts professionnels nécessaires ; mode documentaire, sans traitement IA ni connecteur externe de dossiers réels.",
+  "sections": [
+    {
+      "title": "1. Parties et prise d’effet",
+      "paragraphs": [
+        "Le cabinet identifié dans le formulaire d’acceptation agit comme responsable du traitement pour ses contenus. Marcus Bonnafis EI, exploitant de Tacivora, agit comme sous-traitant. L’identité professionnelle, l’adresse, le représentant et le contact des données du cabinet sont annexés à l’acceptation conservée dans son espace.",
+        "L’accord encadre les opérations décrites ci-dessous à compter de l’acceptation par un représentant habilité. Il ne crée pas d’abonnement et ne remplace pas les conditions de vente. Le dépôt de dossiers réels reste subordonné à une confirmation distincte de mise en service par Tacivora. Tant que l’espace est indiqué en préparation, seuls des exemples fictifs peuvent être utilisés."
+      ]
+    },
+    {
+      "title": "2. Objet, opérations et instructions",
+      "paragraphs": [
+        "Le service organise la transmission de consignes entre membres autorisés d’un cabinet comptable : entretiens, sources textuelles, préparation documentaire de fiches, relecture, recherche, questions et actions de reprise. Les opérations comprennent la collecte, le stockage, la consultation, la modification, le versionnage, l’export, la sauvegarde et l’effacement nécessaires à ce service.",
+        "Le cabinet définit les dossiers et membres habilités dans son espace. Il ne transmet que les données nécessaires à la passation : habitudes de travail, contrôles, actions, références documentaires et coordonnées professionnelles utiles. Les personnes concernées peuvent être ses collaborateurs et les interlocuteurs professionnels de ses clients. Le périmètre complémentaire déclaré dans le formulaire doit rester dans ces limites.",
+        "Sont exclus du périmètre standard les mots de passe de tiers, codes et accès bancaires, pièces d’identité, données de santé, autres catégories particulières de données et documents personnels non nécessaires. Les originaux et archives comptables légales restent dans les outils du cabinet. Tacivora ne remplace ni la GED, ni le logiciel de production, ni le jugement du professionnel.",
+        "Tacivora traite les contenus sur les instructions documentées du cabinet, y compris pour les transferts, sauf obligation légale applicable. Il informe alors le cabinet avant le traitement lorsque cela est permis. Il signale une instruction qui lui paraît contraire aux règles de protection des données et suspend l’opération litigieuse le temps de l’examiner. Les contenus ne sont pas réutilisés pour la publicité, la vente de données ou l’entraînement de modèles par Tacivora."
+      ]
+    },
+    {
+      "title": "3. Mode documentaire et IA",
+      "paragraphs": [
+        "Ce périmètre couvre le mode documentaire. L’IA, la transcription et les connecteurs externes ne sont pas autorisés pour les dossiers réels par cet accord. Une éventuelle extension nécessite une annexe distincte décrivant les prestataires, données, finalités, conservation, transferts et contrôles. Les essais IA sur données fictives restent distincts et ne valent pas autorisation d’un traitement réel."
+      ]
+    },
+    {
+      "title": "4. Confidentialité et mesures de sécurité",
+      "paragraphs": [
+        "Tacivora limite les habilitations au besoin d’intervention et soumet les personnes autorisées à une obligation de confidentialité. Le cabinet utilise des comptes individuels et attribue ou retire les accès lors des changements de fonction et départs.",
+        "Les mesures applicatives comprennent les contrôles serveur de cabinet, rôle et dossier, les connexions chiffrées avec vérification des certificats, les contrôles de version, les limites de requêtes et la relecture par une autre personne avant publication. Les réponses documentaires restent rattachées aux fiches autorisées et à leurs sources.",
+        "Les copies applicatives sont privées et chiffrées avec une clé séparée. La base et l’API de l’espace cabinet utilisent la région Paris de Supabase. Cloudflare Pages diffuse le site et les fichiers de l’interface. Le navigateur adresse les demandes concernant les dossiers directement à Supabase. Les copies chiffrées sont stockées séparément sur Netlify, à Francfort. La localisation de la base ne garantit pas une résidence européenne de tous les traitements. Des contrôles de fraîcheur des copies, des restaurations et des alertes sont organisés. Les copies applicatives ne restaurent pas les comptes d’authentification et d’infrastructure. Aucun taux de disponibilité garanti ni permanence 24 h/24 n’est inclus.",
+        "Tacivora examine les mesures en fonction des risques et fournit sur demande des informations et preuves datées pertinentes. Les protections annoncées ne constituent pas une certification de Tacivora."
+      ]
+    },
+    {
+      "title": "5. Prestataires et transferts",
+      "paragraphs": [
+        "Le cabinet autorise de manière générale et écrite les prestataires nécessaires décrits dans l’annexe ci-dessous pour les opérations qui les concernent. Tacivora impose les obligations pertinentes de protection des données à ses sous-traitants ultérieurs et demeure responsable de leur exécution dans les conditions applicables.",
+        "Tacivora informe le contact des données du cabinet au moins trente jours avant l’ajout ou le remplacement d’un prestataire qui traite ses contenus. Le cabinet peut présenter une objection motivée pendant ce délai. Les parties recherchent une solution ; à défaut, le traitement concerné ne peut se poursuivre avec le nouveau prestataire et le cabinet peut organiser sa sortie pour ce périmètre.",
+        "Tout transfert hors de l’Espace économique européen doit être couvert par le mécanisme applicable au prestataire et au flux, et les mesures complémentaires nécessaires. Les liens vers les accords et listes de prestataires sont fournis pour la transparence ; ils ne constituent pas, à eux seuls, une preuve de résidence européenne, de certification ou de finalisation du compte Tacivora."
+      ]
+    },
+    {
+      "title": "6. Assistance, droits et incidents",
+      "paragraphs": [
+        "Le contact des données du cabinet et tacivora@protonmail.com sont les contacts de cet accord. Les messages de support ne doivent pas contenir de dossier client ni de secret. Le cabinet reste responsable de l’information des personnes et des bases légales de ses traitements ; Tacivora l’assiste, compte tenu du service et des informations disponibles, pour les droits, la sécurité, les analyses d’impact et les éventuelles consultations préalables.",
+        "Tacivora transmet sans retard indu les demandes de droits relatives aux contenus du cabinet et agit selon ses instructions. Les comptes, la sécurité technique, la facturation et les messages gérés pour les finalités propres de l’exploitant sont décrits séparément dans la notice de confidentialité.",
+        "Après connaissance d’une violation de données, Tacivora informe le cabinet sans retard indu. L’information initiale est complétée progressivement avec la nature de l’incident, les personnes et données concernées, les conséquences probables, le contact et les mesures prises ou proposées. L’absence d’un rapport final ne retarde pas l’alerte initiale. Le cabinet décide des notifications qui lui incombent ; Tacivora l’assiste et conserve une chronologie proportionnée."
+      ]
+    },
+    {
+      "title": "7. Durée, restitution et effacement",
+      "paragraphs": [
+        "Le traitement dure pendant l’utilisation de l’espace puis pendant les opérations de sortie demandées par le cabinet. Le cabinet réexamine les contenus au moins chaque trimestre et retire les informations qui ne sont plus nécessaires. Il peut demander un export et l’effacement via les fonctions administrateur ou le contact des données.",
+        "À la fin du service, le cabinet choisit la restitution ou la suppression de ses contenus. Tacivora organise la sortie avec lui, normalement sous trente jours à compter d’une instruction complète et vérifiée, sauf conservation légalement requise et identifiée. L’export applicatif est disponible en format structuré ; les membres restent responsables des copies qu’ils ont téléchargées.",
+        "Les sauvegardes chiffrées suivent un objectif de conservation de sept jours et sont purgées après une nouvelle copie vérifiée ; un échec peut retarder la purge et nécessite une intervention. Elles ne sont pas utilisées pour une autre finalité. Lors d’une restauration, les demandes d’effacement et retraits postérieurs à la copie sont réappliqués avant remise en service.",
+        "L’effacement du cabinet ne supprime pas automatiquement les comptes Clerk, les exports téléchargés ou les pièces de facturation. Les invitations expirent après sept jours ; le nettoyage des invitations expirées depuis trente jours et du journal de plus de cent quatre-vingts jours est proposé à l’administrateur. Les règles actuelles et leurs limites sont précisées dans la notice de confidentialité."
+      ]
+    },
+    {
+      "title": "8. Information et audits",
+      "paragraphs": [
+        "Tacivora fournit les informations nécessaires pour démontrer le respect des obligations de cet accord et permet les audits, y compris inspections, du cabinet ou de son auditeur mandaté, et y contribue. Les modalités sont organisées de façon proportionnée, en protégeant la sécurité et les informations des autres cabinets sans empêcher un contrôle nécessaire. Les constats et corrections sont consignés.",
+        "La version acceptée, les coordonnées déclarées, l’identifiant du compte administrateur, l’horodatage serveur et une empreinte de l’accord sont conservés dans un reçu téléchargeable. Ce reçu atteste l’enregistrement de l’acceptation dans Tacivora ; ce n’est pas une signature électronique qualifiée ni une attestation de mise en service réelle. Une nouvelle version nécessite une nouvelle acceptation pour cette version."
+      ]
+    }
+  ],
+  "providers": [
+    {
+      "name": "Supabase",
+      "purpose": "Base PostgreSQL et API de l’espace cabinet : contenus de passation, autorisations et métadonnées du cabinet.",
+      "location": "Paris pour la base et l’exécution de l’API des dossiers. Acheminement et autres interventions selon les accords applicables.",
+      "dpa": "https://supabase.com/legal/dpa",
+      "subprocessors": "https://supabase.com/legal/subprocessors",
+      "dpaLabel": "Accord de traitement",
+      "subprocessorsLabel": "Sous-traitants du prestataire"
+    },
+    {
+      "name": "Cloudflare",
+      "purpose": "Diffusion du site public et des fichiers statiques de l’interface. Les demandes portant sur les dossiers sont adressées par le navigateur directement à Supabase.",
+      "location": "Réseau de diffusion mondial. Les traitements techniques suivent les conditions du service.",
+      "dpa": "https://www.cloudflare.com/cloudflare-customer-dpa/",
+      "subprocessors": "https://www.cloudflare.com/trust-hub/",
+      "dpaLabel": "Accord de traitement",
+      "subprocessorsLabel": "Centre de confiance"
+    },
+    {
+      "name": "Netlify",
+      "purpose": "Stockage des copies privées et chiffrées pour la sauvegarde et la restauration.",
+      "location": "Stockage configuré à Francfort. Autres traitements techniques selon les conditions du service.",
+      "dpa": "https://www.netlify.com/pdf/netlify-dpa.pdf",
+      "subprocessors": "https://www.netlify.com/trust-center/",
+      "dpaLabel": "Accord de traitement",
+      "subprocessorsLabel": "Centre de confiance et sous-traitants"
+    },
+    {
+      "name": "Clerk",
+      "purpose": "Comptes, identités professionnelles et messages d’authentification ; aucun contenu de dossier envoyé par l’application à Clerk.",
+      "location": "Traitements internationaux selon les accords et garanties applicables.",
+      "dpa": "https://clerk.com/legal/dpa",
+      "subprocessors": "https://clerk.com/legal/subprocessors",
+      "dpaLabel": "Accord de traitement",
+      "subprocessorsLabel": "Sous-traitants du prestataire"
+    },
+    {
+      "name": "Checkly",
+      "purpose": "Surveillance technique de disponibilité et de fraîcheur ; pas de contenu de dossier transmis par les moniteurs Tacivora.",
+      "location": "Sondes configurées à Francfort ; service et alertes selon les conditions du prestataire.",
+      "dpa": "https://www.checklyhq.com/terms/",
+      "subprocessors": "https://www.checklyhq.com/privacy/",
+      "dpaLabel": "Conditions du service",
+      "subprocessorsLabel": "Confidentialité"
+    }
+  ],
+  "references": [
+    {
+      "title": "RGPD, article 28 — CNIL",
+      "url": "https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre4"
+    },
+    {
+      "title": "Contrats responsable et sous-traitant — CNIL",
+      "url": "https://www.cnil.fr/fr/clauses-contractuelles-types-entre-responsable-de-traitement-et-sous-traitant"
+    }
+  ]
+}

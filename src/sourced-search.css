@@ -1,0 +1,245 @@
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .bottom-search { padding-bottom: 0; }
+.dossier-assistant .bottom-search .home-search-matches {
+  inset: auto -1px calc(100% + 8px);
+  max-height: min(172px, 32dvh);
+  margin: 0;
+  overscroll-behavior: contain;
+}
+.dossier-assistant .sourced-search-note { margin: 8px 16px 16px; text-align: center; font-size: 10px; color: var(--ui-muted); }
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .page-heading h1 { font-size: clamp(28px, 3vw, 40px); }
+.chat-context-name { display:flex;align-items:center;gap:8px;margin:0;padding:6px 5px;color:var(--ui-text);font-size:14px;font-weight:650; }
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-context .context-info {
+  margin-top: 12px;
+  padding-top: 12px;
+  background: transparent;
+}
+.dossier-assistant .chat-reply { color: var(--ui-text); }
+.dossier-assistant .chat-reply .answer-text { margin: 0 0 8px; white-space: pre-wrap; }
+.chat-sources,.chat-passages { list-style: none; margin: 0; padding: 0; }
+.chat-sources { display: flex; flex-wrap: wrap; gap: 5px; }
+.chat-sources li { max-width: 100%; }
+.chat-passages { display: grid; gap: 14px; }
+.chat-passages p { margin: 0 0 4px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-source-link {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 7px;
+  background: var(--ui-surface);
+  text-align: start;
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-source-link > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  background: transparent;
+  color: var(--ui-secondary);
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-source-link:hover { background: var(--ui-hover); }
+.chat-answer-tools { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.tc-workbench .dossier-assistant .chat-answer-tools button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ui-muted);
+}
+.tc-workbench .dossier-assistant .chat-answer-tools button:is(:hover,:focus-visible,[aria-pressed='true']) {
+  background: var(--ui-accent-bg);
+  color: var(--ui-accent);
+}
+.tc-workbench .dossier-assistant .chat-answer-tools .chat-clarify {
+  display:inline-flex;align-items:center;gap:6px;
+  width:auto;padding-inline:7px;font-size:12px;text-align:start;
+}
+.chat-clarify svg { flex:none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dossier-assistant .chat-answer-tools button,.dossier-assistant .chat-source-link { transition: background-color 140ms ease, color 140ms ease, transform 100ms ease; }
+  .dossier-assistant .chat-answer-tools button:active,.dossier-assistant .chat-source-link:active { transform: scale(.96); }
+}
+@media (max-width: 900px) {
+  .dossier-assistant .chat-context-column { display: none; }
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-chat { border-radius: 15px; }
+  .tc-workbench .dossier-assistant .chat-answer-tools button { width: 38px; height: 38px; }
+}
+
+@media (min-height: 560px) {
+  :root:has(.tc-workbench[data-view='assistant']) {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  .app-shell.sw-workspace.tc-workbench[data-view='assistant'] .workspace-main { height: 100dvh; }
+}
+.app-shell.sw-workspace.tc-workbench[data-view='assistant'] #main-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  padding-top: clamp(14px, 2.4vh, 26px);
+  padding-bottom: 0;
+}
+.app-shell.sw-workspace.tc-workbench[data-view='assistant'] .workspace-footer { display: none; }
+.tc-workbench .dossier-assistant {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.tc-workbench .dossier-assistant .page-heading { flex: none; margin-bottom: 14px; }
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-layout {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(12px, 1.6vw, 24px);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.chat-context-column { display: flex; flex-direction: column; min-width: 0; }
+.chat-history {
+  display:grid;
+  gap:4px;
+  margin-bottom:14px;
+}
+.tc-workbench .chat-history > .button {width:100%;justify-content:start;gap:8px;}
+.chat-history h2 {margin:8px 8px 2px;font-size:12px;font-weight:650;color:var(--ui-muted);}
+.chat-history p {margin:0;padding:6px 8px;color:var(--ui-muted);font-size:12px;}
+.tc-workbench .chat-history-row {
+  display:flex;align-items:center;gap:8px;
+  min-width:0;width:100%;padding:6px 8px;
+  background:transparent;color:var(--ui-text);
+  text-align:left;border:1px solid transparent;border-radius:8px;
+  cursor:pointer;
+}
+.chat-history-row > svg {flex:none;color:var(--ui-muted);}
+.chat-history-row > span {min-width:0;display:grid;gap:1px;}
+.chat-history-row strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:630;}
+.chat-history-row small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-muted);font-size:11px;}
+.chat-history-row time {margin-inline-start:auto;flex:none;color:var(--ui-muted);font-size:10px;white-space:nowrap;}
+.tc-workbench .chat-history-row:hover {background:var(--ui-hover);}
+.tc-workbench .chat-history-row[aria-current='true'] {background:var(--ui-accent-bg);border-color:var(--ui-accent-border);}
+.tc-workbench .chat-history-more {
+  display:flex;align-items:center;justify-content:space-between;
+  padding:5px 8px;border-radius:7px;color:var(--ui-muted);
+  background:transparent;font-size:12px;text-align:left;cursor:pointer;
+}
+.tc-workbench .chat-history-more:hover {background:var(--ui-hover);color:var(--ui-text);}
+.chat-history-mobile {display:none;}
+.chat-progress{display:flex;align-items:center;gap:9px;margin-block:10px;color:var(--ui-muted);font-size:13px;}
+.chat-progress-dots{display:inline-flex;align-items:center;gap:3px;flex:none;}
+.chat-progress-dots i{width:4px;height:4px;background:var(--ui-accent);border-radius:50%;}
+.chat-revision-before{color:var(--ui-secondary);margin-block:0 12px;}
+.chat-revision-before summary{cursor:pointer;}
+.chat-revision-before p{margin:8px 0;white-space:pre-wrap;}
+@media (prefers-reduced-motion:no-preference){
+  .chat-progress-dots i{animation:chat-progress-dot 1s ease-in-out infinite alternate;}
+  .chat-progress-dots i:nth-child(2){animation-delay:140ms;}
+  .chat-progress-dots i:nth-child(3){animation-delay:280ms;}
+  .chat-reply{animation:chat-reply-in 180ms ease-out both;}
+}
+@keyframes chat-progress-dot{from{opacity:.35;transform:translateY(1px);}to{opacity:1;transform:translateY(-1px);}}
+@keyframes chat-reply-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+@media (max-width:900px) {
+  .chat-history-mobile {display:flex;gap:6px;}
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-layout {grid-template-columns:minmax(0,1fr);}
+}
+@media (min-width:901px) and (max-height:660px) {
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-context {padding:8px;}
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-context .context-info {margin-top:4px;padding-top:4px;}
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-context {
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-surface);
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-chat {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  max-height: none;
+  padding: clamp(16px, 4vh, 38px) min(3vw, 32px) 16px;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior-y: contain;
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-messages > :is(.exchange, .chat-welcome) {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-welcome h2 {
+  margin-bottom: 10px;
+  font-size: clamp(18px, 2vw, 24px);
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-welcome .suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-welcome .suggestions > button {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: var(--ui-surface);
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-welcome .suggestions > button:hover {
+  color: var(--ui-accent);
+  background: var(--ui-accent-bg);
+}
+.app-shell.sw-workspace.tc-workbench .dossier-assistant .bottom-search {
+  flex: 0 0 auto;
+  padding: 8px min(3vw, 32px) 0;
+  border: 0;
+  background: transparent;
+}
+.dossier-assistant .sourced-search-note { flex: none; }
+.dossier-assistant .sourced-search-note {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;}
+.tc-workbench .sourced-search-note .chat-usage-link {padding:2px 0;min-height:24px;font-size:11px;}
+.dossier-assistant .bottom-search:last-child { padding-bottom: 16px; }
+.dossier-assistant .citation-preview { overflow-y: auto; }
+.chat-blank-space {
+  width: 100%;
+  margin-inline: auto;
+}
+.chat-context-blank { margin-top: 12px; }
+.chat-glyphs-left,.chat-glyphs-right { inset-block: 0; width: max(0px, calc((100% - 916px) / 2)); }
+.chat-glyphs-left { inset-inline-start: 0; }
+.chat-glyphs-right { inset-inline-end: 0; }
+@media (max-width: 1349px) {
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-layout.has-citation-preview {
+    grid-template-rows: minmax(0, 1fr) minmax(0, min(32dvh, 260px));
+    gap: 8px;
+  }
+}
+@media (max-height: 559px) {
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .assistant-layout {
+    grid-template-rows: auto;
+    min-height: 360px;
+  }
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-messages {
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+  .app-shell.sw-workspace.tc-workbench .dossier-assistant .citation-preview { max-height: 260px; }
+}

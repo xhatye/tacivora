@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face{font-family:Mona;src:url(../public/fonts/MonaSansVF.woff2) format("woff2");font-weight:100 900;font-display:block}
+*{box-sizing:border-box}
+body{margin:0;background:#eff3f9;color:#14263e;font:16px/1.36 Mona,Arial,sans-serif}
+.demo{position:relative;width:480px;height:300px;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 90% 4%,#ffe4c9 0,transparent 62%),radial-gradient(ellipse at 2% 95%,#dce9fa 0,transparent 62%),#f2f5fa}
+[data-scene="readiness"]{background:radial-gradient(ellipse at 100% 0,#ffe9cc 0,transparent 61%),radial-gradient(ellipse at 13% 97%,#e0eafd 0,transparent 64%),#f2f5fa}
+[data-scene="cover"]{background:radial-gradient(ellipse at 92% 100%,#ffead8 0,transparent 61%),radial-gradient(ellipse at 0 0,#e0eaff 0,transparent 58%),#f4f5fa}
+.window{width:436px;height:254px;overflow:hidden;border:1px solid #ccd9eb;border-radius:17px;background:#fff;box-shadow:0 11px 22px #24437e16}
+.chrome{height:36px;display:grid;grid-template-columns:70px 1fr 70px;align-items:center;justify-items:center;padding:0 11px;border-bottom:1px solid #dce4ef;background:#f2f5fa}
+.dots{display:flex;gap:5px;justify-self:start}.dots i{width:7px;height:7px;border-radius:50%;background:#ee8178}.dots i:nth-child(2){background:#edbd59}.dots i:nth-child(3){background:#67b88d}
+.address{border:1px solid #dae3f0;background:white;border-radius:6px;padding:2px 11px;color:#455e80;font-size:11px;font-weight:620;white-space:nowrap}
+.demo-label{justify-self:end;margin-right:30px;color:#455e80;font-size:11px;font-weight:650}
+.body{display:grid;grid-template-rows:auto 1fr auto;gap:8px;height:217px;padding:12px 15px}
+.header{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:8px}
+.header svg{width:17px;height:17px}
+.icon{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:#e9effd;color:#2459cf}
+.header h1{font-size:18px;line-height:1.14;letter-spacing:-.02em;margin:0;font-weight:720}
+.stack{position:relative;min-height:0}
+.panel{position:absolute;inset:0;display:grid;align-content:start;gap:7px;min-height:0}
+.panel[hidden]{display:none}
+.table,.zone,.fields,.journal{border:1px solid #dbe4ef;border-radius:9px;overflow:hidden;background:#fff}
+.zone{display:grid;place-items:center;align-content:center;gap:5px;height:100%;border-style:dashed;color:#294367;background:#f6f9fe}
+.zone svg{width:23px;height:23px;color:#3468d8}
+.zone.selected{background:#fff2e2;border-color:#df8e34}
+.zone b{font-size:16px}
+.zone small{color:#4b6281;font-size:12px}
+.file{display:flex;align-items:center;gap:9px;position:absolute;left:205px;top:74px;z-index:2;max-width:190px;padding:6px 9px;background:#fff;border:1px solid #cedcef;border-radius:7px;box-shadow:0 3px 12px #1e3b6a22;font-size:12px;font-weight:720}
+.file svg{width:15px;height:15px;color:#287450;flex:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-height:31px;padding:4px 9px;color:#253b57;font-size:14px}
+.row + .row{border-top:1px solid #e7edf5}
+.row > :last-child{text-align:right}
+.row-head{min-height:24px;background:#f2f5fa;font-size:11px;font-weight:700;color:#4b6281}
+.row.selected{border-inline-start:3px solid #d57d22;background:#fff2e3;padding-inline-start:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:5px;font-size:11px;line-height:1.24;font-weight:720;white-space:nowrap;background:#edf2fb;color:#304d76}
+.chip svg{width:13px;height:13px}
+.chip.warn{background:#ffecd4;color:#864509}
+.chip.ok{background:#e7f6ed;color:#176041}
+.count{min-width:21px;text-align:center}
+.context{font-size:13px;font-weight:700;color:#365170}
+.context strong{color:#192f50}
+.fields{display:grid;padding:6px 9px;gap:4px}
+.fields label{color:#48617f;font-size:11px;font-weight:700}
+.field{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:30px;padding:4px 8px;border:1px solid #cdd9ed;border-radius:6px;background:#fff;font-size:14px;font-weight:630}
+.field svg{width:15px;height:15px;color:#426489}
+.field.selected{border-color:#de801c;background:#fff8ef;box-shadow:0 0 0 2px #efb36e50}
+.hint{font-size:12px;color:#4a6280}
+.footer{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:29px;color:#4a6280;font-size:11px}
+.action{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 9px;min-height:27px;border-radius:6px;background:#2458cb;color:#fff;font-size:12px;line-height:1.25;font-weight:720}
+.action.selected{background:#9a4d0c;box-shadow:0 0 0 3px #f8dbb7}
+.action svg{width:14px;height:14px}
+.confirmed{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#176041;font-weight:730}
+.confirmed svg{width:15px;height:15px}
+.cursor{position:absolute;top:0;left:0;width:22px;height:22px;z-index:4;color:#2459cf;filter:drop-shadow(0 2px 2px #19376e40);pointer-events:none}
+.cursor svg{width:100%;height:100%}
+.cursor i{position:absolute;top:-7px;left:-7px;width:21px;height:21px;border:2px solid #de7d23;border-radius:50%}
+</style>
+</head>
+<body>
+<div class="demo" data-scene="">
+  <div class="window">
+    <div class="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="address">Tacivora / Reprise TVA</span><span class="demo-label">Démo</span></div>
+    <div class="body">
+      <header class="header"><span class="icon"></span><h1></h1></header>
+      <div class="stack"></div>
+      <div class="footer"></div>
+    </div>
+  </div>
+  <span class="cursor"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="#fff" stroke-width="1.4" stroke-linejoin="round" d="M4 2.8 20.2 13l-7.1 1.1-3.3 6.1z"/></svg><i></i></span>
+</div>
+<script>
+const paths={
+  excel:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 12h8M8 16h8m-4-4v4"/>',
+  checklist:'<rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="#edf3ff"/><path d="M9 11h6M9 15h6"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4m-8 8h2m4 0h2"/>',
+  upload:'<path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/>',
+  check:'<path d="m5 12 4 4L19 6"/>',
+  down:'<path d="m6 9 6 6 6-6"/>',
+};
+const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+paths[name]+'</svg>';
+const chip=(text,tone='')=>'<span class="chip '+tone+'">'+text+'</span>';
+const row=(left,right,extra='')=>'<div class="row '+extra+'"><span>'+left+'</span><span>'+right+'</span></div>';
+const table=(left,right,...rows)=>'<div class="table">'+row(left,right,'row-head')+rows.join('')+'</div>';
+const field=(label,value,glyph)=>'<div class="fields"><label>'+label+'</label><div class="field" data-target="field">'+value+icon(glyph)+'</div></div>';
+const stage=html=>'<div class="panel" hidden>'+html+'</div>';
+const act=label=>'<span class="action" data-target="action">'+label+'</span>';
+const ok=text=>'<span class="confirmed">'+icon('check')+text+'</span>';
+const scenarios={
+  import:{
+    title:'Importer un portefeuille TVA',icon:'excel',
+    content:[
+      '<div class="zone">'+icon('upload')+'<b>Sélectionnez votre classeur Excel</b><small>Les références seront vérifiées avant l’import.</small></div><div class="file" data-target="file">'+icon('excel')+'Portefeuille TVA.xlsx</div>',
+      '<div class="context">Colonnes associées · 8 sur 8</div>'+table('Référence','Aperçu',row('HZ-ATELIER',chip('Dossier rapproché','ok')),row('HZ-ORME',chip('Échéance à confirmer','warn'),'selected')),
+      table('Référence','Résultat',row('HZ-ATELIER',chip('Reprise ajoutée','ok')),row('HZ-ORME',chip('Date à confirmer','warn'))),
+    ],
+    footer:[['Classeur Excel .xlsx',act('Choisir un fichier')],['2 lignes à importer',act('Importer 2 dossiers')],['Portefeuille TVA',ok('2 dossiers importés')]],
+    tracks:[
+      {from:.18,to:1.0,origin:[290,140],target:'action',tap:1.12},
+      {from:3.05,to:3.78,origin:[312,146],target:'action',tap:3.9},
+    ],
+    cuts:[2.35,4.14],
+  },
+  readiness:{
+    title:'À régler avant la reprise',icon:'checklist',
+    content:[
+      table('Point de préparation','Dossiers',row('Responsable à attribuer',chip('2','count')),row('Date à confirmer',chip('1','count warn'),'flag'),row('Fiche à valider ou à lier',chip('1','count'))),
+      '<div class="context"><strong>Maison Orme</strong> · HZ-ORME</div>'+field('Échéance TVA confirmée','<span data-date>À renseigner</span>','calendar'),
+      table('Dossier','Échéance',row('Maison Orme',chip('27 novembre','ok')),row('Dates à confirmer',chip('0','count'))),
+    ],
+    footer:[['Passation portefeuille de Camille',''],['Échéance vérifiée par le cabinet',act('Enregistrer le plan')],['Passation portefeuille de Camille',ok('Échéance confirmée')]],
+    tracks:[
+      {from:.22,to:1.26,origin:[391,222],target:'flag',tap:1.48},
+      {from:2.0,to:2.87,origin:'flag',target:'field',tap:3.0},
+      {from:3.57,to:4.27,origin:'field',target:'action',tap:4.4},
+    ],
+    cuts:[1.73,4.63],
+  },
+  cover:{
+    title:'Planifier un remplacement',icon:'calendar',
+    content:[
+      field('Qui prend le relais ?','<span data-person>Choisir un remplaçant</span>','down')+
+        '<div class="fields"><label>Période du remplacement</label><div class="field">Du 23 au 27 novembre'+icon('calendar')+'</div></div>',
+      table('Dossier','Remplaçant',row('Atelier Lumière',chip('Thomas Bernard','ok')),row('23 – 27 nov.',chip('Remplacement planifié'))),
+      table('Journal du remplacement','Suivi',row('Relance effectuée',chip('Fait','ok')),row('Justificatif de l’avoir attendu',chip('À reprendre','warn'),'selected')),
+    ],
+    footer:[['Atelier Lumière',act('Planifier')],['Atelier Lumière',act('Ouvrir le journal')],['Au retour de Camille',ok('Journal disponible')]],
+    tracks:[
+      {from:.14,to:1.13,origin:[391,223],target:'field',tap:1.28},
+      {from:2.03,to:2.82,origin:'field',target:'action',tap:3.0},
+      {from:3.55,to:4.54,origin:[295,153],target:'action',tap:4.72},
+    ],
+    cuts:[3.2,4.95],
+  },
+};
+const demo=document.querySelector('.demo');
+const body=demo.querySelector('.body');
+const cursor=demo.querySelector('.cursor');
+const ring=cursor.querySelector('i');
+let name, scene, panels, footers, guide;
+const clamp=value=>Math.max(0,Math.min(1,value));
+const ease=value=>{const p=clamp(value);return p*p*(3-2*p)};
+const move=(a,b,p)=>a.map((value,index)=>value+(b[index]-value)*p);
+const find=(element, target)=>element.querySelector('[data-target="'+target+'"]')||element.querySelector('.'+target);
+const point=(element,anchor=[.58,.48])=>{
+  if(!element)return [320,204];
+  const r=element.getBoundingClientRect();
+  return [r.left+r.width*anchor[0],r.top+r.height*anchor[1]];
+};
+window.setup=clip=>{
+  name=clip;
+  scene=scenarios[clip];
+  demo.dataset.scene=clip;
+  body.querySelector('.icon').innerHTML=icon(scene.icon);
+  body.querySelector('h1').textContent=scene.title;
+  body.querySelector('.stack').innerHTML=scene.content.map(stage).join('');
+  panels=[...body.querySelectorAll('.panel')];
+  footers=scene.footer.map(([label,action])=>'<span>'+label+'</span>'+action);
+  guide=[];
+  const footer=body.querySelector('.footer');
+  const mount=index=>{
+    panels.forEach((panel,j)=>panel.hidden=j!==index);
+    footer.innerHTML=footers[index];
+  };
+  const ids=name==='import'?[0,1]:name==='readiness'?[0,1,1]:[0,0,1];
+  const positions=new Map();
+  for(const [index,track] of scene.tracks.entries()){
+    mount(ids[index]);
+    const element=find(body,track.target);
+    const next=point(element,track.anchor);
+    const origin=Array.isArray(track.origin)?track.origin:positions.get(track.origin)||point(find(body,track.origin));
+    guide.push({...track,origin,position:next});
+    positions.set(track.target,next);
+  }
+  window.seek=(time,poster=false)=>{
+    const index=scene.cuts.filter(cut=>time>=cut).length;
+    mount(index);
+    const elapsed=index>0?time-scene.cuts[index-1]:1;
+    panels[index].style.opacity=.36+ease(elapsed/.27)*.64;
+    const title=name==='cover'&&index===2?'Journal du remplacement':scene.title;
+    body.querySelector('h1').textContent=title;
+    const active=guide.findLast(item=>time>=item.from);
+    const pos=active?move(active.origin,active.position,ease((time-active.from)/(active.to-active.from))):guide[0].origin;
+    cursor.style.transform='translate('+pos[0]+'px,'+pos[1]+'px)';
+    cursor.style.opacity=poster?0:ease((time+.1)/.36)*(1-ease((time-6.2)/.55));
+    const click=active?.tap===undefined?-1:time-active.tap;
+    const ripple=click>=0?ease(click/.47):1;
+    ring.style.opacity=poster?0:1-ripple;
+    ring.style.transform='scale('+(1+ripple*1.3)+')';
+    body.querySelectorAll('[data-target]').forEach(node=>node.classList.remove('selected'));
+    if(active&&click>=-.23&&click<.24)find(body,active.target)?.classList.add('selected');
+    const file=body.querySelector('.file');
+    if(file&&index===0){
+      const progress=ease((time-1.36)/.33);
+      file.style.opacity=progress;
+      file.style.transform='translateY('+((1-progress)*5)+'px)';
+    }
+    const date=body.querySelector('[data-date]');
+    if(date)date.textContent=time<3.08?'À renseigner':'27/11/2026';
+    const person=body.querySelector('[data-person]');
+    if(person)person.textContent=time<1.4?'Choisir un remplaçant':'Thomas Bernard';
+  };
+  window.seek(0);
+};
+</script>
+</body>
+</html>

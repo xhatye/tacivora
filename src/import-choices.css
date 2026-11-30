@@ -1,0 +1,38 @@
+.app-shell.sw-workspace.tc-workbench .import-choice-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));
+  gap:16px;
+}
+.app-shell.sw-workspace.tc-workbench .import-choice-grid > .hw-import-choice {
+  --import-accent:var(--ui-accent);
+  display:grid;
+  justify-items:center;
+  grid-template-rows:auto 1fr auto;
+  gap:16px;
+  min-height:250px;
+  margin:0;
+  padding:clamp(20px,4vw,40px);
+  border:1px solid color-mix(in srgb,var(--import-accent) 32%,var(--ui-border));
+  border-radius:14px;
+  background:color-mix(in srgb,var(--import-accent) 10%,var(--ui-surface));
+  color:var(--ui-text);
+  text-align:center;
+}
+.app-shell.sw-workspace.tc-workbench .import-choice-grid > [data-tone=green] {--import-accent:var(--desk-mint);}
+.app-shell.sw-workspace.tc-workbench .import-choice-grid > .hw-import-choice:hover {
+  background:color-mix(in srgb,var(--import-accent) 15%,var(--ui-surface));
+}
+.import-choice-icon {
+  display:grid;place-items:center;
+  width:52px;height:52px;border-radius:12px;
+  color:var(--import-accent);
+  background:color-mix(in srgb,var(--import-accent) 12%,var(--ui-surface));
+}
+.import-choice-grid .hw-import-choice > div {max-width:39ch;}
+.import-choice-grid .hw-import-choice h2 {margin:0 0 8px;}
+.import-choice-grid .hw-import-choice p {margin:0 0 8px;}
+.import-choice-grid .hw-import-choice .muted {font-size:12px;}
+.app-shell.sw-workspace.tc-workbench .import-choice-grid .hw-import-choice > .button {
+  justify-self:center;
+  min-width:0;
+}

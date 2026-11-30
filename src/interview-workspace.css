@@ -1,0 +1,85 @@
+.app-shell.sw-workspace.tc-workbench .interview-dialog.wide {width:min(1180px,calc(100% - 40px));}
+.tc-workbench .interview-dialog .workspace-dialog-panel {background-image:var(--workspace-grain);}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .modal-heading {padding:18px 24px;border-bottom:1px solid var(--ui-rule);background:transparent;}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .modal-heading h2 {font-size:20px;line-height:1.4;letter-spacing:-.025em;}
+.tc-workbench .interview-dialog .modal-heading p {font-size:12px;line-height:1.5;}
+.tc-workbench .interview-dialog .workspace-dialog-body {padding:18px 24px 22px;scrollbar-width:thin;}
+.tc-workbench .interview-toolbar {display:flex;align-items:center;justify-content:space-between;gap:32px;margin-bottom:18px;}
+.tc-workbench .interview-toolbar .ww-template {display:flex;align-items:center;gap:12px;margin:0;max-width:none;font-size:12px;color:var(--ui-muted);}
+.app-shell.sw-workspace.tc-workbench .interview-toolbar select {width:230px;min-height:36px;padding:7px 32px 7px 10px;font-size:13px;line-height:20px;background-color:var(--ui-surface);}
+.tc-workbench .interview-toolbar .progress-wrap {width:230px;max-width:40%;}
+.tc-workbench .interview-toolbar .progress-label {font-size:11px;line-height:1.5;margin-bottom:6px;}
+.tc-workbench .interview-toolbar .progress-track {height:3px;}
+.tc-workbench .interview-toolbar .progress-track>span {background:var(--ui-fill);}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:0 0 24px;padding:0 0 16px;border-bottom:1px solid var(--ui-rule);overflow:visible;}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button {display:flex;align-items:center;justify-content:flex-start;gap:7px;min-width:0;min-height:40px;padding:7px 9px;font-size:12px;line-height:18px;font-weight:500;letter-spacing:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--ui-secondary);text-align:left;box-shadow:none;}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button:hover {background:var(--ui-hover);color:var(--ui-text);}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button.active {background:var(--ui-accent-bg);color:var(--ui-text);border-color:var(--ui-accent-border);}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button>span {display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:6px;background:var(--ui-quiet);color:var(--ui-muted);font-size:10px;line-height:1;}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button.active>span {background:var(--ui-fill);color:#fff;}
+.tc-workbench .interview-dialog .interview-layout {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr);gap:28px;align-items:start;}
+.tc-workbench .interview-dialog .interview-question {min-width:0;}
+.tc-workbench .interview-dialog .interview-question .eyebrow {font-size:10px;line-height:16px;letter-spacing:.06em;color:var(--ui-muted);}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-question h3 {margin:8px 0 10px;font-size:22px;line-height:1.4;letter-spacing:-.035em;font-weight:550;}
+.tc-workbench .interview-dialog .interview-question>p {font-size:12px;line-height:1.6;color:var(--ui-muted);margin:0 0 16px;}
+.app-shell.sw-workspace.tc-workbench .interview-dialog .interview-question textarea {height:204px;min-height:140px;font-size:14px;line-height:1.65;}
+.tc-workbench .interview-dialog .hw-adaptive {display:grid;gap:14px;min-width:0;margin:0;padding:16px 18px;border:1px solid var(--ui-border);border-radius:12px;background:color-mix(in srgb,var(--ui-quiet) 65%,transparent);}
+.tc-workbench .interview-dialog .hw-adaptive header {display:flex;flex-wrap:wrap;gap:10px;margin:0;align-items:center;justify-content:space-between;}
+.tc-workbench .interview-dialog .hw-adaptive h4 {font-size:13px;margin:0;line-height:1.5;}
+.tc-workbench .interview-dialog .hw-adaptive header p {font-size:11px;line-height:1.5;margin:3px 0 0;color:var(--ui-muted);}
+.tc-workbench .interview-dialog .hw-adaptive .button {min-height:30px;padding:5px 8px;gap:5px;font-size:11px;}
+.tc-workbench .interview-dialog .hw-adaptive .button svg {width:13px;height:13px;}
+.tc-workbench .interview-dialog .hw-adaptive textarea {min-height:80px;height:80px;font-size:13px;}
+.tc-workbench .interview-dialog .hw-adaptive .hw-note {font-size:12px;margin:0;line-height:1.6;}
+.tc-workbench .interview-dialog .interview-tip {display:flex;align-items:start;gap:7px;margin:12px 0 0;padding:0;background:none;border:0;font-size:10px;line-height:1.6;color:var(--ui-muted);}
+.tc-workbench .interview-tip svg {flex:none;margin-top:2px;}
+.tc-workbench .interview-dialog .workspace-dialog-footer {padding:12px 24px;border-top:1px solid var(--ui-rule);background:var(--ui-surface);}
+.tc-workbench .interview-footer {display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;}
+.tc-workbench .interview-footer .save-status {display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ui-muted);}
+.tc-workbench .interview-footer .modal-actions {margin:0;padding:0;border:0;display:flex;gap:8px;}
+.tc-workbench .interview-footer .button {font-size:12px;padding:8px 12px;min-height:36px;}
+.tc-workbench .dictation-field {display:grid;gap:7px;min-width:0;}
+.tc-workbench .dictation-field>label {display:block;font-size:12px;line-height:1.6;font-weight:500;color:var(--ui-text);margin:0;}
+.tc-workbench .dictation-field-surface {position:relative;min-width:0;}
+.app-shell.sw-workspace.tc-workbench .dictation-field-surface>textarea {display:block;width:100%;box-sizing:border-box;margin:0;padding:12px 14px 48px;border:1px solid var(--ui-field-border);border-radius:10px;background:var(--ui-surface);color:var(--ui-text);font-size:14px;line-height:1.65;resize:vertical;}
+.app-shell.sw-workspace.tc-workbench .dictation-field-surface>.field-mic {position:absolute;right:9px;bottom:9px;display:grid;place-items:center;min-width:32px;width:32px;height:32px;min-height:32px;padding:0;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-quiet);color:var(--ui-secondary);cursor:pointer;}
+.app-shell.sw-workspace.tc-workbench .dictation-field-surface>.field-mic:hover {background:var(--ui-hover);color:var(--ui-text);}
+.tc-workbench .dictation-field-surface>.chat-voice {padding:7px 9px;border:1px solid var(--ui-border);border-top:0;border-radius:0 0 10px 10px;background:var(--ui-quiet);}
+.tc-workbench .dictation-field[data-recording] .dictation-field-surface>textarea {border-radius:10px 10px 0 0;}
+.tc-workbench .dictation-field .chat-voice-row {display:flex;align-items:center;gap:8px;min-height:34px;}
+.tc-workbench .dictation-field .chat-voice-signal {flex:1;min-width:0;overflow:hidden;}
+.tc-workbench .dictation-field .chat-mic-button,.tc-workbench .dictation-field .send-button {display:grid;place-items:center;flex:none;width:32px;height:32px;min-height:32px;min-width:32px;padding:0;border-radius:8px;}
+.tc-workbench .dictation-field .chat-voice-error {margin:7px 0 0;font-size:12px;line-height:1.5;}
+.tc-workbench .dictation-field .voice-working {font-size:12px;}
+.tc-workbench .card-review-dialog .dictation-field-surface .card-rich-editor .tiptap {padding-bottom:52px;}
+.tc-workbench .card-review-dialog .card-format-controls button {width:32px;height:32px;}
+.tc-workbench .card-review-dialog .card-format-controls button svg {width:15px;height:15px;}
+.tc-workbench .card-review-dialog .card-rich-editor .tiptap {font-size:14px;}
+.app-shell.sw-workspace.tc-workbench .desk-home .tw-view-tabs>button {gap:6px;}
+.app-shell.sw-workspace.tc-workbench .search-composer .home-search-actions>button.search-dictate {min-width:34px;width:34px;padding:0;justify-content:center;}
+.tc-workbench .search-dictate>span {display:none;}
+@media(max-width:850px) {
+  .tc-workbench .interview-dialog .interview-layout {grid-template-columns:minmax(0,1fr);gap:20px;}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:18px;}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .interview-question h3 {font-size:20px;}
+}
+@media(max-width:520px) {
+  .app-shell.sw-workspace.tc-workbench .interview-dialog.wide {width:calc(100% - 16px);max-height:calc(100dvh - 16px);}
+  .tc-workbench .interview-dialog .workspace-dialog-panel {max-height:calc(100dvh - 18px);}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .modal-heading {padding:14px;}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .modal-heading h2 {font-size:17px;}
+  .tc-workbench .interview-dialog .workspace-dialog-body {padding:14px;}
+  .tc-workbench .interview-toolbar {gap:12px;flex-wrap:wrap;}
+  .tc-workbench .interview-toolbar .ww-template {width:100%;}
+  .app-shell.sw-workspace.tc-workbench .interview-toolbar select {width:auto;flex:1;min-width:0;}
+  .tc-workbench .interview-toolbar .progress-wrap {width:100%;max-width:none;}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .interview-steps>button {font-size:11px;gap:5px;padding:5px;}
+  .app-shell.sw-workspace.tc-workbench .interview-dialog .interview-question textarea {height:170px;}
+  .tc-workbench .interview-dialog .hw-adaptive {padding:14px;}
+  .tc-workbench .interview-dialog .workspace-dialog-footer {padding:10px 14px;}
+  .tc-workbench .interview-footer {flex-wrap:wrap;gap:7px;}
+  .tc-workbench .interview-footer .modal-actions {margin-inline-start:auto;}
+  .app-shell.sw-workspace.tc-workbench .dictation-field-surface>textarea {font-size:16px;}
+  .app-shell.sw-workspace.tc-workbench .desk-home .tw-view-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px;overflow:visible;}
+  .app-shell.sw-workspace.tc-workbench .desk-home .tw-view-tabs>button {min-width:0;min-height:34px;justify-content:flex-start;}
+}

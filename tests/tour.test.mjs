@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tourSteps,tourStorageKey} from '../src/tour-model.ts';
+test('visite : les outils réservés ne sont pas présentés au repreneur',()=>{const reader=tourSteps('reader');assert.ok(reader.some(s=>s.view==='assistant'));assert.ok(!reader.some(s=>['review','imports'].includes(s.view)));assert.ok(tourSteps('manager').some(s=>s.view==='review'));assert.ok(tourSteps('contributor').some(s=>s.view==='imports'));assert.ok(!tourSteps('contributor').some(s=>s.view==='review'))});
+test('visite : le choix est séparé entre comptes, cabinets, rôles et démo',()=>{const keys=[tourStorageKey('a','one','admin',false),tourStorageKey('b','one','admin',false),tourStorageKey('a','two','admin',false),tourStorageKey('a','one','reader',false),tourStorageKey('a','one','admin',true)];assert.equal(new Set(keys).size,keys.length);for(const role of ['admin','manager','contributor','reader']){const steps=tourSteps(role);assert.equal(steps[0].view,'dashboard');assert.equal(steps.at(-1).view,'dashboard');assert.ok(steps.every(s=>s.title&&s.text&&s.target))}});

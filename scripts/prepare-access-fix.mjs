@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';import {resolve,join} from 'node:path';import {createHash} from 'node:crypto';
+const base=resolve('artifacts/landing-matrix-v2-release/site'),out=resolve('artifacts/access-fix-marketing/site');await fs.mkdir(out,{recursive:true});await fs.cp(base,out,{recursive:true});
+let matrix=await fs.readFile('public/landing-matrix.js','utf8');matrix=matrix.replace(/<aside class="lm-chat"[\s\S]*?<\/aside>/,'');await fs.writeFile('public/landing-matrix.js',matrix);await fs.writeFile(join(out,'landing-matrix.js'),matrix);
+let tour=await fs.readFile(join(base,'landing-tour.js'),'utf8');tour=tour.replace("guide.innerHTML = '<span>Préparer ma première passation</span><b>Le guide ↗</b>';","guide.textContent = 'Le guide';").replace('Ouvrir la démo sur mobile ↗','Ouvrir la démo sur mobile');
+const a=tour.indexOf("  const footerMobile = matchMedia"),b=tour.indexOf('  positionMobileDemo();',a);tour=tour.slice(0,a)+`  const footerMobile = matchMedia('(max-width: 991px)');
+  const utilities=document.createElement('div');utilities.className='lt-footer-utilities';
+  const positionMobileDemo=()=>{const panel=footerGrid.firstElementChild;const links=panel.querySelector('.pv-assistant-links');if(links)links.before(utilities);else panel.append(utilities);utilities.append(mobileDemo,guide)};
+`+tour.slice(b);tour=tour.replace('    guide.remove();','    utilities.remove();\n    guide.remove();');
+tour=tour.replaceAll('matrix-v2-20261130','access-fix-20261130');await fs.writeFile('public/landing-tour.js',tour);await fs.writeFile(join(out,'landing-tour.js'),tour);
+let value=await fs.readFile(join(base,'landing-value.js'),'utf8');value=value.replaceAll('matrix-2','access-fix-1');await fs.writeFile('public/landing-value.js',value);await fs.writeFile(join(out,'landing-value.js'),value);
+let html=await fs.readFile(join(base,'index.html'),'utf8');html=html.replaceAll('matrix-v2-20261130','access-fix-20261130').replace('</head>','<link rel="stylesheet" href="/landing-corrections.css?v=access-fix-1"></head>');await fs.writeFile(join(out,'index.html'),html);await fs.cp('public/landing-corrections.css',join(out,'landing-corrections.css'));
+console.log('Landing chat removed; guide placed beside QR code; navigation weights reduced.');

@@ -1,0 +1,162 @@
+body:has(.gt-layer[open]) { overflow: hidden; }
+.tc-workbench:has(> .gt-layer[open]) .page-enter { animation: none; }
+
+.gt-layer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ui-text);
+}
+
+.gt-layer::backdrop { background: #0a1221a6; }
+.gt-layer:has(.gt-spotlight)::backdrop { background: transparent; }
+
+.gt-spotlight {
+  position: fixed;
+  border: 2px solid #8adfff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px #0a1221a6;
+  pointer-events: none;
+}
+
+.gt-panel {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  width: min(430px, calc(100% - 48px));
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: 0 20px 64px #050b2059;
+}
+.gt-panel[data-placement='top']{top:24px;bottom:auto;}
+.gt-search-preview{display:flex;align-items:center;gap:9px;margin-top:14px;padding:10px 12px;border:1px solid var(--ui-field-border);border-radius:9px;background:var(--ui-quiet);color:var(--ui-accent);}
+.gt-search-window{position:relative;flex:1;min-width:0;overflow:hidden;color:var(--ui-secondary);font-size:13px;}
+.gt-search-window > span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.gt-search-window > .search-example-leaving{position:absolute;inset:0;}
+.gt-theme{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;}
+.gt-theme > button[aria-pressed='true']{background:var(--ui-accent-bg);color:var(--ui-accent);border-color:var(--ui-accent-border);}
+@media(max-width:720px){.gt-panel[data-placement='top']{top:8px;}}
+
+.gt-header,.gt-step,.gt-footer,.gt-actions { display: flex; align-items: center; }
+.gt-header,.gt-step,.gt-footer { justify-content: space-between; gap: 12px; }
+.gt-header { margin-bottom: 14px; }
+.gt-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ui-accent); }
+.gt-step { color: var(--ui-muted); font-size: 12px; line-height: 18px; margin-bottom: 8px; }
+.gt-step > :first-child { color: var(--ui-secondary); font-weight: 580; }
+.gt-step > :last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.gt-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin: 0 0 16px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ui-hover);
+}
+.gt-progress::-webkit-progress-bar { background: var(--ui-hover); }
+.gt-progress::-webkit-progress-value { background: var(--ui-accent); border-radius: 4px; }
+.gt-progress::-moz-progress-bar { background: var(--ui-accent); border-radius: 4px; }
+
+.gt-content { animation: gt-in .16s ease-out; }
+.gt-panel h2 {
+  font-size: 25px;
+  font-weight: 620;
+  line-height: 1.16;
+  letter-spacing: -.04em;
+  margin: 0 0 8px;
+  outline: none;
+  text-wrap: balance;
+}
+.gt-panel p { color: var(--ui-secondary); font-size: 14px; line-height: 1.52; }
+.gt-example {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  color: var(--ui-accent);
+  background: var(--ui-accent-bg);
+  border: 1px solid var(--ui-accent-border);
+  border-radius: 8px;
+}
+.gt-example > svg { margin-top: 1px; }
+.gt-example strong { display: block; margin-bottom: 3px; font-size: 11px; line-height: 16px; }
+.gt-example p,.gt-panel .gt-relaunch { font-size: 13px; line-height: 1.48; }
+.gt-panel .gt-relaunch { margin-top: 12px; color: var(--ui-muted); }
+.gt-footer { margin-top: 18px; }
+.gt-actions { gap: 8px; margin-left: auto; justify-content: flex-end; }
+
+.gt-panel button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-quiet);
+  color: var(--ui-text);
+  font-size: 12px;
+  font-weight: 580;
+  line-height: 16px;
+  text-align: center;
+}
+.gt-panel button:hover { background: var(--ui-hover); }
+.gt-panel .gt-next { color: white; background: var(--ui-fill); border-color: var(--ui-fill); }
+.gt-panel .gt-next:hover { background: var(--ui-fill-hover); }
+.gt-panel .gt-close,.gt-panel .gt-skip {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted);
+}
+.gt-panel .gt-close { padding: 0; inline-size: 40px; margin: -6px -8px -6px 0; }
+.gt-panel .gt-skip { padding-inline: 4px; }
+.gt-panel .gt-skip:hover,.gt-panel .gt-close:hover { background: var(--ui-hover); color: var(--ui-text); }
+.gt-panel button:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+
+@keyframes gt-in { from { opacity: .55; } to { opacity: 1; } }
+
+@media(max-width: 720px) {
+  .gt-panel {
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: calc(100% - 16px);
+    max-height: calc(100% - 20px - env(safe-area-inset-bottom));
+    padding: 16px;
+    border-radius: 14px;
+  }
+  .gt-panel h2 { font-size: 23px; }
+  .gt-panel button { min-height: 44px; }
+  .gt-panel .gt-close { inline-size: 44px; }
+  .gt-footer { flex-wrap: wrap; gap: 4px; }
+}
+@media(max-width: 390px) {
+  .gt-actions { gap: 4px; }
+  .gt-actions button svg { display: none; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .gt-content { animation: none; }
+}
+
+.tc-workbench:has(> .gt-layer[open]) .page-enter{animation:gt-in .26s ease-out}
+.gt-spotlight{transition:left .26s cubic-bezier(.2,.8,.2,1),top .26s cubic-bezier(.2,.8,.2,1),width .26s cubic-bezier(.2,.8,.2,1),height .26s cubic-bezier(.2,.8,.2,1)}
+.gt-content{animation:gt-copy-in .28s cubic-bezier(.2,.8,.2,1)}
+.gt-progress::-webkit-progress-value{transition:width .28s ease}
+@keyframes gt-copy-in{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.tc-workbench:has(> .gt-layer[open]) .page-enter,.gt-content{animation:none}.gt-spotlight,.gt-progress::-webkit-progress-value{transition:none}}

@@ -1,0 +1,7 @@
+import {useEffect,useRef} from 'react';
+import {FileText,FolderPlus,Layers,Plus,Upload} from 'lucide-react';
+export default function WorkspaceCreateMenu({canManage,onNote,onDossier,onCampaign,onImport}:{canManage:boolean;onNote:()=>void;onDossier:()=>void;onCampaign:()=>void;onImport:()=>void}){
+ const ref=useRef<HTMLDetailsElement>(null);
+ useEffect(()=>{const outside=(e:PointerEvent)=>{if(!ref.current?.contains(e.target as Node)&&ref.current)ref.current.open=false};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[]);
+ return <details className="sw-create" ref={ref} onKeyDown={e=>{if(e.key==='Escape'&&ref.current){ref.current.open=false;ref.current.querySelector('summary')?.focus()}}}><summary><Plus size={16}/>Nouveau</summary><div className="sw-create-menu"><span>DOCUMENTEZ VOTRE CABINET</span>{[{Icon:FileText,title:'Une consigne',text:'Noter une information à transmettre',run:onNote},{Icon:Upload,title:'Importer un fichier',text:'Voir les formats et les options d’import',run:onImport},...(canManage?[{Icon:FolderPlus,title:'Un dossier client',text:'Organiser les connaissances d’un client',run:onDossier},{Icon:Layers,title:'Une passation',text:'Préparer les dossiers et les participants',run:onCampaign}]:[])].map(({Icon,title,text,run})=><button key={title} aria-label={title} onClick={()=>{if(ref.current)ref.current.open=false;run()}}><Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span></button>)}</div></details>
+}

@@ -1,0 +1,29 @@
+.member-access-form :is(.member-access-description,.member-access-fieldset) {
+  padding:12px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-quiet);
+}
+.member-access-description {display:flex;align-items:center;gap:8px;margin:0;color:var(--ui-secondary);}
+.member-access-description svg {flex:none;color:var(--ui-accent);}
+.member-access-fieldset legend {padding-inline:5px;}
+.member-access-form .member-access-search {display:flex;align-items:center;gap:8px;}
+.member-access-search svg {flex:none;}
+.member-access-checkboxes {max-height:220px;overflow:auto;display:grid;gap:6px;margin-top:8px;}
+.tc-workbench :is(.member-access-checkboxes label,.member-by-dossier-controls .member-access-toggle) {
+  display:flex;align-items:center;gap:9px;
+}
+.member-access-checkboxes label {
+  padding:8px;border:1px solid var(--ui-border);border-radius:7px;background:var(--ui-surface);
+}
+.tc-workbench :is(.member-access-checkboxes,.member-by-dossier-controls) input[type=checkbox] {
+  width:16px;min-height:16px;margin:0;flex:none;
+}
+.member-access-checkboxes small,.member-by-dossier-list small {display:block;color:var(--ui-muted);font-size:11px;}
+.member-by-dossier {display:grid;gap:16px;}
+.member-by-dossier h2,.member-by-dossier-list {margin:0;}
+.member-by-dossier-controls {display:grid;gap:12px;max-width:520px;}
+.member-by-dossier-controls label {display:grid;gap:6px;}
+.member-by-dossier-list {display:grid;gap:8px;padding:0;list-style:none;}
+.member-by-dossier-list li {
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  gap:10px;padding:12px;border:1px solid var(--ui-border);border-radius:8px;
+}
+.member-by-dossier-list strong {overflow-wrap:anywhere;}

@@ -1,0 +1,50 @@
+{
+  "verifiedOn": "2026-10-28",
+  "sharing": {
+    "title": "Information Sharing and Team Performance: A Meta-Analysis",
+    "authors": "Mesmer-Magnus & DeChurch",
+    "year": 2009,
+    "doi": "10.1037/a0013773",
+    "url": "https://www.apa.org/pubs/journals/releases/apl942535.pdf",
+    "kind": "meta-analysis",
+    "totalStudies": 72,
+    "totalGroups": 4795,
+    "totalParticipants": 17279,
+    "outcomeStudies": 43,
+    "outcomeGroups": 2701,
+    "confidenceLevel": 90,
+    "metric": "corrected-correlation-rho",
+    "rows": [
+      {"label": "Ensemble", "value": 0.42, "low": 0.35, "high": 0.49},
+      {"label": "Informations uniques", "value": 0.50, "low": 0.40, "high": 0.60},
+      {"label": "Échanges ouverts", "value": 0.32, "low": 0.25, "high": 0.39}
+    ],
+    "location": "Tableau 2, page 540 (page 6 du PDF)",
+    "caveat": "Association, pas preuve de causalité. Les sous-analyses se chevauchent. Cette recherche ne teste pas Tacivora."
+  },
+  "debrief": {
+    "title": "Do team and individual debriefs enhance performance? A meta-analysis",
+    "authors": "Tannenbaum & Cerasoli",
+    "year": 2013,
+    "doi": "10.1177/0018720812448394",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/23516804/",
+    "kind": "meta-analysis",
+    "samples": 46,
+    "participants": 2136,
+    "standardizedEffectD": 0.67,
+    "approximateImprovementPercent": 25,
+    "caveat": "Approximation annoncée par les auteurs pour des débriefs structurés dans des contextes variés. Il ne s’agit ni de passations Tacivora ni d’un gain de profit."
+  },
+  "ai": {
+    "title": "Generative AI at Work",
+    "authors": "Brynjolfsson, Li & Raymond",
+    "year": 2025,
+    "doi": "10.1093/qje/qjae044",
+    "url": "https://doi.org/10.1093/qje/qjae044",
+    "kind": "field-study",
+    "participants": 5172,
+    "improvementPercent": 15,
+    "metric": "issues-resolved-per-hour",
+    "caveat": "Étude de terrain dans le support client d’une entreprise. Résultats hétérogènes selon les agents ; ce n’est pas une étude dans des cabinets comptables ni un résultat Tacivora."
+  }
+}

@@ -1,0 +1,11 @@
+.tc-workbench .chat-answer {white-space:normal;overflow-wrap:anywhere;}
+.tc-workbench .chat-answer>p {margin:0 0 12px;}
+.tc-workbench .chat-answer>h3 {font-size:14px;font-weight:650;line-height:1.5;margin:20px 0 8px;letter-spacing:0;}
+.tc-workbench .chat-answer>:first-child {margin-top:0;}
+.tc-workbench .chat-answer>:last-child {margin-bottom:0;}
+.tc-workbench .chat-answer>:is(ul,ol) {padding-left:22px;margin:8px 0 16px;}
+.tc-workbench .chat-answer li {margin:7px 0;padding-left:3px;}
+.tc-workbench .chat-answer strong {font-weight:650;}
+.tc-workbench .chat-answer code {font-size:.9em;background:var(--ui-surface);padding:2px 4px;border-radius:4px;}
+.app-shell.sw-workspace.tc-workbench .chat-answer .answer-source {display:inline-grid;place-items:center;vertical-align:baseline;min-width:22px;min-height:22px;padding:0 4px;margin-left:4px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface);color:var(--ui-accent);font-size:10px;font-weight:600;cursor:pointer;}
+.tc-workbench .chat-answer .answer-source:hover {background:var(--ui-hover);}

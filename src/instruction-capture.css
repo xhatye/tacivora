@@ -1,0 +1,111 @@
+.instruction-form textarea {
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.instruction-form .instruction-dictation {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.instruction-fields {
+  overflow: hidden;
+  border: 1px solid var(--ui-border, #dbe3ed);
+  border-radius: 10px;
+  background: var(--ui-surface, white);
+}
+
+.instruction-fields summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  cursor: pointer;
+  font-size: 13px;
+  list-style: none;
+}
+
+.instruction-fields summary::-webkit-details-marker { display: none; }
+
+.instruction-fields summary:focus-visible {
+  outline: 2px solid var(--ui-accent, #2459d6);
+  outline-offset: -2px;
+}
+
+.instruction-fields summary > svg:first-child { color: var(--ui-accent, #2459d6); }
+.instruction-fields[open] summary > svg:last-child { transform: rotate(180deg); }
+.instruction-fields summary strong { display: block; overflow-wrap: anywhere; font-weight: 650; }
+.instruction-fields summary small { display: block; margin-top: 3px; }
+.instruction-fields .instruction-edit { color: var(--ui-muted, #536277); font-size: 12px; }
+
+.instruction-options {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-top: 1px solid var(--ui-border, #dbe3ed);
+}
+
+.instruction-review,
+.instruction-ai {
+  display: grid;
+  gap: 9px;
+}
+
+.instruction-modal .workspace-dialog-footer .modal-actions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.instruction-review p,
+.instruction-ai small {
+  margin: 0;
+  color: var(--ui-muted, #536277);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.instruction-form .instruction-action-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.tc-workbench .instruction-form .instruction-action-toggle input[type='checkbox'] {
+  flex: 0 0 16px;
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  border-radius: 3px;
+  accent-color: var(--ui-accent, #2459d6);
+}
+
+.instruction-ai {
+  justify-items: start;
+  border-top: 1px solid var(--ui-border, #dbe3ed);
+  padding-top: 10px;
+}
+
+@media (min-width: 600px) {
+  .instruction-ai {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .tc-workbench .instruction-form textarea { min-height: 106px; }
+  .instruction-options { grid-template-columns: minmax(0, 1fr); }
+  .instruction-fields summary { gap: 7px; }
+  .instruction-fields .instruction-edit { font-size: 11px; }
+}

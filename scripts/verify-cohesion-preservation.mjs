@@ -1,0 +1,6 @@
+import {readdir,readFile,writeFile,mkdir} from 'node:fs/promises';import {join} from 'node:path';import {createHash} from 'node:crypto';import assert from 'node:assert/strict';
+const base='artifacts/discovery-release/site',out='artifacts/cohesion-release/site';
+async function walk(dir,prefix=''){const names=[];for(const e of await readdir(dir,{withFileTypes:true})){const name=prefix+e.name;if(e.isDirectory())names.push(...await walk(join(dir,e.name),name+'/'));else names.push(name)}return names}
+const all=await walk(base),media=all.filter(n=>/\.(png|jpe?g|webp|avif|svg|woff2|mp4)$/i.test(n)),workspace=all.filter(n=>n.startsWith('assets/')||/^(_workspace|_account)\.html$/.test(n)||/^(demo|espace|connexion|inscription|demarrer|compte|invitation)\//.test(n));
+const hash=b=>createHash('sha256').update(b).digest('hex');for(const name of new Set([...media,...workspace]))assert.equal(hash(await readFile(join(base,name))),hash(await readFile(join(out,name))),name+' changed');
+await mkdir('artifacts/cohesion-qa',{recursive:true});await writeFile('artifacts/cohesion-qa/preservation.json',JSON.stringify({mediaPreserved:media.length,workspaceFilesPreserved:workspace.length,base,out},null,2));console.log(`${media.length} media and font files preserved; ${workspace.length} software files unchanged.`);

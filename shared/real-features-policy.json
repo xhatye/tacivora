@@ -1,0 +1,17 @@
+{
+  "version": "2026-11-29.1",
+  "title": "Annexe — IA, dictée et connecteurs du cabinet",
+  "paragraphs": [
+    "Cette annexe complète l’accord de traitement accepté par le cabinet, sans modifier ses reçus antérieurs. Elle autorise, à la demande de ses membres habilités, l’assistance IA, la transcription et la lecture de sources externes pour les dossiers réels accessibles dans son espace.",
+    "Les textes nécessaires à la demande et les extraits audio autorisés sont traités par Cloudflare Workers AI : Gemma pour le texte et Whisper pour la transcription. Les modèles proviennent de leurs éditeurs ; leur hébergement par Cloudflare ne signifie pas un envoi des contenus à ces éditeurs. L’inférence suit les conditions et exceptions du service Cloudflare. Aucune résidence exclusivement européenne de l’inférence n’est garantie.",
+    "Tacivora ne conserve pas les fichiers audio après transcription. Les textes importés, transcriptions ajoutées, brouillons et réponses enregistrées suivent les règles de conservation et d’effacement de l’accord principal. Les journaux d’usage IA portent sur les compteurs, statuts et métadonnées ; les contenus ne doivent pas être ajoutés aux journaux techniques. Les garanties d’inférence de Cloudflare ne suppriment pas le stockage des documents demandé dans Tacivora.",
+    "SharePoint, OneDrive, Gmail et Pennylane ne sont consultés qu’après autorisation propre à chaque fournisseur. Les permissions du fournisseur peuvent dépasser le dossier ou libellé choisi ; Tacivora limite la lecture au périmètre enregistré. Les jetons sont chiffrés et retirés de Tacivora lors d’une déconnexion. Les sources déjà importées restent dans le dossier jusqu’à leur retrait ; la révocation chez le fournisseur reste distincte.",
+    "Les catégories de données exclues par l’accord principal restent exclues. Les accès par rôle et dossier, quotas, contrôles de version et relecture humaine restent applicables. Aucun paiement, envoi d’e-mail ni modification chez un fournisseur externe n’est autorisé par cette annexe. La désactivation empêche les nouvelles demandes et lectures ; elle ne supprime pas les documents enregistrés.",
+    "L’administrateur confirme être habilité à autoriser ces traitements pour le cabinet et avoir examiné le périmètre, les prestataires, les conditions de conservation et les transferts applicables. Le reçu identifie la version de cette annexe, l’accord principal, le cabinet, l’auteur et la date de son acceptation. Un changement de prestataire ou de version exige une nouvelle autorisation."
+  ],
+  "references": [
+    {"title":"Traitement des données par Workers AI","url":"https://developers.cloudflare.com/workers-ai/platform/data-usage/"},
+    {"title":"Accord de traitement Cloudflare","url":"https://www.cloudflare.com/cloudflare-customer-dpa/"},
+    {"title":"Sous-traitants Cloudflare","url":"https://www.cloudflare.com/privacypolicy/subprocessors/"}
+  ]
+}

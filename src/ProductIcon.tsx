@@ -1,0 +1,3 @@
+import type {ComponentType} from 'react';
+export function ProductIcon({icon:Icon,tone='blue'}:{icon:ComponentType<any>;tone?:string}){return <span aria-hidden="true" className={'product-icon tone-'+tone}><Icon size={17} strokeWidth={1.7}/></span>}
+export function FileBadge({name,type}:{name:string;type?:string}){const ext=(name.split('.').pop()||type||'').toLowerCase();const kind=/pdf/.test(ext)?'pdf':/ppt|powerpoint/.test(ext)?'ppt':/xls|csv|sheet/.test(ext)?'xls':/doc|word/.test(ext)?'doc':/mail|eml/.test(ext)?'mail':'txt';return <span aria-hidden="true" className={'file-badge file-'+kind}>{kind==='mail'?'@':kind.toUpperCase()}</span>}

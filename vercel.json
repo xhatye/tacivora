@@ -1,0 +1,177 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "framework": "vite",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "tacivora.vercel.app"
+        }
+      ],
+      "destination": "https://www.tacivora.com/:path*",
+      "permanent": true
+    }
+  ],
+  "regions": [
+    "cdg1"
+  ],
+  "functions": {
+    "api/handler.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "{server/certs/**,shared/data-agreement.json}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/accord-traitement",
+      "destination": "/accord-traitement/index.html"
+    },
+    {
+      "source": "/conditions-vente",
+      "destination": "/conditions-vente/index.html"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/handler?route=:path*"
+    },
+    {
+      "source": "/tarifs",
+      "destination": "/tarifs/index.html"
+    },
+    {
+      "source": "/securite",
+      "destination": "/securite/index.html"
+    },
+    {
+      "source": "/aide",
+      "destination": "/aide/index.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/contact/index.html"
+    },
+    {
+      "source": "/pilote",
+      "destination": "/pilote/index.html"
+    },
+    {
+      "source": "/confidentialite",
+      "destination": "/confidentialite/index.html"
+    },
+    {
+      "source": "/mentions-legales",
+      "destination": "/mentions-legales/index.html"
+    },
+    {
+      "source": "/decouvrir",
+      "destination": "/decouvrir/index.html"
+    },
+    {
+      "source": "/ressources",
+      "destination": "/ressources/index.html"
+    },
+    {
+      "source": "/ressources/passation-dossier-cabinet-comptable",
+      "destination": "/ressources/passation-dossier-cabinet-comptable/index.html"
+    },
+    {
+      "source": "/ressources/checklist-passation-comptable",
+      "destination": "/ressources/checklist-passation-comptable/index.html"
+    },
+    {
+      "source": "/ressources/absence-collaborateur-cabinet-comptable",
+      "destination": "/ressources/absence-collaborateur-cabinet-comptable/index.html"
+    },
+    {
+      "source": "/ressources/integration-collaborateur-cabinet-comptable",
+      "destination": "/ressources/integration-collaborateur-cabinet-comptable/index.html"
+    },
+    {
+      "source": "/demo/:path*",
+      "destination": "/demo/index.html"
+    },
+    {
+      "source": "/connexion/:path*",
+      "destination": "/connexion/index.html"
+    },
+    {
+      "source": "/inscription/:path*",
+      "destination": "/inscription/index.html"
+    },
+    {
+      "source": "/demarrer/:path*",
+      "destination": "/demarrer/index.html"
+    },
+    {
+      "source": "/espace/:path*",
+      "destination": "/espace/index.html"
+    },
+    {
+      "source": "/compte/:path*",
+      "destination": "/compte/index.html"
+    },
+    {
+      "source": "/invitation/:path*",
+      "destination": "/invitation/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(self), geolocation=()"
+        }
+      ]
+    },
+    {
+      "source": "/(demo|connexion|inscription|demarrer|espace|compte|invitation|api)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/xml; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/robots.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/internal/backup",
+      "schedule": "17 3 * * *"
+    }
+  ]
+}

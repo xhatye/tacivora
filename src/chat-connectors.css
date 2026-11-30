@@ -1,0 +1,20 @@
+.connector-mark{
+  display:inline-grid;place-items:center;flex:none;
+  width:21px;height:21px;border-radius:6px;
+}
+.connector-mark img{display:block;width:18px;height:18px;object-fit:contain;}
+.connector-mark[data-connector='bofip'] img{height:auto;border-radius:2px;background:#fff;}
+.connector-details{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 7px;padding:8px 6px 11px;align-items:center;}
+.connector-details p{grid-column:1/-1;margin:0;color:var(--ui-secondary);font-size:12px;line-height:1.45;}
+.chat-tax-references{display:grid;gap:6px;margin:10px 0;}
+.chat-tax-references h3{margin:0;font-size:14px;}
+.chat-tax-references p{margin:0;color:var(--ui-muted);font-size:13px;}
+.chat-tax-references ul{display:grid;gap:5px;padding:0;margin:0;list-style:none;}
+.tc-workbench .chat-tax-references a{
+  display:flex;gap:8px;align-items:flex-start;
+  padding:8px 10px;border:1px solid var(--ui-border);border-radius:8px;
+  background:var(--ui-surface);color:var(--ui-accent);
+}
+.chat-tax-references a small{display:block;margin-top:2px;color:var(--ui-muted);}
+.chat-tax-references a svg{flex:none;margin-inline-start:auto;}
+.tc-workbench .chat-tax-references a:hover{background:var(--ui-accent-bg);}

@@ -1,0 +1,48 @@
+.app-shell.sw-workspace.tc-workbench .desktop-sidebar-toggle { display:none; }
+.app-shell.sw-workspace.tc-workbench .workspace-main > main > .page-enter {animation:none;}
+@media (min-width:901px) {
+  .app-shell.sw-workspace.tc-workbench .topbar .desktop-sidebar-toggle {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    width:auto;
+    min-height:32px;
+    padding:0 9px;
+    border:1px solid var(--ui-border);
+    border-radius:8px;
+    background:var(--ui-surface);
+    color:var(--ui-secondary);
+    font-size:12px;
+    font-weight:600;
+    flex:none;
+  }
+  .app-shell.sw-workspace.tc-workbench .desktop-sidebar-toggle:is(:hover,:focus-visible) {background:var(--ui-hover);color:var(--ui-text);}
+  .app-shell.sw-workspace.tc-workbench .desktop-sidebar-toggle[aria-expanded=false] {color:var(--ui-accent);}
+  .app-shell.sw-workspace.tc-workbench[data-sidebar-hidden="true"] > .sidebar {
+    transform:translateX(-100%);
+    visibility:hidden;
+    pointer-events:none;
+  }
+  .app-shell.sw-workspace.tc-workbench[data-sidebar-hidden="true"] > .workspace-main {
+    width:100%;
+    margin-left:0;
+  }
+  .app-shell.sw-workspace.tc-workbench[data-sidebar-hidden="true"] .toast {left:50%;}
+}
+@media (min-width:901px) and (prefers-reduced-motion:no-preference) {
+  .app-shell.sw-workspace.tc-workbench > .sidebar {transition:transform 220ms cubic-bezier(.2,.75,.25,1),visibility 0s;}
+  .app-shell.sw-workspace.tc-workbench[data-sidebar-hidden="true"] > .sidebar {transition-delay:0s,220ms;}
+  .app-shell.sw-workspace.tc-workbench > .workspace-main {
+    transition:margin-left 220ms cubic-bezier(.2,.75,.25,1),width 220ms cubic-bezier(.2,.75,.25,1);
+  }
+}
+@media (max-width:900px) and (prefers-reduced-motion:no-preference) {
+  .app-shell.sw-workspace.tc-workbench > .sidebar {transition:transform 200ms ease,visibility 0s linear 200ms;}
+  .app-shell.sw-workspace.tc-workbench > .sidebar.open {transition-delay:0s;}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .tc-workbench :is(.desktop-sidebar-toggle,.nav-item,.home-search-shortcuts > button,.chat-history-row,.search-composer button) {
+    transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease,opacity 150ms ease,transform 120ms ease;
+  }
+  .tc-workbench :is(.desktop-sidebar-toggle,.home-search-shortcuts > button,.search-composer button):active:enabled {transform:scale(.96);}
+}

@@ -1,0 +1,104 @@
+[build]
+command = "npm run build"
+publish = "dist"
+functions = "netlify/functions"
+
+[build.environment]
+NODE_VERSION = "24"
+
+[functions]
+node_bundler = "esbuild"
+external_node_modules = ["express", "pg", "stripe", "@clerk/backend", "@vercel/blob", "@netlify/blobs", "ai", "@vercel/connect"]
+included_files = ["server/certs/**", "shared/data-agreement.json", "src/demo-seed.json"]
+
+[functions.api]
+node_bundler = "nft"
+
+[[redirects]]
+from = "/demo/*"
+to = "/demo/index.html"
+status = 200
+
+[[redirects]]
+from = "/connexion/*"
+to = "/connexion/index.html"
+status = 200
+
+[[redirects]]
+from = "/inscription/*"
+to = "/inscription/index.html"
+status = 200
+
+[[redirects]]
+from = "/demarrer/*"
+to = "/demarrer/index.html"
+status = 200
+
+[[redirects]]
+from = "/espace/*"
+to = "/espace/index.html"
+status = 200
+
+[[redirects]]
+from = "/compte/*"
+to = "/compte/index.html"
+status = 200
+
+[[redirects]]
+from = "/invitation/*"
+to = "/invitation/index.html"
+status = 200
+
+[[headers]]
+for = "/*"
+[headers.values]
+X-Content-Type-Options = "nosniff"
+Referrer-Policy = "no-referrer"
+X-Frame-Options = "DENY"
+Permissions-Policy = "camera=(), microphone=(self), geolocation=()"
+Content-Security-Policy = "script-src https://www.tacivora.com/assets/ https://tacivora.netlify.app/assets/ https://clerk.tacivora.com https://challenges.cloudflare.com https://*.protect.clerk.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; worker-src 'self' blob:"
+
+[[headers]]
+for = "/espace/*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/demo*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/connexion*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/inscription*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/demarrer*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/compte*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/invitation*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/api*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+for = "/.netlify/functions/*"
+[headers.values]
+X-Robots-Tag = "noindex, nofollow"

@@ -1,0 +1,19 @@
+.billing-controls{display:grid;gap:24px;max-width:1120px}.billing-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}.billing-heading h3{margin:0}.billing-test{padding:8px 16px;background:#edf2ff;color:#2f6bff;border-radius:8px;font-size:12px}.billing-actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:24px}.billing-plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.billing-price{font-size:32px;font-weight:600}.billing-price small{font-size:14px;font-weight:400;color:#667085}.billing-plans ul{padding-left:24px;line-height:2}.billing-note{font-size:13px;line-height:1.6;color:#667085}@media(max-width:640px){.billing-plans{grid-template-columns:1fr}.billing-heading{flex-direction:column;gap:16px}}
+.billing-consent{display:flex;align-items:flex-start;gap:16px;margin-top:16px;line-height:1.5}.billing-consent input{flex:0 0 20px;width:20px;height:20px;margin:2px 0 0;accent-color:#2f6bff}.billing-consent a{text-decoration:underline}
+
+.pv-public-content .purchase-page { width:min(620px,calc(100% - 48px)); padding:48px 0 64px!important }
+.purchase-shell > header { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:72px; padding:12px clamp(20px,5vw,64px) }
+.purchase-shell > header a { color:#202329; font-size:13px }
+.purchase-shell > header a:first-child { text-decoration:none }
+.purchase-page h1 { font-size:clamp(31px,5vw,46px); letter-spacing:-.04em }
+.purchase-page .purchase-chosen { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 14px; margin:0 0 16px; padding:12px 16px; border-radius:10px; background:#edf4ff; color:#14243e }
+.purchase-chosen h2,.purchase-chosen .billing-price { margin:0 }
+.purchase-chosen .billing-price { font-size:24px; line-height:1.45 }
+.purchase-setup,.purchase-summary { border:1px solid #dfe6f0; padding:24px; background:#fff; border-radius:16px }
+.purchase-summary form { border-top:1px solid #e5eaf2; margin-top:16px; padding-top:4px }
+.purchase-summary form .button { margin-top:22px }
+.purchase-summary .billing-test { width:fit-content }
+@media(max-width:480px) { .purchase-setup,.purchase-summary { padding:16px } }
+
+.billing-stripe-badge { display: inline-flex; width: fit-content; margin: 0 0 10px }
+.billing-stripe-badge img { display: block; width: 119px; height: auto }

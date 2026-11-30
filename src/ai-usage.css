@@ -1,0 +1,75 @@
+.ai-usage {display:grid;gap:20px;}
+.ai-usage > header {display:flex;flex-wrap:wrap;align-items:start;justify-content:space-between;gap:12px;}
+.ai-usage h2 {display:flex;gap:9px;align-items:center;}
+.ai-usage h2 svg {color:var(--ui-accent);}
+.ai-usage :is(h2,h3,p) {margin:0;}
+.ai-usage > header p {margin-top:5px;}
+.ai-usage-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,228px),1fr));gap:12px;}
+.ai-usage-grid article {
+  display:grid;gap:8px;align-content:start;
+  padding:16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-quiet);
+}
+.ai-usage-grid h3 {font-size:14px;}
+.ai-usage-grid strong {font-size:23px;}
+.ai-usage-grid small {font-size:12px;}
+.ai-usage-grid progress {width:100%;height:7px;accent-color:var(--ui-accent);}
+
+.ai-usage-chart {
+  --usage-bar:var(--ui-accent);
+  display:grid;gap:16px;min-width:0;padding:clamp(14px,2.7vw,26px);
+  border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-quiet);
+}
+.ai-usage-chart-header,.ai-usage-chart-footer {
+  display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 18px;
+}
+.ai-usage-chart-header h3 {font-size:16px;}
+.ai-usage-chart-header p {margin-top:3px;color:var(--ui-muted);font-size:12px;}
+.ai-usage-period {
+  display:flex;gap:3px;padding:3px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-surface);
+}
+.ai-usage-period button {
+  min-height:27px;padding:3px 9px;border:0;border-radius:6px;background:transparent;color:var(--ui-secondary);
+  cursor:pointer;font:inherit;font-size:12px;white-space:nowrap;
+}
+.ai-usage-period button:is(:hover,[aria-pressed=true]) {background:var(--ui-hover);color:var(--ui-text);}
+.ai-usage-period button[aria-pressed=true] {font-weight:650;}
+.ai-usage-chart-total {display:flex;align-items:baseline;gap:8px;color:var(--ui-secondary);font-size:13px;}
+.ai-usage-chart-total strong {color:var(--ui-text);font-size:30px;line-height:1.05;font-variant-numeric:tabular-nums;}
+.ai-usage-chart-body {display:grid;grid-template-columns:minmax(0,1fr) 20px;column-gap:10px;min-width:0;}
+.ai-usage-bars,.ai-usage-chart-axis {display:grid;grid-template-columns:repeat(var(--points),minmax(0,1fr));grid-column:1;}
+.ai-usage-bars {
+  grid-row:1;height:clamp(120px,16vw,185px);border-block:1px solid var(--ui-border);
+  background:linear-gradient(var(--ui-border),var(--ui-border)) center / 100% 1px no-repeat;
+}
+.ai-usage-chart-scale {
+  grid-column:2;grid-row:1;display:flex;flex-direction:column;justify-content:space-between;
+  margin-block:-.6em;color:var(--ui-muted);font-size:11px;font-variant-numeric:tabular-nums;
+}
+.ai-usage-chart [data-tone=purple] {--usage-bar:#7953d3;}
+.ai-usage-chart [data-tone=green] {--usage-bar:#168676;}
+[data-theme=dark] .ai-usage-chart [data-tone=purple] {--usage-bar:#b59af5;}
+[data-theme=dark] .ai-usage-chart [data-tone=green] {--usage-bar:#71cdb9;}
+.ai-usage-bar {
+  display:flex;align-items:end;justify-content:center;min-width:0;padding:0;border:0;border-radius:5px 5px 0 0;
+  background:transparent;color:var(--usage-bar);cursor:pointer;
+}
+.ai-usage-bar > span {
+  width:min(68%,32px);height:var(--value);min-height:2px;border-radius:4px 4px 0 0;background:currentColor;opacity:.7;
+}
+.ai-usage-bar:is(:hover,[aria-pressed=true]) {background:color-mix(in srgb,var(--usage-bar) 8%,transparent);}
+.ai-usage-bar:is(:hover,[aria-pressed=true]) > span {opacity:1;}
+.ai-usage-bar:focus-visible {outline:2px solid currentColor;outline-offset:0;z-index:1;}
+.ai-usage-chart-axis {padding-top:8px;min-height:18px;color:var(--ui-muted);font-size:11px;}
+.ai-usage-chart-axis span {grid-row:1;justify-self:center;text-align:center;white-space:nowrap;}
+.ai-usage-chart-axis span:not([data-tone]):first-child {justify-self:start;}
+.ai-usage-chart-axis span:not([data-tone]):last-child {justify-self:end;}
+.ai-usage-chart-axis span[data-tone]::before,.ai-usage-chart-footer i {
+  content:'';display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;vertical-align:1px;background:var(--usage-bar);
+}
+.ai-usage-chart-footer {min-height:24px;color:var(--ui-muted);font-size:12px;}
+.ai-usage-chart-footer output {display:flex;align-items:center;gap:8px;}
+.ai-usage-chart-footer output strong {color:var(--ui-text);font-variant-numeric:tabular-nums;white-space:nowrap;}
+@media (max-width:540px) {
+  .ai-usage-chart-axis span:not([data-tone]):not([data-tick=primary]) {visibility:hidden;}
+  .ai-usage-chart-axis span[data-tone] {white-space:normal;}
+}

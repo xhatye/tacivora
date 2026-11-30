@@ -1,0 +1,40 @@
+.card-rich-editor { border: 1px solid var(--ui-border); border-radius: 11px; background: var(--ui-surface); }
+.card-rich-editor:focus-within { border-color: var(--ui-accent); }
+.card-format-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 5px;
+  background: var(--ui-quiet);
+  border-bottom: 1px solid var(--ui-border);
+  border-radius: 11px 11px 0 0;
+}
+.card-format-controls button {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ui-secondary);
+}
+.card-format-controls button:hover { background: var(--ui-hover); }
+.card-format-controls button[aria-pressed=true] { background: var(--ui-accent-bg); color: var(--ui-accent); }
+.card-rich-editor .tiptap {
+  min-height: 160px;
+  max-height: 52dvh;
+  overflow: auto;
+  outline: none;
+  padding: 12px 14px;
+}
+.card-rich-editor .tiptap, .card-rich-content { overflow-wrap: anywhere; line-height: 1.65; }
+.card-rich-editor :is(p, ul, ol, blockquote), .card-rich-content :is(p, ul, ol, blockquote) { margin: 0 0 .55em; }
+.card-rich-editor li p, .card-rich-content li p { margin: 0; }
+.card-rich-editor :is(ul, ol), .card-rich-content :is(ul, ol) { padding-inline-start: 1.5em; }
+.card-rich-editor blockquote, .card-rich-content blockquote {
+  border-inline-start: 3px solid var(--ui-accent);
+  padding-inline-start: 12px;
+  color: var(--ui-secondary);
+}

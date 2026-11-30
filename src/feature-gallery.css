@@ -1,0 +1,19 @@
+.nv-site .tg-gallery{max-width:1280px;padding-block:64px 80px;scroll-margin-top:88px}
+.tg-gallery>h2{font-size:36px;line-height:1.16;letter-spacing:-.04em;font-weight:550;margin:0 0 48px;max-width:720px}
+.tg-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:24px}
+.tg-card{position:relative;display:block;grid-column:span 4;height:480px;min-width:0;overflow:hidden;border:1px solid #dce0e6;border-radius:12px;background:#fff;color:var(--nv-text);text-decoration:none;transition:border-color .2s,box-shadow .2s}
+.tg-dossier{grid-column:span 6}.tg-entretien,.tg-validation{grid-column:span 3}
+.tg-card h3{position:relative;z-index:1;font-size:24px;line-height:1.25;font-weight:500;letter-spacing:-.035em;margin:0;padding:32px 48px 0 32px;max-width:440px}
+.tg-entretien h3,.tg-validation h3{font-size:22px;padding-right:32px}
+.tg-arrow{position:absolute;right:24px;top:36px;color:#646870;opacity:0;transform:translate(-4px,4px);transition:opacity .2s,transform .2s}
+.tg-visual{position:absolute;inset:auto 0 0;height:360px;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;transition:transform .35s ease}
+.tg-art{display:block;width:100%;height:100%;overflow:visible}
+.tg-wide-art{width:100%;height:100%}.tg-mobile-art{display:none}
+.tg-card:hover,.tg-card:focus-visible{border-color:#2F6BFF;box-shadow:0 8px 32px #24262b08}
+.tg-card:hover .tg-arrow,.tg-card:focus-visible .tg-arrow{opacity:1;transform:none}
+.tg-card:hover .tg-visual{transform:translateY(-4px)}
+.tg-card:focus-visible{outline:3px solid #2F6BFF;outline-offset:4px}
+@media(min-width:1600px){.tg-card{height:504px}.tg-visual{height:384px}}
+@media(min-width:701px) and (max-width:1000px){.tg-card{grid-column:span 6;height:456px}.tg-dossier{grid-column:span 12}.tg-visual{height:344px}.tg-dossier .tg-visual{height:352px}.tg-card h3{font-size:23px}}
+@media(max-width:700px){.nv-site .tg-gallery{width:calc(100% - 32px);padding-block:40px 56px;scroll-margin-top:72px}.tg-gallery>h2{font-size:30px;line-height:1.2;margin-bottom:32px}.tg-grid{grid-template-columns:1fr;gap:16px}.tg-card{grid-column:auto;height:448px}.tg-card h3,.tg-entretien h3,.tg-validation h3{font-size:23px;padding:24px 48px 0 24px;max-width:360px}.tg-arrow{opacity:1;transform:none;right:24px;top:28px}.tg-visual{height:344px}.tg-wide-art{display:none}.tg-mobile-art{display:block;width:100%;height:100%}.tg-art{max-width:400px;margin-inline:auto}}
+@media(prefers-reduced-motion:reduce){.tg-card,.tg-arrow,.tg-visual{transition:none}.tg-card:hover .tg-visual{transform:none}}

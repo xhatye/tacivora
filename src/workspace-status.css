@@ -1,0 +1,7 @@
+/* A status has the same color in charts, legends and action queues. */
+.app-shell.sw-workspace.tc-workbench {--status-valid:var(--ui-accent);--status-review:var(--ui-violet);--status-invalid:var(--ui-warning);}
+.app-shell.sw-workspace.tc-workbench :is(.op-stacked .valid,.op-legend i.valid,.tw-insight-track>[data-tone=valid]) {background:var(--status-valid);}
+.app-shell.sw-workspace.tc-workbench :is(.op-stacked .pending,.op-legend i.pending,.tw-insight-track>[data-tone=review]) {background:var(--status-review);}
+.app-shell.sw-workspace.tc-workbench :is(.op-stacked .invalid,.op-legend i.invalid,.tw-insight-track>[data-tone=invalid]) {background:var(--status-invalid);border:0;}
+.app-shell.sw-workspace.tc-workbench :is(.op-priority-icon.review,.tw-queue-mark.review) {color:var(--status-review);background:var(--ui-violet-bg);}
+.app-shell.sw-workspace.tc-workbench :is(.op-priority-icon.point,.tw-queue-mark.point) {color:var(--ui-warning);background:var(--ui-warning-bg);}

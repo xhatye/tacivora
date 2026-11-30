@@ -1,0 +1,31 @@
+.pv-site .public-faq { max-width: 1120px; padding-block: clamp(32px, 7vw, 88px); }
+.public-faq-heading { margin-bottom: clamp(24px, 5vw, 56px); }
+.public-faq-heading h1 { margin: 0; font-size: clamp(36px, 6vw, 72px); font-weight: 650; line-height: 1.03; letter-spacing: -.055em; }
+.public-faq-heading p { margin: 12px 0 0; color: #536274; font-size: clamp(15px, 2vw, 18px); }
+.public-faq-layout { display: grid; grid-template-columns: minmax(190px, 238px) minmax(0, 1fr); align-items: start; gap: clamp(24px, 6vw, 88px); }
+.public-faq-nav { position: sticky; top: 104px; display: grid; gap: 4px; padding: 6px; border: 1px solid #dbe4ef; border-radius: 12px; background: #f4f7fb; }
+.public-faq-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 8px; color: #43546b; font-size: 14px; font-weight: 600; }
+.public-faq-nav a svg { flex: none; opacity: 0; }
+.public-faq-nav a:hover { background: #edf3fb; }
+.public-faq-nav a[aria-current='location'] { color: #1948a6; background: #e4edfc; }
+.public-faq-nav a[aria-current='location'] svg { opacity: 1; }
+.public-faq-topic { scroll-margin-top: 128px; }
+.public-faq-topic + .public-faq-topic { margin-top: clamp(32px, 6vw, 64px); }
+.public-faq-topic h2 { margin: 0 0 12px; font-size: clamp(22px, 3vw, 32px); font-weight: 650; line-height: 1.2; letter-spacing: -.035em; }
+.public-faq-topic details { border-top: 1px solid #dbe4ef; }
+.public-faq-topic details:last-child { border-bottom: 1px solid #dbe4ef; }
+.public-faq-topic summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 54px; padding: 12px 2px; cursor: pointer; list-style: none; font-size: clamp(15px, 2vw, 17px); font-weight: 570; }
+.public-faq-topic summary::-webkit-details-marker { display: none; }
+.public-faq-topic summary span { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: #1948a6; background: #edf3fb; }
+.public-faq-topic details:not([open]) summary svg:last-child,
+.public-faq-topic details[open] summary svg:first-child { display: none; }
+.public-faq-topic details p { max-width: 66ch; margin: 0; padding: 0 36px 16px 2px; color: #43546b; font-size: 15px; line-height: 1.65; }
+.public-faq-help { display: flex; justify-content: flex-end; margin-top: 32px; }
+.public-faq-help a { display: flex; align-items: center; gap: 8px; color: #1948a6; font-weight: 600; }
+@media (max-width: 720px) {
+  .public-faq-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .public-faq-nav { z-index: 2; top: 64px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .public-faq-nav a { line-height: 1.2; font-size: 12px; }
+  .public-faq-nav a svg { width: 12px; }
+  .public-faq-topic { scroll-margin-top: 172px; }
+}

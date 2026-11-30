@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const path='server/matrix.mjs';let s=fs.readFileSync(path,'utf8');
+s=s.replace("conflict:result.conflict===true,...", "conflict:result.conflict===true,...(!strict&&typeof result.updatedBy==='string'?{updatedBy:text(result.updatedBy,100),updatedAt:text(result.updatedAt||'',40)}:{}),...");
+s=s.replace("let row;if(req.body.id)","let row;const previous=req.body.id?await store.get(req.body.id,'matrices',user.tenant):null;if(previous&&previous.authorId!==user.id)fail('Matrice introuvable.',404);for(const [key,result] of Object.entries(results)){const before=previous?.results?.[key];const same=before&&before.answer===result.answer&&JSON.stringify(before.evidence)===JSON.stringify(result.evidence);result.updatedBy=same&&before.updatedBy?before.updatedBy:user.name;result.updatedAt=same&&before.updatedAt?before.updatedAt:new Date().toISOString();}if(req.body.id)");fs.writeFileSync(path,s);
+const ui='src/MatrixWorkspace.tsx';s=fs.readFileSync(ui,'utf8').replace("type Result={answer:string;","type Result={updatedBy?:string;updatedAt?:string;answer:string;");
+s=s.replace("const generation=useRef(0)","const [editCell,setEditCell]=useState<{key:string;text:string}|null>(null);\n const generation=useRef(0)");
+s=s.replace('className="mx-result-cell">','className="mx-result-cell" onDoubleClick={()=>{if(value&&!running)setEditCell({key,text:value.answer})}}>');
+s=s.replace('{value.reviewed&&<span',"{value.updatedBy&&<small className=\"mx-updated-by\" title={value.updatedAt}>Modifié par {value.updatedBy}</small>}{value.reviewed&&<span");
+s=s.replace(' {editor&&<Modal',` {editCell&&<Modal title="Modifier la réponse" onClose={()=>setEditCell(null)} footer={<button onClick={()=>{setResults(old=>({...old,[editCell.key]:{...old[editCell.key],answer:editCell.text,items:[],reviewed:false,updatedBy:data.user.name,updatedAt:new Date().toISOString()}}));setEditCell(null)}}>Appliquer</button>}><textarea aria-label="Réponse de la cellule" className="mx-cell-edit" maxLength={2000} value={editCell.text} onChange={e=>setEditCell({...editCell,text:e.target.value})}/></Modal>}
+ {editor&&<Modal`);
+s=s.replace(' const value={...config,results,id:',' const value={...config,results,id:');fs.writeFileSync(ui,s);
