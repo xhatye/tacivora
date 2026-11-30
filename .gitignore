@@ -23,3 +23,8 @@ artifacts/supabase-edge/
 artifacts/cloudflare-release/
 artifacts/cloudflare-cache-*/
 artifacts/gemini-relay-deploy/
+
+# Local generated builds
+artifacts/
+
+server/generated/

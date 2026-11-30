@@ -1,0 +1,178 @@
+{
+  "_AccountApp-BIlvvs85.css": {
+    "file": "assets/AccountApp-BIlvvs85.css",
+    "src": "_AccountApp-BIlvvs85.css"
+  },
+  "_AccountApp-MVgVHUoG-native-scroll.js": {
+    "file": "assets/AccountApp-MVgVHUoG-native-scroll.js",
+    "name": "AccountApp",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_account-BfQsUXsR-native-scroll.js"
+    ],
+    "dynamicImports": [
+      "src/demo.ts",
+      "src/demo.ts",
+      "src/VatPortfolioImport.tsx",
+      "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+      "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url",
+      "_mammoth.browser-44AUbvud-native-scroll.js",
+      "node_modules/postal-mime/dist/esm/postal-mime.js",
+      "node_modules/xlsx/xlsx.mjs",
+      "src/PassageBoard.tsx",
+      "src/CardRichEditor.tsx",
+      "src/CabinetOnboarding.tsx"
+    ],
+    "css": [
+      "assets/AccountApp-BIlvvs85.css"
+    ]
+  },
+  "_account-BfQsUXsR-native-scroll.js": {
+    "file": "assets/account-BfQsUXsR-native-scroll.js",
+    "name": "account",
+    "imports": [
+      "index.html"
+    ],
+    "css": [
+      "assets/account-CFc_Aw23.css"
+    ]
+  },
+  "_account-CFc_Aw23.css": {
+    "file": "assets/account-CFc_Aw23.css",
+    "src": "_account-CFc_Aw23.css"
+  },
+  "_mammoth.browser-44AUbvud-native-scroll.js": {
+    "file": "assets/mammoth.browser-44AUbvud-native-scroll.js",
+    "name": "mammoth.browser",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-B0Mh2kzZ-native-scroll.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "dynamicImports": [
+      "_AccountApp-MVgVHUoG-native-scroll.js",
+      "src/PublicApp.tsx"
+    ],
+    "css": [
+      "assets/index-CKI6WtwB.css"
+    ]
+  },
+  "node_modules/pdf-lib/es/index.js": {
+    "file": "assets/index-B1ursKKy-native-scroll.js",
+    "name": "index",
+    "src": "node_modules/pdf-lib/es/index.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ]
+  },
+  "node_modules/pdfjs-dist/legacy/build/pdf.mjs": {
+    "file": "assets/pdf-DCmDpgUS-native-scroll.js",
+    "name": "pdf",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.mjs",
+    "isDynamicEntry": true
+  },
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs": {
+    "file": "assets/pdf.worker.min-BGUT02Us.mjs",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs"
+  },
+  "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url": {
+    "file": "assets/pdf.worker.min-CZgwgRiO-native-scroll.js",
+    "name": "pdf.worker.min",
+    "src": "node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs?url",
+    "isDynamicEntry": true,
+    "assets": [
+      "assets/pdf.worker.min-BGUT02Us.mjs"
+    ]
+  },
+  "node_modules/postal-mime/dist/esm/postal-mime.js": {
+    "file": "assets/postal-mime-Cs6dHxpv-native-scroll.js",
+    "name": "postal-mime",
+    "src": "node_modules/postal-mime/dist/esm/postal-mime.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/xlsx/xlsx.mjs": {
+    "file": "assets/xlsx-YQ4lDkt_-native-scroll.js",
+    "name": "xlsx",
+    "src": "node_modules/xlsx/xlsx.mjs",
+    "isDynamicEntry": true
+  },
+  "src/CabinetOnboarding.tsx": {
+    "file": "assets/CabinetOnboarding-eN_039Rm-native-scroll.js",
+    "name": "CabinetOnboarding",
+    "src": "src/CabinetOnboarding.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_AccountApp-MVgVHUoG-native-scroll.js",
+      "_account-BfQsUXsR-native-scroll.js"
+    ],
+    "css": [
+      "assets/CabinetOnboarding-CLlDbqSk.css"
+    ]
+  },
+  "src/CardRichEditor.tsx": {
+    "file": "assets/CardRichEditor-O0BlCBdM-native-scroll.js",
+    "name": "CardRichEditor",
+    "src": "src/CardRichEditor.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_AccountApp-MVgVHUoG-native-scroll.js",
+      "_account-BfQsUXsR-native-scroll.js"
+    ]
+  },
+  "src/PassageBoard.tsx": {
+    "file": "assets/PassageBoard-BiIO3Iwv-native-scroll.js",
+    "name": "PassageBoard",
+    "src": "src/PassageBoard.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ]
+  },
+  "src/PublicApp.tsx": {
+    "file": "assets/PublicApp-f6AbjlHC-native-scroll.js",
+    "name": "PublicApp",
+    "src": "src/PublicApp.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_account-BfQsUXsR-native-scroll.js"
+    ],
+    "css": [
+      "assets/PublicApp-BmH_Cj8t.css"
+    ]
+  },
+  "src/VatPortfolioImport.tsx": {
+    "file": "assets/VatPortfolioImport-BTlIh-jO-native-scroll.js",
+    "name": "VatPortfolioImport",
+    "src": "src/VatPortfolioImport.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_AccountApp-MVgVHUoG-native-scroll.js",
+      "_account-BfQsUXsR-native-scroll.js"
+    ]
+  },
+  "src/demo.ts": {
+    "file": "assets/demo-AAI_XY_7-native-scroll.js",
+    "name": "demo",
+    "src": "src/demo.ts",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_AccountApp-MVgVHUoG-native-scroll.js",
+      "_account-BfQsUXsR-native-scroll.js"
+    ],
+    "dynamicImports": [
+      "node_modules/pdf-lib/es/index.js"
+    ]
+  }
+}

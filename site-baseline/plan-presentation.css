@@ -1,0 +1,47 @@
+/* Wider organization form, isolated from other dialogs. */
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog {--plan-line:color-mix(in srgb,var(--ink) 16%,transparent);--plan-soft:color-mix(in srgb,var(--ink) 4%,var(--surface));width:calc(100vw - 64px);max-width:1560px;max-height:calc(100dvh - 48px);background:var(--surface);color:var(--ink);border:1px solid var(--plan-line);border-radius:18px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .modal-heading {padding:24px 28px;margin:0;border-bottom:1px solid var(--plan-line);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .modal-heading h2 {font-size:24px;line-height:1.3;margin:0;letter-spacing:-.4px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .modal-heading p {font-size:14px;margin:6px 0 0;line-height:1.5;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .workspace-dialog-body {padding:24px 28px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack {display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);grid-template-rows:repeat(4,min-content) 1fr;gap:16px 24px;align-items:start;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>.tw-plan-fields {grid-column:1;grid-row:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>.vd-note-assist {grid-column:1;grid-row:2;margin:0;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>label:nth-of-type(1) {grid-column:1;grid-row:3;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>label:nth-of-type(2) {grid-column:1;grid-row:4;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>.tw-vat-fields {grid-column:2;grid-row:1 / 7;min-width:0;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>p {grid-column:1;grid-row:5;margin:0;font-size:12px;line-height:1.5;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>.form-error {grid-column:1 / -1;grid-row:auto;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog label {display:flex;flex-direction:column;gap:8px;min-width:0;font-size:14px;line-height:1.4;font-weight:500;color:var(--ink);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog label small {font-size:11px;font-weight:400;color:var(--muted);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog :is(input:not([type=checkbox]),select,textarea) {width:100%;min-width:0;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--ink) 27%,transparent);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;line-height:1.5;padding:10px 12px;min-height:42px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog textarea {resize:vertical;height:76px;min-height:76px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>label {padding:16px;border:1px solid var(--plan-line);border-radius:12px;background:var(--plan-soft);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields fieldset {margin:0;padding:18px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;border:1px solid var(--plan-line);border-radius:12px;background:var(--plan-soft);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields legend {font-size:16px;font-weight:600;padding:0 6px;line-height:1.5;color:var(--ink);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-field-row {grid-column:1 / -1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields .tw-vat-check {grid-column:1 / -1;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:24px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog input[type=checkbox] {width:18px;height:18px;flex:0 0 18px;margin:0;accent-color:var(--action);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields fieldset>label:has(select) {grid-column:1 / -1;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields fieldset>p,.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .vd-field-proposal {grid-column:1 / -1;font-size:12px;line-height:1.5;margin:0;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .vd-note-assist {padding:14px;border:1px solid var(--plan-line);border-radius:12px;background:var(--plan-soft);font-size:13px;line-height:1.5;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .workspace-dialog-footer {padding:16px 28px;gap:10px;border-top:1px solid var(--plan-line);background:var(--surface);}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .workspace-dialog-footer .button {min-height:44px;font-size:14px;padding:10px 16px;border-radius:9px;}
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog :is(button,input,select,textarea):focus-visible {outline:2px solid var(--action);outline-offset:3px;}
+@media(max-width:900px){
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog {width:calc(100vw - 32px);}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack {grid-template-columns:1fr;grid-template-rows:none;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>:is(.tw-plan-fields,.vd-note-assist,label,.tw-vat-fields,p) {grid-column:1;grid-row:auto;}
+}
+@media(max-width:520px){
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog {width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog :is(.modal-heading,.workspace-dialog-body,.workspace-dialog-footer) {padding:18px 16px;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .modal-heading h2 {font-size:21px;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .form-stack>.tw-plan-fields,.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-field-row,.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields fieldset {grid-template-columns:1fr;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields fieldset {padding:14px;}
+ .app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog :is(input:not([type=checkbox]),select,textarea) {font-size:16px;}
+}
+
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog :is(.form-stack>label,.tw-vat-fields fieldset,.vd-note-assist){background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.8%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%20opacity%3D%22.22%22%2F%3E%3C%2Fsvg%3E");background-size:128px 128px;background-blend-mode:soft-light;}
+
+.app-shell.sw-workspace.tc-workbench .modal.tw-plan-dialog .tw-vat-fields {padding:0;border:0;background:transparent;box-shadow:none;}

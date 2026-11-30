@@ -1,0 +1,18 @@
+.lc-clients {padding:72px 24px 28px;background:#fff;text-align:center;overflow:hidden;font-family:'Tacivora Parcours',Arial,sans-serif;}
+.pv-home .lc-clients>p {font-size:19px;font-weight:400;line-height:1.5;letter-spacing:-.01em;margin:0 0 24px;color:#74777d;}
+.lc-window {max-width:1000px;width:100%;margin:0 auto;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);}
+.lc-track {width:200%;display:flex;animation:lc-drift 36s linear infinite;}
+.lc-group {width:50%;flex:0 0 50%;display:flex;align-items:center;justify-content:space-around;}
+.lc-logo {position:relative;display:block;width:300px;height:150px;overflow:hidden;flex-shrink:0;transform:scale(.46,.42);transform-origin:center;}
+.lc-filters {position:absolute;width:0;height:0;overflow:hidden;}
+.lc-logo img {position:absolute;display:block;max-width:none;filter:url(#lc-client-ink);opacity:1;}
+.lc-audifi img {width:300px;height:auto;left:0;top:18px;}
+.lc-jmb img {width:260px;height:auto;left:20px;top:-45px;}
+.lc-clients+.pv-flow {padding-top:18px;}
+@keyframes lc-drift {to{transform:translateX(-50%);}}
+@media(max-width:600px){
+ .lc-clients {padding:48px 15px 18px;}.pv-home .lc-clients>p {font-size:16px;margin-bottom:17px;}
+ .lc-logo {width:150px;height:100px;}.lc-audifi img {width:150px;top:26px;}.lc-jmb img {width:175px;left:-12px;top:-28px;}
+ .lc-clients+.pv-flow {padding-top:18px;}
+}
+@media(prefers-reduced-motion:reduce){.lc-track {animation:none;}}

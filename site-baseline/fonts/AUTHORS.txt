@@ -1,0 +1,10 @@
+# This is the official list of project authors for copyright purposes.
+# This file is distinct from the CONTRIBUTORS.txt file.
+# See the latter for an explanation.
+# 
+# Names should be added to this file as:
+# Name or Organization <email address>
+
+GitHub Design <design@github.com>
+
+InterVariable4.1 — The Inter Project Authors, https://github.com/rsms/inter. Original font distribution https://rsms.me/inter/font-files/InterVariable.woff2?v=4.1. SIL Open Font License1.1: Inter-LICENSE.txt.
