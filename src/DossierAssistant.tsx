@@ -25,6 +25,8 @@ import ChatHistoryList from './ChatHistoryList';
 import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import ChatAnswer from './ChatAnswer';
+import EvidenceReader,{evidenceAccessible} from './EvidenceReader';
+import type {Proof} from './matrix-model';
 import AiUsageMeter from './AiUsageMeter';
 import './sourced-search.css';
 
@@ -76,6 +78,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
   const [dictating,setDictating]=useState(false);
   const [livePassages,setLivePassages]=useState<Record<string,Passage[]>>({});
   const [citation,setCitation]=useState<Citation|null>(null);
+  const [documentProof,setDocumentProof]=useState<{proof:Proof;clientId:string}|null>(null);
   const [pointDraft,setPointDraft]=useState<{clientId:string;clientName:string;title:string;turnId?:string}|null>(null);
   const [savingPoint,setSavingPoint]=useState(false);
   const [pointError,setPointError]=useState('');
@@ -122,11 +125,12 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
   },[storageKey]);
 
   useEffect(()=>{
-    if(citation&&previewCard)previewTitle.current?.focus();
-  },[citation,previewCard?.id]);
+    if(citation&&previewCard||documentProof)previewTitle.current?.focus();
+  },[citation,previewCard?.id,documentProof]);
 
   function closePreview(){
     setCitation(null);
+    setDocumentProof(null);
     citationTrigger.current?.focus({preventScroll:true});
   }
 
@@ -136,6 +140,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
     setQuestion('');
     setAssistantError('');
     setCitation(null);
+    setDocumentProof(null);
     setShowHistory(false);
     if(resetComposer)setComposerRevision(revision=>revision+1);
   }
@@ -460,7 +465,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
     if(!card)return null;
     return <button type="button" className="citation chat-source-link" aria-expanded={citation===cite&&!!previewCard}
       aria-controls={citation===cite&&previewCard?'citation-preview':undefined} onClick={event=>{
-        citationTrigger.current=event.currentTarget;setCitation(cite);
+        citationTrigger.current=event.currentTarget;setDocumentProof(null);setCitation(cite);
       }}>
       <FileText size={15} aria-hidden="true"/>
       <span><strong>{cite.title}</strong>{showDossier&&card.client&&<small>{clients.get(card.client)?.name}</small>}</span>
@@ -473,6 +478,13 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
       onDraft={onDraft?()=>text.length<=INSTRUCTION_LIMIT?onDraft(text,dossier):notify('La réponse est trop longue pour une consigne. Copiez le passage à conserver.',true):undefined}/>;
   }
 
+  function inspectDocument(ref:ChatContextRef&{quote:string},row:Card|import('./types').Source){
+    if(!row.client||pending)return;
+    const proof:Proof={id:ref.id,kind:ref.kind,version:ref.version,name:'title' in row?row.title:row.name,quote:ref.quote};
+    if(!evidenceAccessible(proof,data,row.client))return;
+    if(document.activeElement instanceof HTMLButtonElement)citationTrigger.current=document.activeElement;
+    setCitation(null);setDocumentProof({proof,clientId:row.client});
+  }
   function contextRow(ref:ChatContextRef,exact=true){
     return (ref.kind==='source'?data.sources.filter(source=>!source.deleted):cards).find(row=>row.id===ref.id&&(!exact||row.version===ref.version)&&
       row.client&&clients.has(row.client)&&(cabinet||row.client===clientId));
@@ -519,7 +531,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
       <button type="button" className="button secondary" disabled={!!pending||dictating}
         onClick={()=>selectThread(clientId,null)} aria-label="Nouveau chat" title="Nouveau chat"><Plus size={17} aria-hidden="true"/></button>
     </div>}/>
-    <div className={'assistant-layout'+(previewCard?' has-citation-preview':'')}>
+    <div className={'assistant-layout'+(previewCard||documentProof&&evidenceAccessible(documentProof.proof,data,documentProof.clientId)?' has-citation-preview':'')}>
       <div className="chat-context-column">
         <nav className="chat-history" aria-label="Historique des chats">
           <Button variant="secondary" disabled={!!pending||dictating} onClick={()=>selectThread(clientId,null)}><Plus size={16}/> Nouveau chat</Button>
@@ -580,7 +592,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
                 <div className="chat-reply">
                   {answer.engine==='ai'&&available&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
                   {available&&!isCurrent&&!answer.revision&&<p className="answer-limit-note">Contexte antérieur à la version actuelle</p>}
-                  <ChatAnswer text={answerText} sources={references.map(({ref,row})=>({index:answer.context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind),label:'title' in row?row.title:row.name,open:()=>{'title' in row?onCard(row):onSource?.(row.id)}}))}/>
+                  <ChatAnswer text={answerText} sources={references.map(({ref,row})=>({index:answer.context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind),label:'title' in row?row.title:row.name,open:()=>inspectDocument(ref,row)}))}/>
                   {available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
                     onChange={agent=>setThreads(current=>updateAgentTurn(storageKey,current,answer.id,agent))}
                     onApply={async agent=>{
@@ -592,7 +604,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
                     onFollowup={()=>{setQuestion('Ajoute une tâche à la reprise de '+clients.get(answer.agent!.clientId)!.name+' pour ');composer.current?.focusDraft(false)}}/>}
                   {available&&references.length>0&&<ul className="chat-sources" aria-label="Sources de la réponse">
                     {references.map(({ref,row})=><li key={ref.kind+ref.id}><button type="button" className="citation chat-source-link"
-                      onClick={()=>{'title' in row?onCard(row):onSource?.(row.id)}}>
+                      onClick={()=>inspectDocument(ref,row)}>
                       <FileText size={15}/><span>{'title' in row?row.title:row.name}</span><ChevronRight size={14}/>
                     </button></li>)}
                   </ul>}
@@ -743,6 +755,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
         </p>
       </section>
       </AssistantRuntimeBridge>
+      {documentProof&&evidenceAccessible(documentProof.proof,data,documentProof.clientId)&&<aside className="citation-preview" aria-label="Document cité" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}><header className="citation-preview-heading"><span><FileText size={16}/> Document cité</span><button type="button" className="icon-button" onClick={closePreview} aria-label="Fermer l’aperçu"><X size={18}/></button></header><h3 ref={previewTitle} tabIndex={-1}>{documentProof.proof.name}</h3><EvidenceReader proof={documentProof.proof} data={data} clientId={documentProof.clientId} onSource={id=>onSource?.(id)} onCard={onCard}/><Button variant="secondary" disabled={!!pending||dictating} onClick={()=>{const text='Précise ce passage : « '+documentProof.proof.quote.slice(0,500)+' »';setQuestion(text);setAssistantError('');composer.current?.focusDraft(false)}}>Préciser ce passage <ChevronRight size={15}/></Button></aside>}
       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
         onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}>
         <header className="citation-preview-heading">
