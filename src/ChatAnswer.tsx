@@ -27,5 +27,5 @@ export default function ChatAnswer({text,sources=[]}:{text:string;sources?:Answe
   while(i<lines.length&&lines[i].trim()&&!/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s)/.test(lines[i]))paragraph.push(lines[i++]);
   blocks.push(<p key={start}>{paragraph.map((part,index)=><Fragment key={index}>{index>0&&<br/>}{inline(part)}</Fragment>)}</p>);
  }
- return <div className="answer-text chat-answer">{blocks}</div>;
+ return <div className="answer-text chat-answer" data-aui-quote-selectable="">{blocks}</div>;
 }

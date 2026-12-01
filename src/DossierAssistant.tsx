@@ -1,5 +1,6 @@
 import {canUseDossierAi} from './feature-access';
 import {useEffect,useRef,useState} from 'react';
+import {AssistantRuntimeBridge,AssistantViewport,AssistantSelectionTools} from './AssistantRuntimeBridge';
 import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
 import {Button,Heading,Modal,dateFr} from './ui';
 import type {Answer,Card,Citation,State,User,View} from './types';
@@ -542,10 +543,11 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
           <WorkspaceGlyphs className="workspace-glyph-fill"/>
         </div>
       </div>
+      <AssistantRuntimeBridge ids={answers.map(answer=>answer.id)} running={!!pending}>
       <section className="assistant-chat" aria-label="Conversation">
         <WorkspaceGlyphs className="chat-glyphs-left"/>
         <WorkspaceGlyphs className="chat-glyphs-right"/>
-        <div className="chat-messages" ref={messages} aria-live="polite">
+        <AssistantViewport messagesRef={messages}>
           {emptyChat&&
             <div className="chat-welcome">
               <h2>{cabinet?'Sur quoi travaillons-nous ?':'Que souhaitez-vous préparer ?'}</h2>
@@ -573,7 +575,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
               const answerText=!available?'Le contexte de cette réponse n’est plus accessible.':
                 answer.revision==='saved'?'La nouvelle version du document a été enregistrée.':
                 answer.revision==='proposed'&&(!proposal||!isCurrent)?'Relancez la demande pour préparer une nouvelle proposition.':answer.answer;
-              return <div key={answer.id} className="exchange">
+              return <div key={answer.id} className="exchange" data-message-id={answer.id}>
                 <div className="user-question"><p>{questionText}</p></div>
                 <div className="chat-reply">
                   {answer.engine==='ai'&&available&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
@@ -610,7 +612,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
               </div>;
             }
             if('kind' in answer&&answer.kind==='assistant'){
-              return <div key={answer.id} className="exchange">
+              return <div key={answer.id} className="exchange" data-message-id={answer.id}>
                 <div className="user-question"><p>{questionText}</p></div>
                 <div className="chat-reply">
                   <p className="answer-limit-note">Réponse générée par l’IA</p>
@@ -627,7 +629,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
             }
             if(help){
               const {paragraphs,links}=chatHelpAnswer(help);
-              return <div key={answer.id} className="exchange">
+              return <div key={answer.id} className="exchange" data-message-id={answer.id}>
                 <div className="user-question"><p>{questionText}</p></div>
                 <div className="chat-reply">
                   <p className="answer-limit-note">Aide Tacivora · réponse préparée</p>
@@ -660,7 +662,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
                 ...webReferences.map(reference=>reference.title+'\n'+reference.excerpt+'\n'+reference.url)].filter(Boolean).join('\n\n')||empty;
               const dossiers=new Set(citations.map(cite=>cards.find(card=>card.id===cite.cardId)?.client));
               const draftClient=client?.id||(dossiers.size===1?[...dossiers][0]??undefined:undefined);
-              return <div className="exchange" key={answer.id}>
+              return <div className="exchange" key={answer.id} data-message-id={answer.id}>
                 <div className="user-question"><p>{answer.text}</p></div>
                 <div className="chat-reply">
                   {modelReply&&<><p className="answer-limit-note">Réponse IA{cabinet&&modelReply.client?' · '+clients.get(modelReply.client)?.name:''}</p>
@@ -696,7 +698,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
               </div>;
             }
             const citations=answer.citations.filter(cite=>cards.some(card=>card.id===cite.cardId&&card.version===cite.version));
-            return <div className="exchange" key={answer.id}>
+            return <div className="exchange" key={answer.id} data-message-id={answer.id}>
               <div className="user-question"><p>{answer.question}</p></div>
               <div className="chat-reply">
                 {(answer.engine==='ai'||cabinet&&answer.client)&&<p className="answer-limit-note">
@@ -727,7 +729,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
           <div className="workspace-glyph-region chat-blank-space">
             <WorkspaceGlyphs className={`workspace-glyph-fill${emptyChat?' chat-glyphs-empty':''}`}/>
           </div>
-        </div>
+        </AssistantViewport>
+        <AssistantSelectionTools disabled={!!pending||dictating} onQuote={text=>{const next=[question.trim(),'Précise ce passage : « '+text+' »'].filter(Boolean).join('\n\n');if(next.length>1000){notify('La question ne doit pas dépasser 1 000 caractères.',true);return;}setQuestion(next);setAssistantError('');composer.current?.focusDraft(false);}}/>
         <SearchComposer key={composerRevision} ref={composer} layout="overview" footer data={data} clientId={clientId} onClientChange={id=>selectThread(id,null,false)}
           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
           pending={!!pending} initialWeb={composerRevision===0&&homeQuestion?.web}
@@ -739,6 +742,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
           <button className="text-button chat-usage-link" onClick={()=>navigate('settings',undefined,'usage')}>Usage et limites de l’IA</button>
         </p>
       </section>
+      </AssistantRuntimeBridge>
       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
         onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}>
         <header className="citation-preview-heading">

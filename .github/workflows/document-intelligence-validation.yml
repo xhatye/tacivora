@@ -1,0 +1,62 @@
+name: Tacivora - isolated open-source upgrade validation
+on:
+  push:
+    branches: [feature/document-intelligence-v1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Resolve exact dependency versions without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --save-exact --no-audit --no-fund @glideapps/glide-data-grid@6.0.4-alpha24 @assistant-ui/react@latest
+          node --input-type=module -e 'import fs from "node:fs";const p=JSON.parse(fs.readFileSync("package.json","utf8"));console.log("Pinned dependencies:",p.dependencies["@glideapps/glide-data-grid"],p.dependencies["@assistant-ui/react"]);'
+      - name: Retain resolved dependency manifest and lock for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dependency-lock-review
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 1
+      - name: Emit reconstructable lock only (private repository, no credentials)
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          for(const file of ['package.json','package-lock.json']){
+            const body=fs.readFileSync(file);
+            const encoded=body.toString('base64');
+            console.log('LOCK_DIGEST '+file+' '+createHash('sha256').update(body).digest('hex'));
+            for(let i=0;i<encoded.length;i+=12000)console.log('LOCK_PART '+file+' '+(i/12000)+' '+encoded.slice(i,i+12000));
+          }
+          JS
+      - name: Install exact resolved lock
+        run: npm ci --no-audit --no-fund
+      - name: Run existing and review unit tests
+        run: npm test
+      - name: Type-check software and build isolated staging
+        run: |
+          npx tsc --noEmit
+          node scripts/prepare-staging.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test software using fictitious data
+        run: node tests/document-intelligence.browser.mjs
+      - name: Preserve screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: document-intelligence-review
+          path: artifacts/document-intelligence-review
+          retention-days: 1
+          if-no-files-found: ignore
