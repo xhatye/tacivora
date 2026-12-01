@@ -1,0 +1,184 @@
+name: Tacivora - explicitly approved production release
+
+on:
+  push:
+    branches: [setup/local-preview]
+    paths: ['release/production-approval.json']
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: tacivora-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/setup/local-preview' && github.actor == 'xhatye'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout release request
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify explicit request, candidate and staging runs
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {readFile,appendFile} from 'node:fs/promises';
+          import {execFileSync} from 'node:child_process';
+          const q=JSON.parse(await readFile('release/production-approval.json','utf8'));
+          const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+          if(!['validate','publish'].includes(q.mode)||! /^[a-f0-9]{40}$/.test(q.revision)||!uuid.test(q.previousProduction)||!uuid.test(q.stagingDeployment)||!/^sha256:[a-f0-9]{64}$/.test(q.artifactDigest)||![q.candidateRun,q.stagingRun,q.artifactId].every(x=>Number.isSafeInteger(x)&&x>0))throw Error('Invalid release request');
+          if(q.mode==='publish'&&q.approval!=='PUBLISH_TACIVORA_PRODUCTION')throw Error('Explicit production approval missing');
+          if(q.mode==='publish'&&(!q.approvedAt||!Number.isFinite(Date.parse(q.approvedAt))||Date.now()-Date.parse(q.approvedAt)>3600000||Date.parse(q.approvedAt)>Date.now()+60000))throw Error('Approval must be fresh');
+          const changes=execFileSync('git',['diff','--name-only',q.revision,process.env.GITHUB_SHA],{encoding:'utf8'}).trim().split('\n').filter(Boolean);
+          const allowed=p=>p==='release/production-approval.json'||p.startsWith('docs/handoff/')||(q.mode==='validate'&&['.github/workflows/staging.yml','.github/workflows/production-release.yml'].includes(p));
+          if(changes.some(p=>!allowed(p)))throw Error('Source changed after approved build: '+changes.filter(p=>!allowed(p)).join(', '));
+          const api=async p=>{
+            const r=await fetch('https://api.github.com/repos/xhatye/tacivora/'+p,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(20000)});
+            if(!r.ok)throw Error('GitHub API '+r.status);return r.json();
+          };
+          for(const [id,path] of [[q.candidateRun,'.github/workflows/production-candidate.yml'],[q.stagingRun,'.github/workflows/staging.yml']]){
+            const r=await api('actions/runs/'+id);
+            if(r.head_sha!==q.revision||r.path!==path||r.head_branch!=='setup/local-preview'||r.conclusion!=='success')throw Error('Wrong or unsuccessful validation run: '+id);
+          }
+          const jobs=await api('actions/runs/'+q.stagingRun+'/jobs?per_page=100');
+          const deployment=jobs.jobs.find(j=>j.name==='deploy');
+          if(!deployment||!['Deploy only to tacivora-staging','Verify both staging URLs require Access'].every(n=>deployment.steps.some(s=>s.name===n&&s.conclusion==='success')))throw Error('Staging deployment or Access checks missing');
+          const log=await fetch('https://api.github.com/repos/xhatye/tacivora/actions/jobs/'+deployment.id+'/logs',{headers:{Authorization:'Bearer '+process.env.GH_TOKEN},signal:AbortSignal.timeout(20000)});
+          if(!log.ok||!(await log.text()).includes('https://'+q.stagingDeployment.slice(0,8)+'.tacivora-staging.pages.dev'))throw Error('Staging deployment not associated with approved run');
+          const a=await api('actions/artifacts/'+q.artifactId);
+          if(a.expired||a.digest!==q.artifactDigest||a.name!=='production-candidate-'+q.revision||a.workflow_run?.id!==q.candidateRun)throw Error('Candidate artifact mismatch or expired');
+          await appendFile(process.env.GITHUB_ENV,'RELEASE_MODE='+q.mode+'\nRELEASE_REVISION='+q.revision+'\nRELEASE_ARTIFACT_ID='+q.artifactId+'\nRELEASE_ARTIFACT_DIGEST='+q.artifactDigest+'\nPREVIOUS_PRODUCTION='+q.previousProduction+'\nAPPROVED_STAGING='+q.stagingDeployment+'\n');
+          await appendFile(process.env.GITHUB_OUTPUT,'mode='+q.mode+'\n');
+          console.log('Validated exact revision '+q.revision+'; mode '+q.mode);
+          JS
+      - name: Download and verify candidate artifact without executing its contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-upload
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/xhatye/tacivora/actions/artifacts/$RELEASE_ARTIFACT_ID/zip" -o "$RUNNER_TEMP/candidate.zip"
+          echo "${RELEASE_ARTIFACT_DIGEST#sha256:}  $RUNNER_TEMP/candidate.zip" | sha256sum --check
+          python - <<'PY'
+          import zipfile, os, pathlib, hashlib, tarfile
+          root=pathlib.Path('release-upload')
+          with zipfile.ZipFile(pathlib.Path(os.environ['RUNNER_TEMP'])/'candidate.zip') as z:
+              if set(z.namelist()) != {'production-candidate.tar.gz','production-candidate.sha256'}: raise ValueError('Unexpected artifact members')
+              for n in z.namelist():
+                  (root/n).write_bytes(z.read(n))
+          tar=root/'production-candidate.tar.gz'
+          if hashlib.sha256(tar.read_bytes()).hexdigest() != (root/'production-candidate.sha256').read_text().strip(): raise ValueError('Candidate checksum mismatch')
+          with tarfile.open(tar) as t:
+              if any(not (m.isfile() or m.isdir()) for m in t.getmembers()): raise ValueError('Unexpected archive member type')
+              t.extractall(root,filter='data')
+          if (root/'revision.txt').read_text().strip()!=os.environ['RELEASE_REVISION']: raise ValueError('Candidate revision mismatch')
+          for n in ['index.html','_headers','_redirects','_workspace.html','_account.html']:
+              if not (root/'site'/n).is_file(): raise ValueError('Missing candidate file: '+n)
+          if (root/'site'/'_worker.js').exists() or (root/'site'/'functions').exists(): raise ValueError('Unexpected server code')
+          print('Archive digest, inner checksum and revision verified.')
+          PY
+      - name: Dry-run result
+        if: steps.request.outputs.mode == 'validate'
+        run: echo "Validation only. No Cloudflare credentials used and no deployment authorized."
+      - name: Verify unchanged production and approved current staging
+        if: steps.request.outputs.mode == 'publish'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          if(!process.env.CF_TOKEN)throw Error('Separate production credential not configured');
+          const api=async name=>{
+            const r=await fetch('https://api.cloudflare.com/client/v4/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/'+name,{headers:{Authorization:'Bearer '+process.env.CF_TOKEN},signal:AbortSignal.timeout(20000)});
+            const j=await r.json();if(!r.ok||!j.success)throw Error('Cloudflare project check failed: '+name);return j.result;
+          };
+          const p=await api('tacivora'),s=await api('tacivora-staging');
+          if(p.production_branch!=='main'||p.canonical_deployment?.id!==process.env.PREVIOUS_PRODUCTION||p.canonical_deployment?.latest_stage?.status!=='success')throw Error('Production changed since approval');
+          if(s.canonical_deployment?.id!==process.env.APPROVED_STAGING||s.canonical_deployment?.latest_stage?.status!=='success')throw Error('Staging changed since approval');
+          console.log('Rollback target: '+p.canonical_deployment.id);
+          JS
+      - name: Publish explicitly approved candidate to production
+        if: steps.request.outputs.mode == 'publish'
+        id: publish
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
+          accountId: 2002585a0fc9f7bacd2ee94c86a02bc7
+          wranglerVersion: '4.136.3'
+          workingDirectory: release-upload
+          command: pages deploy site --project-name=tacivora --branch=main --commit-hash=${{ env.RELEASE_REVISION }}
+      - name: Verify public routes and exact deployed candidate
+        if: steps.request.outputs.mode == 'publish'
+        id: smoke
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
+          DEPLOYMENT_URL: ${{ steps.publish.outputs.deployment-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import {readFile} from 'node:fs/promises';
+          import {createHash} from 'node:crypto';
+          const host='https://www.tacivora.com';
+          const norm=b=>Buffer.from(b.toString('utf8').replace(/\r\n/g,'\n'));
+          const hash=b=>createHash('sha256').update(b).digest('hex');
+          const api='https://api.cloudflare.com/client/v4/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/tacivora';
+          const url=process.env.DEPLOYMENT_URL?.replace(/\/$/,'');
+          if(!/^https:\/\/[a-f0-9]+\.tacivora\.pages\.dev$/.test(url||''))throw Error('Unknown deployment URL');
+          const shell=await readFile('release-upload/site/_workspace.html','utf8');
+          const assets=[...shell.matchAll(/(?:src|href)="\/?(assets\/[^"]+)"/g)].map(m=>m[1]);
+          if(!assets.length)throw Error('Workspace assets missing');
+          const routes=[['/','index.html'],['/demo','_workspace.html'],['/connexion','_account.html'],...assets.map(x=>['/'+x,x])];
+          for(let attempt=0;attempt<3;attempt++){
+            try{
+              const r=await fetch(api,{headers:{Authorization:'Bearer '+process.env.CF_TOKEN},signal:AbortSignal.timeout(15000)});const p=await r.json();
+              if(!r.ok||!p.success||p.result.canonical_deployment?.url!==url||p.result.canonical_deployment?.latest_stage?.status!=='success')throw Error('New deployment is not canonical');
+              for(const [route,file] of routes){
+                const res=await fetch(host+route,{redirect:'follow',headers:{'cache-control':'no-cache','accept-encoding':'identity'},signal:AbortSignal.timeout(20000)});
+                if(!res.ok||new URL(res.url).origin!==host)throw Error('Public route failed: '+route);
+                const local=await readFile('release-upload/site/'+file);
+                const remote=Buffer.from(await res.arrayBuffer());
+                if(hash(norm(local))!==hash(norm(remote)))throw Error('Public content mismatch: '+route);
+                if(['/demo','/connexion'].includes(route)&&!res.headers.get('x-robots-tag')?.includes('noindex'))throw Error('Missing noindex: '+route);
+              }
+              console.log('Public smoke checks passed. Authenticated flows remain to be tested separately.');process.exit(0);
+            }catch(e){console.log('Smoke check attempt '+(attempt+1)+': '+e.message);if(attempt<2)await new Promise(r=>setTimeout(r,10000));}
+          }
+          throw Error('Public checks failed');
+          JS
+      - name: Roll back failed public checks only if our deployment is still canonical
+        if: failure() && steps.request.outputs.mode == 'publish' && steps.publish.outcome == 'success' && steps.smoke.outcome == 'failure'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
+          DEPLOYMENT_URL: ${{ steps.publish.outputs.deployment-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          const base='https://api.cloudflare.com/client/v4/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/tacivora';
+          const request=async(path='',method='GET')=>{
+            const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+process.env.CF_TOKEN},signal:AbortSignal.timeout(20000)});
+            const j=await r.json();if(!r.ok||!j.success)throw Error('Cloudflare rollback API failed');return j.result;
+          };
+          const p=await request();
+          if(p.canonical_deployment?.url!==process.env.DEPLOYMENT_URL?.replace(/\/$/,'')||p.canonical_deployment?.id===process.env.PREVIOUS_PRODUCTION)throw Error('Canonical deployment changed; manual review required, no rollback attempted');
+          await request('/deployments/'+process.env.PREVIOUS_PRODUCTION+'/rollback','POST');
+          for(let i=0;i<3;i++){const q=await request();if(q.canonical_deployment?.id===process.env.PREVIOUS_PRODUCTION){console.log('Previous production deployment restored: '+process.env.PREVIOUS_PRODUCTION);process.exit(0)}await new Promise(r=>setTimeout(r,5000))}
+          throw Error('Rollback could not be confirmed; manual review required');
+          JS
