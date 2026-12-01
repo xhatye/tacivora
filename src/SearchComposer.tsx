@@ -14,7 +14,7 @@ import './search-composer.css';
 
 const icons={Dossier:FolderOpen,Page:LayoutTemplate,Fiche:FileText,Document:Paperclip,Question:MessageSquare};
 export type SearchSuggestion={key:string;text:string;kind:keyof typeof icons;run?:()=>void};
-export type SearchComposerHandle={focusDraft:(publicTax:boolean)=>void;submit:(text:string)=>void;startVoice:()=>void};
+export type SearchComposerHandle={focusDraft:(publicTax:boolean)=>void;submit:(text:string)=>void;startVoice:()=>void;attachEvidence:(id:string,kind:'source'|'card',version:number)=>Promise<boolean>};
 type Menu='add'|'documents'|'options'|'scope'|'catalog'|'connector'|'mention';
 type Mention={start:number;end:number;query:string};
 const contextLimit=4;
@@ -153,6 +153,21 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
     },
     submit,
     startVoice,
+    attachEvidence:async(id,kind,version)=>{
+      if(busy||pending||dictating)return false;
+      if(documents.some(doc=>doc.id===id&&doc.kind===kind&&doc.version===version))return true;
+      if(kind==='card'){
+        const card=cards.find(c=>c.id===id&&c.version===version);
+        if(!card)return false;
+        return loadDocument(async()=>({id:card.id,name:card.title,text:card.content,clientId:card.client??undefined,version:card.version,kind:'card'}));
+      }
+      if(!sources.some(s=>s.id===id&&s.version===version))return false;
+      return loadDocument(async()=>{
+        const source=await api<Source>('/sources/'+encodeURIComponent(id));
+        if(source.id!==id||source.version!==version||source.deleted||!source.text||!inScope(source.client))throw Error('Le document a changé ou n’est plus accessible.');
+        return {id:source.id,name:source.name,text:source.text,clientId:source.client??undefined,version:source.version,kind:'source'};
+      });
+    },
   }));
 
   useLayoutEffect(()=>{
@@ -207,7 +222,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
   async function loadDocument(read:()=>Promise<SearchDocument>,selection?:Mention){
     if(documents.length>=contextLimit){
       setError('Vous pouvez ajouter jusqu’à quatre éléments de contexte.');
-      return;
+      return false;
     }
     setMenu(null);
     setMention(null);
@@ -221,8 +236,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
         setQuestion(value);
         requestAnimationFrame(()=>input.current?.setSelectionRange(selection.start,selection.start));
       }
+      return true;
     }
-    catch(error){setError((error as Error).message)}
+    catch(error){setError((error as Error).message);return false}
     finally{setBusy(false);input.current?.focus({preventScroll:true})}
   }
 

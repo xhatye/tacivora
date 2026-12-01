@@ -18,3 +18,5 @@ https://github.com/docling-project/docling-core
 https://www.assistant-ui.com/
 
 Validation: locked dependencies, existing test suite, new structured-extraction/layout/Docling tests, isolated production-style staging build, desktop and mobile fictitious browser checks. Real account integration and full upstream Docling model runtime are not claimed. Do not deploy production without explicit approval.
+
+Isolated demo: explicit attached authorized documents can be searched locally with source citations and a clear no-generation label. Source follow-up attaches the exact authorized version to the composer and prepares the question for human confirmation. No AI endpoint needed for this workflow.

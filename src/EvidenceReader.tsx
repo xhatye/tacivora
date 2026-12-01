@@ -4,13 +4,13 @@ import type {Card,Source,State} from './types';
 import type {Proof} from './matrix-model';
 import {api} from './api';
 import './evidence-reader.css';
-type Props={proof:Proof;data:State;clientId:string;onSource:(id:string)=>void;onCard:(card:Card)=>void};
+type Props={proof:Proof;data:State;clientId:string;onSource:(id:string)=>void;onCard:(card:Card)=>void;onQuote?:()=>void};
 export function evidenceAccessible(proof:Proof,data:State,clientId:string){
  if(!data.clients.some(c=>c.id===clientId))return false;
  if(proof.kind==='card')return data.cards.some(c=>c.id===proof.id&&c.client===clientId&&c.version===proof.version&&c.status==='published'&&!c.invalidated);
  return data.sources.some(s=>s.id===proof.id&&s.client===clientId&&s.version===proof.version&&!s.deleted)&&(data.user.role!=='reader'||data.cards.some(c=>c.client===clientId&&c.status==='published'&&!c.invalidated&&c.sourceIds.includes(proof.id)));
 }
-export default function EvidenceReader({proof,data,clientId,onSource,onCard}:Props){
+export default function EvidenceReader({proof,data,clientId,onSource,onCard,onQuote}:Props){
  const allowed=evidenceAccessible(proof,data,clientId);
  const key=JSON.stringify([data.tenant.id??data.tenant.name,data.user.id,data.user.role,clientId,proof.kind,proof.id,proof.version,proof.quote]);
  const [loaded,setLoaded]=useState<{key:string;text?:string;error?:string}>(),[full,setFull]=useState(false),[retry,setRetry]=useState(0);
@@ -40,7 +40,7 @@ export default function EvidenceReader({proof,data,clientId,onSource,onCard}:Pro
   {!allowed?<p role="status">Source indisponible ou version modifiée.</p>:!record?<p role="status">Vérification du passage…</p>:record.error?<div role="alert" className="evidence-error"><AlertCircle size={15}/><p>{record.error}</p><button type="button" onClick={()=>setRetry(n=>n+1)}>Réessayer</button></div>:verified&&<>
     <div className="evidence-context" tabIndex={0} aria-label="Texte de la source surligné"><p>{start>0?'…\n':''}{text!.slice(start,offset)}<mark ref={mark}>{proof.quote}</mark>{text!.slice(offset+proof.quote.length,end)}{end!<text!.length?'\n…':''}</p></div>
     {matches&&<small>Ce passage apparaît plusieurs fois ; première occurrence affichée.</small>}
-    <div className="evidence-footer"><button type="button" onClick={()=>setFull(v=>!v)}>{full?'Réduire le texte':'Lire le texte complet'}</button><button type="button" onClick={()=>{if(proof.kind==='source')onSource(proof.id);else{const card=data.cards.find(c=>c.id===proof.id&&c.version===proof.version&&c.client===clientId&&c.status==='published'&&!c.invalidated);if(card)onCard(card)}}}>Ouvrir {proof.kind==='source'?'le document':'la fiche'} <ArrowUpRight size={13}/></button></div>
+    <div className="evidence-footer">{onQuote&&<button type="button" onClick={onQuote}>Préciser ce passage</button>}<button type="button" onClick={()=>setFull(v=>!v)}>{full?'Réduire le texte':'Lire le texte complet'}</button><button type="button" onClick={()=>{if(proof.kind==='source')onSource(proof.id);else{const card=data.cards.find(c=>c.id===proof.id&&c.version===proof.version&&c.client===clientId&&c.status==='published'&&!c.invalidated);if(card)onCard(card)}}}>Ouvrir {proof.kind==='source'?'le document':'la fiche'} <ArrowUpRight size={13}/></button></div>
   </>}
  </section>
 }

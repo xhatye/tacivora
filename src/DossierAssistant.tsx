@@ -250,7 +250,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
       }
     }
     const context:ChatContextRef[]=docs.flatMap(doc=>doc.id&&doc.version&&doc.kind?[{id:doc.id,version:doc.version,kind:doc.kind}]:[]);
-    const usesContextAi=context.length>0&&context.length===docs.length&&docs.every(doc=>
+    const isolatedDemo=data.demo&&!import.meta.env.DEV&&!import.meta.env.VITE_TACIVORA_EDGE_URL;
+    const usesContextAi=!isolatedDemo&&context.length>0&&context.length===docs.length&&docs.every(doc=>
       doc.clientId&&(data.demo?data.demoAiContext?.includes(doc.kind+':'+doc.id+':'+doc.version)
         :canUseDossierAi(data,clients.get(doc.clientId))));
     if(wantsRevision||usesContextAi&&!request.publicTax&&!request.web){
@@ -292,6 +293,16 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
         setAssistantError(error instanceof Error&&error.name==='TimeoutError'?'Le modèle met trop de temps à répondre. Réessayez.':(error as Error).message);
       }finally{setPending('')}
       return;
+    }
+    // Real local documentary answers with citations when the isolated demo has
+    // no AI endpoint (and for explicit authorized contexts without model access).
+    if(context.length>0&&context.length===docs.length&&!request.publicTax&&!request.web&&!usesContextAi){
+      const current=docs.filter(doc=>{const row=contextRow({id:doc.id!,kind:doc.kind!,version:doc.version!});return row&&row.client&&evidenceAccessible({id:doc.id!,kind:doc.kind!,version:doc.version!,name:doc.name,quote:''},data,row.client)});
+      if(current.length!==docs.length){setAssistantError('Une source a changé ou n’est plus accessible. Sélectionnez-la de nouveau.');return;}
+      const hits=matchingPassages(value,current,4).filter(hit=>hit.excerpt.length>=12&&hit.document.text.includes(hit.excerpt));
+      const refs=hits.map(({document,excerpt})=>({id:document.id!,kind:document.kind!,version:document.version!,quote:excerpt.slice(0,800)}));
+      const answer=refs.length?'**Recherche documentaire — sans génération IA**\n\n'+refs.map(ref=>ref.quote+' [source:'+context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind)+']').join('\n\n'):'Aucun passage correspondant dans les sources sélectionnées. Reformulez votre question.';
+      setQuestion('');setAssistantError('');saveContextTurn(threadId,value,answer,context,'workspace',refs);return;
     }
     const hasExtraSources=request.documents.length>0||request.publicTax||request.web;
     const dossierNames=cabinet?new Map(data.clients.map(item=>[item.id,item.name])):undefined;
@@ -755,7 +766,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
         </p>
       </section>
       </AssistantRuntimeBridge>
-      {documentProof&&evidenceAccessible(documentProof.proof,data,documentProof.clientId)&&<aside className="citation-preview" aria-label="Document cité" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}><header className="citation-preview-heading"><span><FileText size={16}/> Document cité</span><button type="button" className="icon-button" onClick={closePreview} aria-label="Fermer l’aperçu"><X size={18}/></button></header><h3 ref={previewTitle} tabIndex={-1}>{documentProof.proof.name}</h3><EvidenceReader proof={documentProof.proof} data={data} clientId={documentProof.clientId} onSource={id=>onSource?.(id)} onCard={onCard}/><Button variant="secondary" disabled={!!pending||dictating} onClick={()=>{const text='Précise ce passage : « '+documentProof.proof.quote.slice(0,500)+' »';setQuestion(text);setAssistantError('');composer.current?.focusDraft(false)}}>Préciser ce passage <ChevronRight size={15}/></Button></aside>}
+      {documentProof&&evidenceAccessible(documentProof.proof,data,documentProof.clientId)&&<aside className="citation-preview" aria-label="Document cité" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}><header className="citation-preview-heading"><span><FileText size={16}/> Document cité</span><button type="button" className="icon-button" onClick={closePreview} aria-label="Fermer l’aperçu"><X size={18}/></button></header><h3 ref={previewTitle} tabIndex={-1}>{documentProof.proof.name}</h3><EvidenceReader proof={documentProof.proof} data={data} clientId={documentProof.clientId} onSource={id=>onSource?.(id)} onCard={onCard} onQuote={pending||dictating?undefined:()=>{const {proof}=documentProof;void (async()=>{if(!await composer.current?.attachEvidence(proof.id,proof.kind,proof.version)){notify('Le passage n’a pas pu être ajouté au contexte.',true);return;}const text='Précise ce passage : « '+proof.quote.slice(0,500)+' »';setQuestion(text);setAssistantError('');composer.current?.focusDraft(false)})()}}/></aside>}
       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
         onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}>
         <header className="citation-preview-heading">
