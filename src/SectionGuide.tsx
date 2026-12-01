@@ -4,7 +4,7 @@ import type {View} from './types';
 import './section-guide.css';
 const guides:Partial<Record<View,[string,string,string,string]>>={
  dashboard:['Accueil','Posez une question au cabinet, au clavier ou à la voix.','Choisissez un dossier pour limiter la recherche.','Retrouvez ensuite les actions et échéances à suivre.'],
- matrix:['Matrice','Ajoutez les dossiers ou documents à comparer.','Choisissez un modèle ou ajoutez vos propres colonnes.','Analysez, ouvrez les sources puis enregistrez vos résultats.'],
+ matrix:['Matrice','Ajoutez les dossiers ou documents à comparer.','Choisissez un modèle ou ajoutez vos propres colonnes.','Analysez les cellules à compléter, ouvrez une réponse pour vérifier son passage source, puis enregistrez.'],
  campaigns:['Passations','Ouvrez une passation ou créez-en une pour votre équipe.','Choisissez les dossiers et les responsables.','Suivez les points ouverts jusqu’à la réception.'],
  vat:['Reprise TVA','Sélectionnez la période et les dossiers à reprendre.','Renseignez les pièces manquantes et la prochaine action.','Ouvrez les justificatifs avant de terminer le contrôle.'],
  clients:['Dossiers clients','Ouvrez un dossier ou créez une nouvelle fiche client.','Ajoutez les documents, contacts et consignes.','Préparez la reprise depuis le dossier.'],

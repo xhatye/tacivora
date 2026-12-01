@@ -1,7 +1,7 @@
 name: Tacivora - isolated open-source upgrade validation
 on:
   push:
-    branches: [feature/document-intelligence-v1]
+    branches: [feature/document-intelligence-v2]
 permissions:
   contents: read
 jobs:
