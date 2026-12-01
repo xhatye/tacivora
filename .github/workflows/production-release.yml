@@ -103,9 +103,20 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'JS'
-          if(!process.env.CF_TOKEN) throw Error('Production credential missing');
-          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/tacivora',{method:'GET',headers:{Authorization:'Bearer '+process.env.CF_TOKEN},signal:AbortSignal.timeout(20000)});
-          const j=await r.json();
+          const token=process.env.CF_TOKEN;
+          if(!token) throw Error('Production credential missing');
+          if(token!==token.trim()||/\s/.test(token)||/^Bearer\s/i.test(token)||/^["']|["']$/.test(token)) throw Error('Credential contains whitespace, quotes or an authorization prefix; paste the raw token only');
+          const base='https://api.cloudflare.com/client/v4';
+          async function get(path){
+            const r=await fetch(base+path,{method:'GET',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(20000)});
+            const j=await r.json();
+            const codes=(j.errors||[]).map(e=>Number(e.code)).filter(Number.isFinite);
+            console.log(JSON.stringify({endpoint:path.endsWith('/verify')?'token verification':'production project',http:r.status,success:j.success===true,errorCodes:codes}));
+            return {r,j};
+          }
+          const v=await get('/user/tokens/verify');
+          if(v.r.ok&&v.j.success&&v.j.result?.status!=='active')throw Error('Token is not active');
+          const {r,j}=await get('/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/tacivora');
           if(!r.ok||!j.success||j.result?.name!=='tacivora'||j.result?.production_branch!=='main'||j.result?.canonical_deployment?.id!==process.env.PREVIOUS_PRODUCTION)throw Error('Production read-only verification failed (HTTP '+r.status+')');
           console.log('Production credential GET check passed; canonical deployment unchanged: '+j.result.canonical_deployment.id);
           JS
