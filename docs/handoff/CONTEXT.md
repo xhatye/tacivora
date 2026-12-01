@@ -35,3 +35,8 @@ Après chaque modification, documenter le commit, les fichiers affectés, les te
 - Production avant déclenchement CI : `008cd0d6` ; staging : `e2ed1186`. Les deux étaient inchangés lors de la première vérification après le commit CI.
 
 - Validation CI/CD : le workflow #2 est vert (1 min 25 s), le déploiement `b6fd7cf9` est actif sur `tacivora-staging`, et le projet de production conserve `008cd0d6`. Vérification Cloudflare API effectuée. L'accès authentifié et les fonctionnalités de ce nouveau build restent à vérifier visuellement ; le quota/budget GitHub Actions n'a pas encore été vérifié.
+
+## Production — préparation du 1er décembre 2026
+
+- Workflow de compilation sans déploiement `.github/workflows/production-candidate.yml` créé sur `setup/local-preview` (commit `d6cb2d6e8a12270a7edbc24aea90db98db65e38f`). Le résultat initial reste à confirmer dans Actions.
+- Voir [DEPLOYMENT.md](DEPLOYMENT.md) pour les prérequis, la procédure d'approbation et le rollback. Aucune publication en production n'est activée ; ne pas confondre compilation candidate et déploiement. Aucun nouveau jeton demandé.
