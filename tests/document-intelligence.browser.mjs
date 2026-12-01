@@ -23,9 +23,11 @@ try{
   await ctx.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   await ctx.addInitScript(()=>{localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done')});
   const page=await ctx.newPage();page.setDefaultTimeout(20000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')console.log('Browser console:',m.text().slice(0,250))});
   await page.goto(origin+'/demo/',{waitUntil:'domcontentloaded'});
-  const open=async(label)=>{if(width<=900)await page.getByRole('button',{name:'Ouvrir la navigation'}).click();await page.getByRole('button',{name:label,exact:true}).click()};
+  const open=async(label)=>{if(width<=900)await page.getByRole('button',{name:'Ouvrir la navigation'}).click();await page.getByRole('button',{name:label,exact:true}).click();const intro=page.locator('.section-intro');if(await intro.isVisible())await intro.getByRole('button',{name:'Commencer',exact:true}).click()};
   await open('Matrice');
+  await page.locator('.mx-workspace').waitFor();
   await page.getByRole('button',{name:'Ajouter une ligne',exact:true}).click();
   await page.getByRole('dialog',{name:'Ajouter des lignes'}).getByRole('checkbox').first().check();
   await page.getByRole('button',{name:'Terminer',exact:true}).click();
@@ -46,9 +48,9 @@ try{
   await page.screenshot({path:'artifacts/document-intelligence-review/'+name+'-tableur.png'});
   await page.getByRole('button',{name:'Vue détaillée',exact:true}).click();
   await page.locator('.mx-table-scroll').waitFor();
-  await open('Recherche sourcée');
+  await open('Chat');
   await page.getByRole('region',{name:'Conversation'}).waitFor();
-  await page.locator('.chat-messages .aui-jump-latest').waitFor({state:'attached'});
+  await page.locator('.chat-messages').waitFor();
   await page.screenshot({path:'artifacts/document-intelligence-review/'+name+'-chat.png'});
   assert.deepEqual(errors,[],'Page errors');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Page horizontal overflow');
