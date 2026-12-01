@@ -11,7 +11,7 @@ export function visibleMatrixProofs<T extends Proof>(row:Row,result:{evidence:T[
   if(row.kind!=='client'&&(row.id!==ref.id||row.kind!==ref.kind))return false;
   if(ref.kind==='card'){const card=published.find(c=>c.id===ref.id);return !!card&&card.version===ref.version&&ref.quote.length>=12&&card.content.includes(ref.quote);}
   const source=data.sources.find(s=>s.id===ref.id&&s.client===row.clientId&&!s.deleted);
-  return !!source&&source.version===ref.version&&ref.quote.length>=12&&(data.user.role!=='reader'||published.some(c=>c.sourceIds.includes(source.id)));
+  return !!source&&source.version===ref.version&&ref.quote.length>=12&&(!source.text||source.text.includes(ref.quote))&&(data.user.role!=='reader'||published.some(c=>c.sourceIds.includes(source.id)));
  });
 }
 export function matrixCellStatus(row:Row,result:Result|undefined,data:State):MatrixCellStatus{

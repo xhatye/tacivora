@@ -15,31 +15,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Resolve exact dependency versions without lifecycle scripts
+      - name: Verify the exact reviewed dependency lock
         run: |
-          set -euo pipefail
-          npm install --package-lock-only --ignore-scripts --save-exact --no-audit --no-fund @glideapps/glide-data-grid@6.0.4-alpha24 @assistant-ui/react@latest
-          node --input-type=module -e 'import fs from "node:fs";const p=JSON.parse(fs.readFileSync("package.json","utf8"));console.log("Pinned dependencies:",p.dependencies["@glideapps/glide-data-grid"],p.dependencies["@assistant-ui/react"]);'
-      - name: Retain resolved dependency manifest and lock for review
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: dependency-lock-review
-          path: |
-            package.json
-            package-lock.json
-          retention-days: 1
-      - name: Emit reconstructable lock only (private repository, no credentials)
-        run: |
-          node --input-type=module <<'JS'
-          import fs from 'node:fs';
-          import {createHash} from 'node:crypto';
-          for(const file of ['package.json','package-lock.json']){
-            const body=fs.readFileSync(file);
-            const encoded=body.toString('base64');
-            console.log('LOCK_DIGEST '+file+' '+createHash('sha256').update(body).digest('hex'));
-            for(let i=0;i<encoded.length;i+=12000)console.log('LOCK_PART '+file+' '+(i/12000)+' '+encoded.slice(i,i+12000));
-          }
-          JS
+          echo '4b5202075cc20e02c28950aaa48e567d81d057d020f6d8370fddf01866371cc1  package.json' | sha256sum --check
+          echo '3d3da9afef13251ef99ac076807a16561956ffee671090d254cddea786ccea30  package-lock.json' | sha256sum --check
       - name: Install exact resolved lock
         run: npm ci --no-audit --no-fund
       - name: Run existing and review unit tests

@@ -4,11 +4,12 @@ import {ArrowDown,Quote} from 'lucide-react';
 import './assistant-runtime-bridge.css';
 // The existing application is the only owner of messages, permissions and requests.
 // IDs only: no extra message store, cloud adapter, model API or external service.
+const identityMessage=(message:ThreadMessageLike)=>message;
 const disabledSend=async()=>{throw Error('Utilisez le champ de question Tacivora.');};
 export function AssistantRuntimeBridge({ids,running,children}:{ids:string[];running:boolean;children:ReactNode}){
  const signature=JSON.stringify(ids);
  const messages=useMemo<ThreadMessageLike[]>(()=>JSON.parse(signature).map((id:string)=>({id,role:'assistant',content:[{type:'text',text:''}]})),[signature]);
- const runtime=useExternalStoreRuntime({messages,isRunning:running,onNew:disabledSend});
+ const runtime=useExternalStoreRuntime({messages,convertMessage:identityMessage,isRunning:running,onNew:disabledSend});
  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root asChild>{children}</ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 export function AssistantViewport({messagesRef,children}:{messagesRef:RefObject<HTMLDivElement|null>;children:ReactNode}){
