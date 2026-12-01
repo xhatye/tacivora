@@ -9,7 +9,7 @@
 
 ## Candidate generation (no release)
 
-Workflow `.github/workflows/production-candidate.yml` builds a **review-only artifact**, not a deployment. It uses Codex's existing `scripts/build-workspace.mjs` and `scripts/prepare-workspace-release.mjs` with `site-baseline/`, preserves the public pages and production headers/routes, and checks the public baseline against read-only HTTP requests to www.tacivora.com. It recovers the public Clerk publishable key from the already-public compiled baseline and validates its hostname; validates the public Supabase Edge URL. No server secret or Cloudflare token is used by this workflow. If the baseline differs, stop and reconcile. The candidate artifact records its commit SHA and SHA-256 checksum. Initial CI commit: `d6cb2d6e8a12270a7edbc24aea90db98db65e38f`. Result pending.
+Workflow `.github/workflows/production-candidate.yml` builds a **review-only artifact**, not a deployment. It uses Codex's existing `scripts/build-workspace.mjs` and `scripts/prepare-workspace-release.mjs` with `site-baseline/`, preserves the public pages and production headers/routes, and checks the public baseline against read-only HTTP requests to www.tacivora.com. It recovers the public Clerk publishable key from the already-public compiled baseline and validates its hostname; validates the public Supabase Edge URL. No server secret or Cloudflare token is used by this workflow. If the baseline differs, stop and reconcile. The candidate artifact records its commit SHA and SHA-256 checksum. Initial CI commit: `d6cb2d6e8a12270a7edbc24aea90db98db65e38f`. Initial run #1 failed before dependency installation on the homepage byte comparison; no deployment attempted.
 
 The candidate does not prove complete production parity: it checks sampled public files, structure and compiled public configuration, not authenticated production flows. The source React marketing entry remains unreconciled; full generic build may fail due to missing CSS. The isolated staging disables real integrations. Do not claim that a staging pass verifies production auth, billing or data access.
 
@@ -23,3 +23,9 @@ The candidate does not prove complete production parity: it checks sampled publi
 6. If the release is defective, use Cloudflare Pages > tacivora > Deployments > prior successful production deployment > Rollback to this deployment (or the Pages rollback API for that exact ID if authorized). Confirm canonical deployment and public checks. A Pages rollback restores the frontend only, not database or integration changes. Record the outcome and reconcile GitHub source before any subsequent deployment.
 
 No production publication workflow or automatic rollback is enabled yet. No production publication has been authorized. No change was made to production services by this configuration.
+
+## Baseline diagnostic — 1 December 2026
+
+- Initial run [#1](https://github.com/xhatye/tacivora/actions/runs/46557286680) stopped at `Production baseline differs: /`. Logs verified. `.gitattributes` uses `* text=auto`, so line-ending normalization is a possible cause, not yet established.
+- Diagnostic commit `ff6ef8d69bdbc1400d7b78b7e8408ac966bd2a6b` compares raw and CRLF-to-LF normalized hashes for the homepage, workspace shell and public AccountApp bundle, both on the official domain and deployment reference `008cd0d6`. It records sizes, referenced assets and first mismatch position (without dumping page content). Official mismatches beyond CRLF still block the build. No live release step exists.
+- Diagnostic [run #2](https://github.com/xhatye/tacivora/actions/runs/46559913702) triggered; result pending when recorded. The existing staging workflow also runs on changes to this workflow; it targets staging only.
