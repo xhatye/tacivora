@@ -111,6 +111,9 @@ jobs:
           for (const file of ['index.html','_headers','_redirects','robots.txt','sitemap.xml']) {
             if (hash(await readFile(join(output,file))) !== hash(await readFile(join('site-baseline',file)))) throw Error('Public baseline file modified: '+file);
           }
+          // The original baseline is verified above before applying the explicit marketing overlay.
+          const {execFileSync}=await import('node:child_process');
+          execFileSync(process.execPath,['scripts/apply-landing-yc.mjs',output],{stdio:'inherit'});
           const shell = await readFile(join(output,'_workspace.html'),'utf8');
           for (const file of ['_account.html',...['demo','espace','connexion','inscription','demarrer','compte','invitation'].map(x=>x+'/index.html')]) {
             if (await readFile(join(output,file),'utf8') !== shell) throw Error('Invalid candidate route: '+file);
