@@ -93,7 +93,20 @@ jobs:
           mkdir -p staging-upload/site
           tar -xzf staging-upload/staging-site.tar.gz -C staging-upload/site
           test -s staging-upload/site/_headers
+      - name: Verify primary staging Access before deployment
+        if: steps.enabled.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          check_access() {
+            local url="$1" headers
+            headers=$(curl --silent --show-error --max-time 20 --dump-header - --output /dev/null "$url")
+            printf '%s\n' "$headers" | grep -Eq '^HTTP/[^ ]+ 30[2378] ' || return 1
+            printf '%s\n' "$headers" | grep -Eiq '^location: https://billowing-fog-fac6\.cloudflareaccess\.com/cdn-cgi/access/login/' || return 1
+          }
+          check_access https://tacivora-staging.pages.dev/
       - name: Deploy only to tacivora-staging
+        id: publish
         if: steps.enabled.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
@@ -102,3 +115,26 @@ jobs:
           wranglerVersion: '4.136.3'
           workingDirectory: staging-upload
           command: pages deploy site --project-name=tacivora-staging --branch=staging
+      - name: Verify both staging URLs require Access
+        if: steps.enabled.outputs.ready == 'true'
+        shell: bash
+        env:
+          DEPLOYMENT_URL: ${{ steps.publish.outputs.deployment-url }}
+        run: |
+          set -euo pipefail
+          check_access() {
+            local url="$1" headers
+            headers=$(curl --silent --show-error --max-time 20 --dump-header - --output /dev/null "$url")
+            printf '%s\n' "$headers" | grep -Eq '^HTTP/[^ ]+ 30[2378] ' || return 1
+            printf '%s\n' "$headers" | grep -Eiq '^location: https://billowing-fog-fac6\.cloudflareaccess\.com/cdn-cgi/access/login/' || return 1
+          }
+          [[ "$DEPLOYMENT_URL" =~ ^https://[a-z0-9-]+\.tacivora-staging\.pages\.dev/?$ ]]
+          for attempt in 1 2 3; do
+            if check_access https://tacivora-staging.pages.dev/ && check_access "$DEPLOYMENT_URL"; then
+              echo "Both staging URLs redirect to Cloudflare Access."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Cloudflare Access redirect not verified; investigate staging immediately."
+          exit 1
