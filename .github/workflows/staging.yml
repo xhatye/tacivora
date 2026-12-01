@@ -6,6 +6,8 @@ on:
       - setup/local-preview
     paths-ignore:
       - 'docs/handoff/**'
+      - 'release/production-approval.json'
+      - '.github/workflows/production-release.yml'
   workflow_dispatch:
 
 permissions:
