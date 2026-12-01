@@ -16,18 +16,18 @@ export default function ImportDocuments({data,clientId='',compact=false,mutate,o
  {!compact&&<Heading eyebrow="" title="Importer des fichiers"/>}
  <div className={'hw-import-choices'+(compact?'':' import-choice-grid')}>
    <section className="hw-import-choice import-clickable" data-tone="blue" data-tour="import-documents" aria-label="Documents pour un dossier client"
-     onClick={event=>{if(!busy&&event.target instanceof Element&&!event.target.closest('button,input'))input.current?.click()}}>
+     onClick={event=>{if(!busy&&event.target instanceof Element&&!event.target.closest('button,input,details,a'))input.current?.click()}}>
      {!compact&&<span className="import-choice-icon" aria-hidden="true"><FileText size={25}/></span>}
      <div>
        <h2>Ajouter des documents à un dossier</h2>
        <p>Rattachez vos procédures, notes de passation ou comptes rendus à un dossier client.</p>
-       <p className="muted">DOCX, PDF avec texte sélectionnable, TXT ou Markdown. Jusqu’à 20 fichiers de 1 Mo chacun.</p>
+       <p className="muted">DOCX, PDF avec texte sélectionnable, TXT, Markdown ou JSON Docling. Jusqu’à 20 fichiers de 1 Mo chacun.</p><details className="import-docling-help"><summary>Documents scannés ou tableaux complexes</summary><p>Convertissez le fichier localement avec Docling, puis importez son export JSON. Les pages et les lignes de tableaux sont conservées dans le texte source. Aucun service externe n’est appelé par cet import.</p><a href="https://docling-project.github.io/docling/" target="_blank" rel="noopener noreferrer" onClick={event=>event.stopPropagation()}>Documentation Docling</a></details>
      </div>
-     <input hidden style={{display:'none'}} type="file" aria-label="Documents à joindre à un dossier" accept=".txt,.md,.pdf,.docx" multiple ref={input} onChange={e=>{void choose(e.target.files)}}/>
+     <input hidden style={{display:'none'}} type="file" aria-label="Documents à joindre à un dossier" accept=".txt,.md,.pdf,.docx,.json" multiple ref={input} onChange={e=>{void choose(e.target.files)}}/>
      <Button variant="secondary" disabled={busy} onClick={()=>input.current?.click()}>{busy?<LoaderCircle size={16} className="spin"/>:<Upload size={16}/>}Choisir des documents</Button>
    </section>
    {onImportPortfolio&&<section className="hw-import-choice import-clickable" data-tone="green" data-tour="import-tva" aria-label="Tableur pour la reprise TVA"
-     onClick={event=>{if(event.target instanceof Element&&!event.target.closest('button,input'))onImportPortfolio()}}>
+     onClick={event=>{if(event.target instanceof Element&&!event.target.closest('button,input,details,a'))onImportPortfolio()}}>
      {!compact&&<span className="import-choice-icon" aria-hidden="true"><FileSpreadsheet size={25}/></span>}
      <div>
        <h2>Importer une liste de dossiers TVA</h2>
