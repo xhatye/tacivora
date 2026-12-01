@@ -45,14 +45,38 @@ jobs:
           if (entries.length !== 1) throw Error('Cannot identify the public AccountApp baseline');
           const asset = entries[0].file;
           if (!/^assets\/[A-Za-z0-9_.-]+\.js$/.test(asset)) throw Error('Unexpected baseline asset path');
+          // Git normalizes text line endings on import. Compare exact bytes first,
+          // then allow only CRLF-to-LF normalization, not general HTML transformations.
+          const normalize = b => Buffer.from(b.toString('utf8').replace(/\r\n/g,'\n'),'utf8');
+          const deploymentOrigin = 'https://008cd0d6.tacivora.pages.dev';
+          const differences = [];
+          const assetRefs = b => [...new Set((b.toString('utf8').match(/\/assets\/[A-Za-z0-9_.-]+\.(?:js|css)\b/g) || []))].sort();
           for (const [file, route] of [['index.html','/'], ['_workspace.html','/demo'], [asset,'/'+asset]]) {
             const local = await readFile('site-baseline/'+file);
-            const response = await fetch(origin+route, {redirect:'follow', signal:AbortSignal.timeout(20000),headers:{'accept-encoding':'identity'}});
-            if (!response.ok || new URL(response.url).origin !== origin) throw Error('Public baseline fetch failed: '+route);
-            const remote = Buffer.from(await response.arrayBuffer());
-            if (hash(local) !== hash(remote)) throw Error('Production baseline differs: '+route+' — do not publish; reconcile source and baseline.');
-            console.log('Baseline matches: '+route);
+            for (const [label,base] of [['official',origin],['deployment-reference',deploymentOrigin]]) {
+              try {
+                const response = await fetch(base+route, {redirect:'follow', signal:AbortSignal.timeout(20000),headers:{'accept-encoding':'identity','cache-control':'no-cache'}});
+                if (!response.ok || new URL(response.url).origin !== base) throw Error('HTTP '+response.status+' or unexpected redirect');
+                const remote = Buffer.from(await response.arrayBuffer());
+                const exact = hash(local) === hash(remote);
+                const normalized = hash(normalize(local)) === hash(normalize(remote));
+                console.log(JSON.stringify({label,route,exact,normalized,localBytes:local.length,remoteBytes:remote.length,localHash:hash(local),remoteHash:hash(remote),contentType:response.headers.get('content-type'),localCRLF:(local.toString('utf8').match(/\r\n/g)||[]).length,remoteCRLF:(remote.toString('utf8').match(/\r\n/g)||[]).length}));
+                if (!exact && !normalized && file.endsWith('.html')) {
+                  const l=assetRefs(local),r=assetRefs(remote);
+                  console.log(JSON.stringify({label,route,onlyLocalAssets:l.filter(x=>!r.includes(x)),onlyRemoteAssets:r.filter(x=>!l.includes(x)),localTitle:local.toString('utf8').match(/<title>([^<]*)<\/title>/i)?.[1],remoteTitle:remote.toString('utf8').match(/<title>([^<]*)<\/title>/i)?.[1]}));
+                  const a=normalize(local).toString('utf8'),b=normalize(remote).toString('utf8');
+                  let i=0;while(i<Math.min(a.length,b.length)&&a[i]===b[i])i++;
+                  console.log(JSON.stringify({label,route,firstDifferenceIndex:i,localCharCode:a.charCodeAt(i)||null,remoteCharCode:b.charCodeAt(i)||null}));
+                }
+                if(label==='official'&&!exact&&!normalized) differences.push(route);
+              } catch(e) {
+                console.log(JSON.stringify({label,route,error:String(e.message)}));
+                if(label==='official')differences.push(route);
+              }
+            }
           }
+          if(differences.length) throw Error('Production baseline differs: '+differences.join(', ')+' — do not publish; reconcile source and baseline.');
+          console.log('Official baseline samples match (exact or CRLF-only normalization).');
           const body = await readFile('site-baseline/'+asset, 'utf8');
           const keys = [...new Set(body.match(/pk_live_[A-Za-z0-9_=-]+/g) || [])];
           if (keys.length !== 1 || Buffer.from(keys[0].slice(8),'base64').toString('utf8') !== 'clerk.tacivora.com$' || !body.includes(edge)) throw Error('Public browser configuration does not match expected production host');
