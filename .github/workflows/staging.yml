@@ -37,18 +37,6 @@ jobs:
         run: npm test
       - name: Prepare isolated staging build
         run: node scripts/prepare-staging.mjs
-      - name: Install Chromium for landing visual checks
-        run: npx playwright install --with-deps chromium
-      - name: Verify actual rendered landing on desktop and mobile
-        run: node tests/landing-yc.browser.mjs
-      - name: Retain landing review screenshots
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: landing-review
-          path: artifacts/landing-review/
-          if-no-files-found: ignore
-          retention-days: 1
       - name: Check staging protection files and package
         shell: bash
         run: |

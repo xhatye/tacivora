@@ -33,9 +33,6 @@ const result = spawnSync(process.execPath, ['scripts/prepare-workspace-release.m
 });
 if (result.error || result.status !== 0) throw result.error || Error('Staging assembly failed');
 
-const marketing = spawnSync(process.execPath, ['scripts/apply-landing-yc.mjs', output], {cwd:root,stdio:'inherit'});
-if (marketing.error || marketing.status !== 0) throw marketing.error || Error('Landing overlay failed');
-
 const disabled = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tacivora - Test</title></head><body><main><h1>Environnement de test Tacivora</h1><p>Les comptes, paiements et dossiers reels sont desactives. Utilisez exclusivement les donnees fictives.</p><a href="/demo/">Ouvrir la demonstration</a> | <a href="/">Accueil</a></main></body></html>';
 const blockedRoutes = ['connexion', 'inscription', 'demarrer', 'espace', 'compte', 'invitation'];
 for (const route of blockedRoutes) {
