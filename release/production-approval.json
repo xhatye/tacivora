@@ -6,5 +6,6 @@
   "artifactId": 15444593064,
   "artifactDigest": "sha256:e1c6b84dcf803c77c285989ed8bc3183c1066a80039101f89041e7a979f57b41",
   "previousProduction": "008cd0d6-621c-4c31-a918-9fa7525ed129",
-  "stagingDeployment": "4dc73993-30fe-4b17-bab5-8f686f5373f2"
+  "stagingDeployment": "4dc73993-30fe-4b17-bab5-8f686f5373f2",
+  "note": "Read-only production credential verification; no release authorized."
 }
