@@ -22,7 +22,7 @@ Après chaque modification, documenter le commit, les fichiers affectés, les te
 
 ## Reste à valider
 
-- Premier déploiement automatisé et contrôle du résultat : commit `8c25f69daef834929a13d731b642a783c2c1f794`, exécution déclenchée ; résultat non encore confirmé.
+- [x] Premier déploiement automatisé validé : commit `8c25f69daef834929a13d731b642a783c2c1f794`, workflow #2 réussi en 1 min 25 s (capture du propriétaire). Cloudflare confirme le déploiement `b6fd7cf9` réussi le 1er décembre 2026 à 02:49 heure de Paris. Production `008cd0d6` inchangée.
 - Vérifier le quota GitHub Actions et le budget du compte.
 - Tester fonctionnellement le staging après chaque modification.
 - Réconciliation finale avec le dossier Codex, notamment le code source de la landing et les cinq tests ignorés.
@@ -33,3 +33,5 @@ Après chaque modification, documenter le commit, les fichiers affectés, les te
 - Le propriétaire a enregistré un jeton Pages Edit avec portée compte, durée recommandée 30 jours. Vérifier sa date d'expiration dans Cloudflare ; remplacer ou révoquer lors de la reprise Codex si nécessaire. Sa valeur n'a jamais été communiquée à ChatGPT.
 - Le workflow vérifie maintenant la redirection Access du domaine principal avant publication, puis du domaine principal et de la nouvelle URL de déploiement. Ce contrôle HTTP ne remplace pas un test de connexion authentifié ni un audit d'isolation.
 - Production avant déclenchement CI : `008cd0d6` ; staging : `e2ed1186`. Les deux étaient inchangés lors de la première vérification après le commit CI.
+
+- Validation CI/CD : le workflow #2 est vert (1 min 25 s), le déploiement `b6fd7cf9` est actif sur `tacivora-staging`, et le projet de production conserve `008cd0d6`. Vérification Cloudflare API effectuée. L'accès authentifié et les fonctionnalités de ce nouveau build restent à vérifier visuellement ; le quota/budget GitHub Actions n'a pas encore été vérifié.
