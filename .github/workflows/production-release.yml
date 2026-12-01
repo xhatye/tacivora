@@ -94,7 +94,21 @@ jobs:
           PY
       - name: Dry-run result
         if: steps.request.outputs.mode == 'validate'
-        run: echo "Validation only. No Cloudflare credentials used and no deployment authorized."
+        run: echo "Validation only. No deployment authorized."
+      - name: Check production credential in read-only mode
+        if: steps.request.outputs.mode == 'validate'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_PRODUCTION_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          if(!process.env.CF_TOKEN) throw Error('Production credential missing');
+          const r=await fetch('https://api.cloudflare.com/client/v4/accounts/2002585a0fc9f7bacd2ee94c86a02bc7/pages/projects/tacivora',{method:'GET',headers:{Authorization:'Bearer '+process.env.CF_TOKEN},signal:AbortSignal.timeout(20000)});
+          const j=await r.json();
+          if(!r.ok||!j.success||j.result?.name!=='tacivora'||j.result?.production_branch!=='main'||j.result?.canonical_deployment?.id!==process.env.PREVIOUS_PRODUCTION)throw Error('Production read-only verification failed (HTTP '+r.status+')');
+          console.log('Production credential GET check passed; canonical deployment unchanged: '+j.result.canonical_deployment.id);
+          JS
       - name: Verify unchanged production and approved current staging
         if: steps.request.outputs.mode == 'publish'
         env:
