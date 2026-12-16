@@ -1,0 +1,302 @@
+--- a/server/ontology-model.mjs
++++ b/server/ontology-model.mjs
+@@ -66,8 +66,8 @@
+ function checkedPlan(output,snapshot,input,demo){
+  const result=validateOntologyResult(output,snapshot,input);
+  for(const a of result.actions.filter(a=>a.type==='prepare_handover')){
+-  if(snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&o.readerId===a.ownerId&&o.contributorId===a.contributorId&&a.clientIds.some(id=>o.clientIds.includes(id)))){
+-   throw Error('Passation déjà ouverte pour ces participants et ce dossier. Les tâches et la prochaine action doivent rester ensemble. Utilise son campaignId sans prepare_handover ou demande une précision si plusieurs choix sont possibles.');
++  if(demo&&snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&o.readerId===a.ownerId&&o.contributorId===a.contributorId&&a.clientIds.some(id=>o.clientIds.includes(id)))){
++   throw Error('Passation déjà ouverte pour ces participants et ce dossier. Utilise son campaignId sans prepare_handover ou demande une précision si plusieurs choix sont possibles.');
+   }
+   if(result.actions.some(b=>['create_task','update_handover_plan'].includes(b.type)&&a.clientIds.includes(b.clientId)&&b.campaignId!=='@new')){
+    throw Error('Une nouvelle passation et ses tâches doivent rester ensemble. Utilise campaignId="@new" pour ses tâches et sa prochaine action, ou traite la passation existante séparément.');
+@@ -128,13 +128,7 @@
+  if(documents.reduce((n,d)=>n+d.text.length,0)>100000)throw Object.assign(Error('Ces documents sont trop longs. Sélectionnez un document ou un extrait plus court.'),{status:413});
+  const context={today:new Date().toISOString().slice(0,10),ontology,input,graph:metadata,documents};
+  const planSchema=compact?relayPlanSchema(metadata):schema;
+- const flags=handoverPriorities(snapshot,context.today);
+- if(flags.length){
+-  const summary={items:flags.slice(0,24),total:flags.length};
+-  if(JSON.stringify({...context,priorities:summary}).length<=47000)context.priorities=summary;
+- }
+- const guide=" Si la demande concerne la reprise, vérifie les passations ouvertes du graphe avant toute création. Réutilise la passation des mêmes participants pour ce dossier ou demande de préciser si plusieurs correspondent. Les indices priorities sont partiels. Vérifie les objets référencés avant de citer un retard, un blocage, un point à clarifier ou une prochaine action manquante. Distingue faits et propositions. Ne modifie rien sans demande explicite.";
+- const instructions=demo?system+guide+" En démonstration, vérifie d’abord graph.openHandovers. Si une passation ouverte couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan, sans prepare_handover. S’il en existe plusieurs correspondantes, demande une précision. Sinon prépare la nouvelle passation avec ses actions liées par @new. Pour une prochaine action demandée utilise update_handover_plan avec content. Deux tâches prioritaires si demandées sauf nombre explicite. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system+guide;
++ const instructions=demo?system+" En démonstration, vérifie d’abord graph.openHandovers. Si une passation ouverte couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan, sans prepare_handover. S’il en existe plusieurs correspondantes, demande une précision. Sinon prépare la nouvelle passation avec ses actions liées par @new. Pour une prochaine action demandée utilise update_handover_plan avec content. Deux tâches prioritaires si demandées sauf nombre explicite. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system;
+  const generated=await generate({modelId,schema:planSchema,maxOutputTokens:3500,system:instructions,prompt:prompt(context)});
+  const readSnapshot={...snapshot,texts:Object.fromEntries(documents.map(d=>[d.id,d.text]))};
+  try{return checkedPlan(generated.output,readSnapshot,input,demo)}catch(error){
+--- a/server/ontology-routes.mjs
++++ b/server/ontology-routes.mjs
+@@ -1,30 +1,25 @@
+-import {registerModelConsent,selectChatModel,providerAdapter} from './chat-models.mjs';
+ import {ontologyInput,ontologySnapshot,saveOntologyRun,applyOntologyRun} from '../shared/handover-ontology.mjs';
+ import {interpretOntology} from './ontology-model.mjs';
+ import {fail} from './cloud-store.mjs';
+ 
+ export function registerOntologyRoutes(app,{tenantWork,access,reserve,model=interpretOntology}){
+- registerModelConsent(app,tenantWork,access);
+  const snapshot=async(store,user,scope,state)=>ontologySnapshot(store,user,{scope,allowClient:async c=>access(store,user,c,state)});
+  app.post('/api/ontology/chat',async(req,res)=>{
+   const input=ontologyInput(req.body);
+   const prepared=await tenantWork(req.accountId,async(db,store,user)=>{
+    const state=await access(store,user);
+-   const modelId=selectChatModel(state,req.body.modelId);
+-   const option=state.chatModels?.find(m=>m.id===modelId&&m.enabled);
+    const graph=await snapshot(store,user,input.scope,state);
+-   await reserve(db,user.tenant,store,option);
+-   return {snapshot:graph,modelId,binding:option?.binding};
++   await reserve(db,user.tenant,store);
++   return {snapshot:graph,modelId:state.model};
+   });
+-  let result;try{result=await model({...prepared,input},prepared.binding?providerAdapter(prepared.modelId):undefined)}catch(e){console.error('ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
++  let result;try{result=await model({...prepared,input})}catch(e){console.error('ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
+   const run=await tenantWork(req.accountId,async(_db,store,user)=>{
+    const state=await access(store,user);
+-   if(prepared.binding&&(!state.realDataEnabled||!state.chatModels?.some(m=>m.enabled&&m.id===prepared.modelId&&m.binding===prepared.binding)))fail('Autorisation du modèle modifiée.',403);
+    const current=await snapshot(store,user,input.scope,state);
+    if(JSON.stringify(current)!==JSON.stringify(prepared.snapshot))fail('Les dossiers ou les accès ont changé pendant la préparation.',409);
+    return saveOntologyRun(store,user,current,input,result);
+   });
+-  res.json({...result,modelId:prepared.modelId,runId:run.id});
++  res.json({...result,runId:run.id});
+  });
+  app.post('/api/ontology/runs/:id/apply',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
+   if(req.body?.confirmed!==true)fail('Confirmez le plan à enregistrer.');
+--- a/shared/handover-ontology.mjs
++++ b/shared/handover-ontology.mjs
+@@ -90,7 +90,7 @@
+  const clarification=questions.map(q=>str(q,400));
+  if(clarification.length&&actions.length)fail('Une demande incomplète ne peut pas être exécutée.');
+  const manager=['admin','manager'].includes(snapshot.actor.role),writer=manager||snapshot.actor.role==='contributor';
+- const used=new Set(),created=new Set();
++ const used=new Set(),created=new Set(),updatedPlans=new Set();
+  const validated=actions.map(a=>{
+   if(!a||!Object.hasOwn(ontology.actions,a.type)||!writer)fail('Action non autorisée.',403);
+   const dossier=snapshot.objects.find(o=>o.id===a.clientId&&o.kind==='dossier');if(!dossier)fail('Dossier du plan non accessible.',404);
+@@ -112,7 +112,12 @@
+   if(targetKind){const target=snapshot.objects.find(o=>o.id===v.targetId&&o.kind===targetKind&&o.clientId===v.clientId);if(!target||target.version!==a.version)fail('L’objet à modifier a changé.',409);v.version=target.version;
+    if(used.has(target.id))fail('Un objet ne peut être modifié deux fois dans le même plan.');used.add(target.id);
+    if(v.type==='revise_document'&&!manager&&target.authorId!==snapshot.actor.id)fail('Seul l’auteur ou un responsable peut modifier ce document.',403);
+-   if(v.type==='update_task'&&!manager&&snapshot.objects.find(o=>o.id===v.targetId)?.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
++   if(v.type==='update_task'){
++    if(!manager&&target.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
++    // The model can omit nullable fields. Use the reviewed task, not create-task defaults.
++    v.done=a.done??target.done??false;
++    v.due=a.due??target.due??null;
++   }
+   }
+   if(v.type==='import_document'){if(!input.uploads.some(u=>u.id===v.targetId)||used.has(v.targetId))fail('Pièce jointe invalide.');used.add(v.targetId)}
+   if(v.type==='prepare_handover'){
+@@ -129,7 +134,13 @@
+   }
+   if(v.campaignId==='@new'){if(!created.has(v.clientId)||v.type==='prepare_handover')fail('La passation doit être créée avant ses actions.')}
+   else if(v.campaignId){const c=snapshot.objects.find(o=>o.id===v.campaignId&&o.kind==='handover'&&o.clientIds.includes(v.clientId)&&['collecte','revue'].includes(o.status));if(!c)fail('Passation absente ou clôturée.',409)}
+-  if(v.type==='update_handover_plan'&&!v.campaignId)fail('Choisissez une passation.');
++  if(v.type==='update_handover_plan'){
++   if(!v.campaignId)fail('Choisissez une passation.');
++   // A dossier can appear in more than one handover; each pair identifies one plan.
++   const key=JSON.stringify([v.clientId,v.campaignId]);
++   if(updatedPlans.has(key))fail('Proposez une seule modification du plan par dossier et passation.');
++   updatedPlans.add(key);
++  }
+   return v;
+  });
+  for(const a of validated)for(const e of a.evidence.filter(e=>e.id.startsWith('upload:')))if(!validated.some(b=>b.type==='import_document'&&b.targetId===e.id&&b.clientId===a.clientId))fail('Le document cité doit être classé dans le même dossier.');
+--- a/tests/ontology.test.mjs
++++ b/tests/ontology.test.mjs
+@@ -208,3 +208,163 @@
+  assert.deepEqual(plan.actions.map(a=>a.due),['2026-12-14','2026-12-15',null,'2026-12-18']);
+  assert.match(plan.answer,/dates sans source/);
+ });
++
++test('v75 baseline confines existing-handover guidance and supported dates to the fictional demo',async()=>{
++ const snapshot=await ontologySnapshot(fixture(),user,{scope:'a'});
++ snapshot.objects.push({kind:'handover',id:'open',status:'collecte',contributorId:'u',readerId:'reader',clientIds:['a']});
++ const proposal=output([action('prepare_handover',{due:'2026-12-29'})]);
++ for(const demo of [false,true]){
++  let count=0;
++  const result=await interpretOntology({snapshot,input:request(),demo},async({prompt,system})=>{
++   ++count;
++   if(count===1)return {output:{readIds:[]}};
++   assert.equal(Object.hasOwn(JSON.parse(prompt),'priorities'),false);
++   assert.equal(system.includes('En démonstration'),demo);
++   if(count===2)return {output:proposal};
++   assert.match(JSON.parse(prompt).validationError,/déjà ouverte/);
++   return {output:{...output([]),questions:['Quelle passation faut-il reprendre ?']}};
++  });
++  assert.equal(count,demo?3:2);
++  assert.equal(result.actions.length,demo?0:1);
++  if(!demo)assert.equal(result.actions[0].due,'2026-12-29');
++ }
++});
++
++test('v75 route resolves the configured model irrespective of an optional obsolete client hint',async()=>{
++ const store=fixture(),handlers={};
++ let request,quota,result;
++ registerOntologyRoutes({
++  post:(route,handler)=>handlers[route]=handler,
++  get:()=>{},
++ },{
++  tenantWork:async(_id,fn)=>fn({},store,user),
++  access:async()=>({model:'gemma-fixture'}),
++  reserve:async(...args)=>{quota=args},
++  model:async(options)=>{
++   request=options;
++   return validateOntologyResult(output([]),options.snapshot,options.input);
++  },
++ });
++ await handlers['/api/ontology/chat']({body:{...ontologyInput({question:'Comment fonctionne la démo ?'}),modelId:'obsolete-hint'}},{json:x=>{result=x}});
++ assert.equal(request.modelId,'gemma-fixture');
++ assert.equal(quota[1],'t');
++ assert.equal(quota[2],store);
++ assert.equal(Object.hasOwn(result,'modelId'),false);
++ assert.ok(result.runId);
++});
++
++test('AI task edits preserve existing deadlines and completion unless a concrete replacement is proposed',async()=>{
++ for(const [fields,due,done] of [
++  [{},'2026-12-22',true],
++  [{due:null,done:null},'2026-12-22',true],
++  [{due:'2026-12-23',done:false},'2026-12-23',false],
++ ]){
++  const store=fixture(),input=ontologyInput({question:'Renommer la tâche.',scope:'a'});
++  await store.update(await store.get('task','tasks','t'),1,{due:'2026-12-22',done:true});
++  const graph=await ontologySnapshot(store,user,{scope:'a'});
++  const proposal=action('update_task',{targetId:'task',version:2,ownerId:'u',title:'Revoir la GED',...fields});
++  const result=await interpretOntology({snapshot:graph,input},async({schema})=>({
++   output:schema.properties?.readIds?{readIds:[]}:output([proposal])
++  }));
++  assert.equal(result.actions[0].done,done);
++  assert.equal(result.actions[0].due,due);
++  const run=await saveOntologyRun(store,user,graph,input,result);
++  assert.equal((await store.get('task','tasks','t')).version,2);
++  const receipt=await store.atomic(()=>applyOntologyRun(store,user,run.id,graph));
++  const saved=await store.get('task','tasks','t');
++  assert.equal(saved.title,'Revoir la GED');
++  assert.equal(saved.done,done);
++  assert.equal(saved.due,due);
++  assert.deepEqual(await applyOntologyRun(store,user,run.id,await ontologySnapshot(store,user,{scope:'a'})),receipt);
++  assert.equal((await store.get('task','tasks','t')).version,3);
++ }
++});
++
++test('AI may update each dossier plan once per handover, and can correct duplicate targets',async()=>{
++ const store=fixture(),input=request();
++ const first=await store.put('campaigns','t',null,{name:'Reprise A et B',clientIds:['a','b'],status:'collecte'});
++ const second=await store.put('campaigns','t',null,{name:'Autre reprise A',clientIds:['a'],status:'collecte'});
++ const graph=await ontologySnapshot(store,user);
++ const edit=(campaignId,clientId,content)=>action('update_handover_plan',{campaignId,clientId,content,ownerId:'u'});
++ const a=edit(first.id,'a','Contacter le repreneur.');
++ const b=edit(first.id,'b','Vérifier le suivi.');
++ const c=edit(second.id,'a','Coordonner la prochaine revue.');
++ const aDuplicate=edit(first.id,'a','Confirmer la prochaine échéance.');
++ const conflicting=output([a,b,aDuplicate]);
++ assert.throws(()=>validateOntologyResult(conflicting,graph,input),/une seule modification/i);
++ assert.doesNotThrow(()=>validateOntologyResult(output([a,b,c]),graph,input));
++ const corrected=await interpretOntology({snapshot:graph,input},async({schema,prompt})=>{
++  if(schema.properties?.readIds)return {output:{readIds:[]}};
++  if(!JSON.parse(prompt).validationError)return {output:conflicting};
++  assert.match(JSON.parse(prompt).validationError,/une seule modification/i);
++  return {output:output([{...a,content:a.content+' '+aDuplicate.content},b])};
++ });
++ assert.equal((await store.list('handover-plans','t')).length,0);
++ const run=await saveOntologyRun(store,user,graph,input,corrected);
++ const receipt=await store.atomic(()=>applyOntologyRun(store,user,run.id,graph));
++ assert.equal(new Set(receipt.objects.map(object=>object.id)).size,2);
++ const plans=await store.list('handover-plans','t');
++ assert.equal(plans.find(plan=>plan.client==='a'&&plan.campaignId===first.id).nextAction,a.content+' '+aDuplicate.content);
++ assert.equal(plans.find(plan=>plan.client==='b'&&plan.campaignId===first.id).nextAction,b.content);
++});
++
++test('AI may update each dossier plan once inside a newly proposed handover',async()=>{
++ const store=fixture(),input=request(),graph=await ontologySnapshot(store,user,{scope:'a'});
++ const first=action('update_handover_plan',{campaignId:'@new',content:'Contacter le repreneur.'});
++ const duplicate={...first,content:'Appeler le collègue sortant.'};
++ const prepare=action('prepare_handover');
++ assert.throws(()=>validateOntologyResult(output([prepare,first,duplicate]),graph,input),/une seule modification/i);
++ assert.doesNotThrow(()=>validateOntologyResult(output([prepare,first]),graph,input));
++});
++
++test('integrated v75-style route consolidates conflicting plans and preserves a renamed task before confirmed replay',async()=>{
++ const store=fixture(),handlers={};
++ await store.update(await store.get('task','tasks','t'),1,{done:true,due:'2026-12-22'});
++ const campaign=await store.put('campaigns','t',null,{name:'Reprise de décembre',clientIds:['a'],status:'collecte'});
++ const previous=await store.put('handover-plans','t','a',{campaignId:campaign.id,ownerId:'u',nextAction:'Étape précédente'});
++ const rename=action('update_task',{title:'Nouveau titre de la vérification',targetId:'task',ownerId:'u',version:2,due:null,done:null});
++ const planning=action('update_handover_plan',{campaignId:campaign.id,ownerId:'u',content:'Contacter le repreneur.'});
++ const repeated={...planning,content:'Confirmer les documents.'};
++ let calls=0;
++ registerOntologyRoutes({
++  post:(route,handler)=>handlers[route]=handler,
++  get:()=>{},
++ },{
++  tenantWork:async(_id,fn)=>store.atomic(()=>fn({},store,user)),
++  access:async()=>({model:'fic-unique'}),
++  reserve:async()=>{},
++  model:({snapshot,input,modelId})=>{
++   assert.equal(modelId,'fic-unique');
++   return interpretOntology({snapshot,input,modelId},async({prompt})=>{
++    if(++calls===1)return {output:{readIds:[]}};
++    if(calls===2)return {output:output([rename,planning,repeated])};
++    assert.match(JSON.parse(prompt).validationError,/une seule modification/i);
++    return {output:output([rename,{...planning,content:planning.content+' '+repeated.content}])};
++   });
++  },
++ });
++ const send=async(path,body,params={})=>{
++  let reply;
++  await handlers[path]({accountId:'fictional-office',body,params},{json:value=>{reply=value}});
++  return reply;
++ };
++ const review=await send('/api/ontology/chat',{scope:'a',question:'Renomme la tâche et mets à jour la prochaine étape.'});
++ assert.equal(calls,3);
++ assert.equal(review.actions[0].done,true);
++ assert.equal(review.actions[0].due,'2026-12-22');
++ assert.equal(review.actions.length,2);
++ assert.equal((await store.get('task','tasks','t')).version,2);
++ assert.equal((await store.get(previous.id,'handover-plans','t')).nextAction,'Étape précédente');
++ const path='/api/ontology/runs/:id/apply', params={id:review.runId};
++ await assert.rejects(send(path,{confirmed:false},params),/Confirmez/);
++ const saved=await send(path,{confirmed:true},params);
++ assert.equal(saved.objects.length,2);
++ const task=await store.get('task','tasks','t');
++ assert.equal(task.title,rename.title);
++ assert.equal(task.done,true);
++ assert.equal(task.due,'2026-12-22');
++ assert.deepEqual(await send(path,{confirmed:true},params),saved);
++ assert.equal((await store.get('task','tasks','t')).version,3);
++ assert.equal((await store.get(previous.id,'handover-plans','t')).nextAction,planning.content+' '+repeated.content);
++ assert.equal((await store.list('handover-plans','t')).length,1);
++});
+--- /dev/null
++++ b/tests/provider-v75-baseline.test.mjs
+@@ -0,0 +1,28 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {aiProcessor,callDirectGemini,directGeminiModels} from '../server/gemini-provider.mjs';
++import {gemmaModel} from '../shared/workers-ai-models.mjs';
++
++test('Supabase relay preserves v75 model and timeout contract without network',async t=>{
++ const env={TACIVORA_HOSTING_PROVIDER:'supabase',TACIVORA_WORKERS_AI_URL:'https://tacivora-ai.fixture.workers.dev/inference',TACIVORA_GEMINI_RELAY_KEY:'fictional-unused-key'};
++ const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
++ Object.assign(process.env,env);
++ t.after(()=>{for(const key of Object.keys(env))if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key]});
++ const expect=[40000,21000,21000];
++ const fakeSignal=new AbortController().signal;
++ const timer=t.mock.method(AbortSignal,'timeout',()=>fakeSignal);
++ const mock=t.mock.method(globalThis,'fetch',async(_url,init)=>{
++  assert.equal(init.redirect,'error');
++  assert.equal(init.signal,fakeSignal);
++  assert.equal(JSON.parse(init.body).modelId,gemmaModel.id);
++  return {ok:true,json:async()=>({output:{answer:'Réponse fictive'}})};
++ });
++ assert.equal(aiProcessor(),'cloudflare-google');
++ assert.deepEqual(directGeminiModels(),[gemmaModel]);
++ const base={system:'Instructions fictives',prompt:'Notes fictives',schema:{type:'object'}};
++ await callDirectGemini({...base,maxOutputTokens:3500});
++ await callDirectGemini({...base,maxOutputTokens:1400});
++ await callDirectGemini({...base,maxOutputTokens:3500,audio:Buffer.from('fixture')});
++ assert.equal(mock.mock.callCount(),3);
++ assert.deepEqual(timer.mock.calls.map(call=>call.arguments[0]),expect);
++});
