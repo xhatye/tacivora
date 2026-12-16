@@ -1,3 +1,5 @@
+> **Current published-site reference:** [198 verified public files copied from Cloudflare](cloudflare-published/6e22ea24/README.md), including the current homepage, pricing, demo and guides. The archived frontend is not the old editable build below, and is not an automatic deploy input.
+
 # Tacivora — état courant
 
 Interface actuelle : [refonte de l’espace de travail du 16 novembre 2026](docs/INTERFACE_TECH_2026-11-16.md), avec tableaux, filtres, panneau de détail et navigation compacte aux couleurs de Tacivora.

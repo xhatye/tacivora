@@ -1,0 +1,93 @@
+/* Four square visual stories. Existing photographs, animated tour and product demos remain. */
+.pv-home.hi-refined .pv-header[data-pv-scroll-header] .pv-nav .pv-dark{background:#0047ff;color:#fff}
+.pv-home.hi-refined .pv-header[data-pv-scroll-header] .pv-nav .pv-dark:hover{background:#003bd6}
+.pv-home.hi-refined .hi-hero-label{display:block;color:#fff;font-size:10px;font-weight:550;letter-spacing:1.6px;margin-bottom:20px}
+.pv-home.hi-refined .pv-hero h1{font-size:clamp(34px,3.65vw,70px)!important;line-height:1.04;max-width:19ch}
+.pv-home.hi-refined .pv-hero h1+p{font-size:clamp(16px,1.3vw,23px);line-height:1.55;max-width:50ch}
+.pv-home.hi-refined .pv-flow{width:min(1560px,calc(100% - 64px));max-width:1560px;padding-block:88px 80px;scroll-margin-top:100px}
+.pv-home.hi-refined .pv-flow-heading{text-align:center;max-width:880px;margin:0 auto 44px}
+.pv-home.hi-refined .pv-flow-heading,.pv-home.hi-refined .pv-flow-heading>h2,.pv-home.hi-refined .pv-flow-heading>p{opacity:1!important;visibility:visible!important;transform:none!important}
+.pv-home.hi-refined .pv-flow-heading h2{font-size:clamp(32px,3.2vw,48px);font-weight:500;line-height:1.12;letter-spacing:-.045em}
+.pv-home.hi-refined .pv-flow-heading>p{font-size:16px;line-height:1.6;color:#586271;margin-top:16px}
+.pv-home.hi-refined .lt-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;align-items:start}
+.pv-home.hi-refined .lt-cards .hi-card{display:block;padding:0;background:transparent!important;border:0;border-radius:0;box-shadow:none;min-width:0}
+.pv-home.hi-refined .hi-visual{position:relative;isolation:isolate;container-type:inline-size;width:100%;aspect-ratio:1/1;overflow:hidden;border-radius:20px;background:#f3f3f1}
+.pv-home.hi-refined .hi-photo{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;transform:none}
+.pv-home.hi-refined .hi-number{position:absolute;top:14px;left:14px;z-index:3;display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:9px;background:#ffffffed;color:#24272c;font-size:12px;font-weight:550;box-shadow:0 2px 6px #1723380a}
+.pv-home.hi-refined .hi-card .lt-card-title{font-size:clamp(21px,1.65vw,25px);line-height:1.2;letter-spacing:-.035em;font-weight:500;margin:20px 0 12px;color:#24272c;min-height:2.4em}
+.pv-home.hi-refined .hi-card>p{font-size:14px;line-height:1.65;color:#586271;margin:0;max-width:43ch}
+.pv-home.hi-refined :is(.hi-capture,.hi-actions,.hi-review){position:absolute;z-index:2;left:14px;right:14px;background:#fffffff5;border:1px solid #fff;border-radius:15px;box-shadow:0 10px 28px #1723381c;color:#24272c;backdrop-filter:blur(14px)}
+.pv-home.hi-refined .hi-capture{bottom:22px;display:grid;grid-template-columns:36px minmax(0,1fr) 16px;align-items:center;gap:12px 10px;padding:14px}
+.pv-home.hi-refined .hi-symbol{display:grid;place-items:center;width:36px;height:38px;border-radius:10px;background:#edf2ff}
+.pv-home.hi-refined .hi-capture-copy strong{font-size:clamp(11px,3.8cqw,14px);font-weight:550;line-height:1.3;display:block}
+.pv-home.hi-refined .hi-capture-copy>span{display:block;margin-top:5px;font-size:10px;line-height:1.4;color:#586271}
+.pv-home.hi-refined .hi-save-status{align-self:start;padding-top:1px}
+.pv-home.hi-refined .hi-capture-source{grid-column:1/-1;border-top:1px solid #e4e6e9;padding-top:10px;font-size:9px;line-height:1.5;color:#586271}
+.pv-home.hi-refined .hi-card-2 .hi-visual{background:radial-gradient(ellipse at 50% 20%,#fff,#f3f3f1 75%)}
+.pv-home.hi-refined .hi-phone{position:absolute;left:50%;top:12%;width:73%;aspect-ratio:390/844;transform:translateX(-50%);background:#fff;border:5px solid #fff;border-radius:29px;overflow:hidden;box-shadow:0 10px 28px #1723381f,0 0 0 1px #dce0e6}
+.pv-home.hi-refined .hi-phone>img{display:block;width:100%;height:auto;object-fit:contain;transform:none;border:0;border-radius:0;position:static}
+.pv-home.hi-refined .hi-phone-camera{position:absolute;z-index:1;top:6px;left:50%;transform:translateX(-50%);width:29%;height:9px;border-radius:10px;background:#24272c}
+.pv-home.hi-refined .hi-mobile-tag{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;padding:8px 11px;background:#fff;border:1px solid #e4e6e9;box-shadow:0 3px 14px #17233813;border-radius:22px;color:#0047ff;font-size:10px}
+.pv-home.hi-refined .hi-actions{bottom:18px;padding:14px;display:grid;gap:11px}
+.pv-home.hi-refined .hi-actions>header{display:flex;align-items:center;justify-content:space-between;font-size:10px;color:#586271;gap:12px}
+.pv-home.hi-refined .hi-actions>header b{width:18px;height:18px;border-radius:6px;background:#edf2ff;color:#0047ff;display:grid;place-items:center;font-size:9px;font-weight:550}
+.pv-home.hi-refined .hi-action{display:flex;gap:9px;align-items:center}
+.pv-home.hi-refined .hi-action-symbol{display:grid;place-items:center;width:29px;height:31px;border-radius:8px;background:#f2f5ff;flex:none}
+.pv-home.hi-refined .hi-action strong{font-size:clamp(11px,3.7cqw,14px);line-height:1.3;display:block;font-weight:550}
+.pv-home.hi-refined .hi-action small{display:block;font-size:9px;line-height:1.4;color:#586271;margin-top:3px}
+.pv-home.hi-refined .hi-review{bottom:25px;padding:16px}
+.pv-home.hi-refined .hi-review>header{display:flex;align-items:center;gap:8px}
+.pv-home.hi-refined .hi-review>header strong{font-size:clamp(11px,3.7cqw,14px);font-weight:550}
+.pv-home.hi-refined .hi-review>header>span{margin-left:auto;font-size:9px;color:#586271}
+.pv-home.hi-refined .hi-review-body{display:flex;gap:20px;align-items:center;margin-top:12px}
+.pv-home.hi-refined .hi-ring{position:relative;flex:none;width:72px;height:72px}
+.pv-home.hi-refined .hi-ring>svg{display:block;width:100%;height:100%}
+.pv-home.hi-refined .hi-ring>span{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:1px}
+.pv-home.hi-refined .hi-ring b{font-size:20px;font-weight:550;line-height:1}
+.pv-home.hi-refined .hi-ring small{font-size:8px;color:#586271}
+.pv-home.hi-refined .hi-review-open strong{font-size:34px;font-weight:500;line-height:1;letter-spacing:-.05em;display:block;color:#0047ff}
+.pv-home.hi-refined .hi-review-open>span{font-size:10px;display:block;margin-top:5px;color:#586271}
+.pv-home.hi-refined .hi-review>footer{display:flex;align-items:center;gap:6px;margin-top:13px;border-top:1px solid #e4e6e9;padding-top:10px;font-size:9px;color:#586271}
+.pv-home.hi-refined .hi-review>footer>span:last-child{margin-left:auto;color:#24272c;font-weight:550}
+.pv-home.hi-refined .hi-source-dot{width:5px;height:5px;border-radius:50%;background:#68778f}
+.pv-home.hi-refined .hi-scale-heading{margin-top:32px;margin-bottom:20px}
+.pv-home.hi-refined .hi-scale-heading>span{display:block;color:#0047ff;font-size:11px;letter-spacing:1.4px;font-weight:550;margin-bottom:18px}
+.pv-home.hi-refined .hi-scale-heading h2{font-size:clamp(31px,3vw,48px);line-height:1.12;font-weight:500;letter-spacing:-.045em;color:#24272c}
+.pv-home.hi-refined .hi-scale-heading p{max-width:70ch;font-size:16px;line-height:1.65;color:#586271;margin-top:20px}
+@supports(grid-template-rows:subgrid){
+ .pv-home.hi-refined .lt-cards .hi-card{display:grid;grid-template-columns:minmax(0,1fr);grid-row:span 3;grid-template-rows:subgrid;row-gap:0}
+ .pv-home.hi-refined .hi-card .lt-card-title{min-height:0}
+}
+@media(min-width:1101px) and (max-width:1250px){
+ .pv-home.hi-refined .lt-cards{gap:16px}
+ .pv-home.hi-refined :is(.hi-capture,.hi-actions,.hi-review){left:10px;right:10px;padding:11px}
+ .pv-home.hi-refined .hi-capture{gap:9px 7px;grid-template-columns:32px minmax(0,1fr) 14px}
+ .pv-home.hi-refined .hi-symbol{width:32px;height:34px}
+ .pv-home.hi-refined .hi-capture-copy strong{font-size:11px}
+ .pv-home.hi-refined .hi-review-body{gap:14px}
+}
+@media(max-width:1100px){
+ .pv-home.hi-refined .lt-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 24px}
+ .pv-home.hi-refined .hi-card .lt-card-title{font-size:24px}
+}
+@media(max-width:600px){
+ .pv-home.hi-refined .pv-flow{width:calc(100% - 32px);padding-block:56px}
+ .pv-home.hi-refined .pv-flow-heading{margin-bottom:28px;text-align:left}
+ .pv-home.hi-refined .pv-flow-heading h2{font-size:32px}
+ .pv-home.hi-refined .pv-flow-heading>p{font-size:14px}
+ .pv-home.hi-refined .lt-cards{grid-template-columns:minmax(0,1fr);gap:32px}
+ .pv-home.hi-refined .hi-card .lt-card-title{font-size:25px;min-height:0;margin-top:18px}
+ .pv-home.hi-refined .hi-card>p{font-size:15px}
+ .pv-home.hi-refined .hi-capture-copy strong{font-size:13px}
+ .pv-home.hi-refined .hi-capture-copy>span{font-size:11px}
+ .pv-home.hi-refined .hi-capture-source{font-size:10px}
+ .pv-home.hi-refined .hi-action strong{font-size:13px}
+ .pv-home.hi-refined .hi-action small{font-size:10px}
+ .pv-home.hi-refined .hi-actions>header{font-size:11px}
+ .pv-home.hi-refined .hi-actions{gap:14px;padding:16px}
+ .pv-home.hi-refined .hi-review>header strong{font-size:13px}
+ .pv-home.hi-refined .hi-review>header>span{font-size:10px}
+ .pv-home.hi-refined .hi-review-open>span{font-size:12px}
+ .pv-home.hi-refined .hi-review>footer{font-size:10px}
+ .pv-home.hi-refined .hi-scale-heading h2{font-size:31px}
+}
