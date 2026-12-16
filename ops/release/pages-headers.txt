@@ -1,0 +1,66 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(self), geolocation=()
+/demo
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/demo/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/connexion
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/connexion/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/inscription
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/inscription/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/demarrer
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/demarrer/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/espace
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/espace/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/compte
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/compte/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/invitation
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/invitation/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/_account
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/_account.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/_workspace
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/_workspace.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/_demo-vat-dec16
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/_demo-vat-dec16.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
