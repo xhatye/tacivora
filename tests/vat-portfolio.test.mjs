@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createApp} from '../server/app.mjs';
 import {createStore} from '../server/store.mjs';
 import {readSheet} from 'read-excel-file/node';
+import {HandoverService} from '../server/generated/handover-service.mjs';
 import {parisToday} from '../src/vat-portfolio.ts';
 
 async function withCabinet(run) {
@@ -55,6 +56,45 @@ test('portefeuille TVA : modèle Excel lisible, import atomique et rapprochement
     assert.equal(plan.vat.deadline,row.deadline);
     assert.equal(plan.nextAction,row.action);
     assert.ok(!(await reader('/state')).body.clients.some(item=>item.id===client.id));
+  });
+});
+
+test('portefeuille TVA : une période incompatible bloque tout le lot avant la première écriture', async () => {
+  const rows = [
+    {line:2, reference:'NEW', name:'Nouveau', responsible:'', period:'Décembre 2026', deadline:'', action:'', documents:'', lastCheck:''},
+    {line:9, reference:'abc', name:'Existant', responsible:'', period:'Décembre 2026', deadline:'2027-01-20',
+      action:'Vérifier décembre', documents:'Factures de décembre', lastCheck:''},
+  ];
+  const fixture = {
+    campaigns:[{id:'c', clientIds:['x'], status:'collecte', portfolioImportId:crypto.randomUUID()}],
+    clients:[{id:'x', reference:'ABC', dataScope:'fictional'}],
+    'handover-plans':[{id:'p', client:'x', campaignId:'c', version:1, vat:{period:'Novembre 2026',deadline:null,completed:false}}],
+  };
+  const noWrite = async () => assert.fail('Aucune écriture autorisée avant validation des périodes.');
+  const service = new HandoverService({list:async kind=>fixture[kind],put:noWrite,update:noWrite,grantNewClient:noWrite,audit:noWrite},
+    {id:'admin',tenant:'demo',role:'admin'});
+  for (const target of [{campaignId:'c'}, {importId:fixture.campaigns[0].portfolioImportId}]) {
+    await assert.rejects(service.importVatPortfolio({dataScope:'fictional', rows, ...target}),
+      {status:409, message:/Ligne 9 : .*période TVA.*passation/i});
+  }
+});
+
+test('portefeuille TVA : compléter une période vide, rejouer et changer de passation sans mélanger les mois', async () => {
+  await withCabinet(async ({admin}) => {
+    const row = {line:2, reference:'CAL-1', name:'Calendrier fictif', responsible:'', period:'', deadline:'', action:'', documents:'', lastCheck:''};
+    const payload = {dataScope:'fictional', importId:crypto.randomUUID(), name:'Suivi', due:'2026-12-14'};
+    const send = (period, id=payload.importId) => admin('/vat/portfolio-import','POST',{...payload, importId:id, rows:[{...row,period}]});
+    const first = await send('');
+    assert.equal(first.status,200);
+    assert.equal((await send('Décembre 2026')).body.updated,1);
+    assert.equal((await send('DECEMBRE   2026')).body.unchanged,1);
+    assert.equal((await send('')).body.unchanged,1);
+    assert.equal((await send('Décembre 2027')).status,409);
+    const second = await send('Janvier 2027',crypto.randomUUID());
+    assert.equal(second.status,200);
+    const plans=(await admin('/state')).body.handoverPlans;
+    assert.equal(plans.find(plan=>plan.campaignId===first.body.campaignId).vat.period,'Décembre 2026');
+    assert.equal(plans.find(plan=>plan.campaignId===second.body.campaignId).vat.period,'Janvier 2027');
   });
 });
 

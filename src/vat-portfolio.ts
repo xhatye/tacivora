@@ -27,6 +27,15 @@ export function normalizePortfolioText(value: string) {
   return value.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr').replace(/\s+/g, ' ');
 }
 
+export function portfolioPeriodError(existing: string | null | undefined, incoming: string) {
+  // Periods are free text. A blank is a partial update, not a request to change periods.
+  const current = normalizePortfolioText(existing ?? '');
+  const next = normalizePortfolioText(incoming);
+  return current && next && current !== next
+    ? 'Période TVA différente de celle du dossier. Corrigez la période ou choisissez une autre passation.'
+    : '';
+}
+
 export function portfolioReference(value: string) {
   return value.trim().normalize('NFC').toLocaleUpperCase('fr');
 }

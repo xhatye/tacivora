@@ -2,7 +2,7 @@ import {checkedDate} from './workflow-model.ts';
 import {BLOCKS} from './types.ts';
 import {inspectDossier,fingerprint,interviewText} from './handover-logic.ts';
 import {INSTRUCTION_ACTION_LIMIT,INSTRUCTION_LIMIT,INSTRUCTION_TITLE_LIMIT,instructionCategories} from './instruction.ts';
-import {coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioLimit, normalizePortfolioText, type PortfolioImportResult, type PortfolioImportRow} from './vat-portfolio.ts';
+import {coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioPeriodError, portfolioLimit, normalizePortfolioText, type PortfolioImportResult, type PortfolioImportRow} from './vat-portfolio.ts';
 type Row=Record<string,any>;
 export interface HandoverStore{member?(id:string,tenant:string):Promise<Row|null>;portfolioMembers?(tenant:string):Promise<Row[]>;grantNewClient?(user:Row,clientId:string):Promise<void>;get(id:string,kind:string,tenant:string):Promise<Row|null>;list(kind:string,tenant:string):Promise<Row[]>;put(kind:string,tenant:string,client:string|null,data:Row):Promise<Row>;update(row:Row,version:number,data:Row):Promise<Row>;audit(user:Row,action:string,target:string,detail?:string):Promise<unknown>}
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status})}
@@ -228,10 +228,17 @@ export class HandoverService{
    const ref=portfolioReference(client.reference||'');
    if(ref)clientsByRef.set(ref,clientsByRef.has(ref)?null:client);
   }
+  // Check the entire sheet before creating clients, changing access or updating a plan.
+  const plans=new Map<string,Row>();
+  if(campaign)for(const plan of await this.store.list('handover-plans',tenant)){
+   if(plan.campaignId===campaign.id)plans.set(plan.client,plan);
+  }
   const matched=rows.map((row,index)=>{
    const client=clientsByRef.get(references[index]);
    if(client===null)fail('Ligne '+row.line+' : plusieurs dossiers portent cette référence.',409);
    if(client&&(client.dataScope||'fictional')!==scope)fail('Ligne '+row.line+' : le type du dossier existant diffère du type choisi.',409);
+   const issue=client&&portfolioPeriodError(plans.get(client.id)?.vat?.period,row.period);
+   if(issue)fail('Ligne '+row.line+' : '+issue,409);
    return {row,client};
   });
   const added=matched.filter(({client})=>!client||!campaign||!campaign.clientIds.includes(client.id));
@@ -253,7 +260,6 @@ export class HandoverService{
   for(const {client} of matched)if(!clientIds.includes(client!.id))clientIds.push(client!.id);
   if(newCampaign)campaign=await this.store.put('campaigns',tenant,null,{...newCampaign,clientIds});
   else if(added.length)campaign=await this.store.update(campaign!,campaign!.version,{...data(campaign!),clientIds,teamPending:true});
-  const plans=new Map((await this.store.list('handover-plans',tenant)).filter(plan=>plan.campaignId===campaign!.id).map(plan=>[plan.client,plan]));
   for(const {row,client} of matched){
    const id=client!.id, previous=plans.get(id);
    const matches=row.responsible?members.filter(member=>[member.name,member.email].some(value=>

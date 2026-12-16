@@ -5,7 +5,7 @@ import {portfolioFormats, readPortfolioWorkbook, type PortfolioCell, type Portfo
 import {Button, dateFr, Modal} from './ui';
 import type {State} from './types';
 import {
-  normalizePortfolioText, parisToday, portfolioFields, portfolioLimit, portfolioReference, portfolioRowError, validPortfolioDate,
+  normalizePortfolioText, parisToday, portfolioFields, portfolioLimit, portfolioPeriodError, portfolioReference, portfolioRowError, validPortfolioDate,
   type PortfolioField, type PortfolioImportResult, type PortfolioImportRow,
 } from './vat-portfolio';
 
@@ -69,6 +69,8 @@ export default function VatPortfolioImport({data, campaignId, onClose, onImporte
     return Object.keys(row).some(key => key !== 'line' && row[key as PortfolioField]) ? [row] : [];
   }) : [];
   const clientByRef = new Map(data.clients.map(client => [portfolioReference(client.reference || ''), client]));
+  const periods = new Map((data.handoverPlans || []).filter(plan => plan.campaignId === target)
+    .map(plan => [plan.client, plan.vat?.period]));
   const seen = new Set<string>();
   const checks = rows.slice(0, portfolioLimit).map(row => {
     const ref = portfolioReference(row.reference);
@@ -76,7 +78,8 @@ export default function VatPortfolioImport({data, campaignId, onClose, onImporte
     seen.add(ref);
     const client = clientByRef.get(ref);
     const problem = portfolioRowError(row) || (duplicate ? 'Référence déjà présente dans ce fichier.' : '') ||
-      (client && (client.dataScope || 'fictional') !== scope ? 'Le dossier existant est d’un autre type.' : '');
+      (client && (client.dataScope || 'fictional') !== scope ? 'Le dossier existant est d’un autre type.' : '') ||
+      (client ? portfolioPeriodError(periods.get(client.id), row.period) : '');
     return {row, client, problem};
   });
   const issues = checks.filter(check => check.problem).length;
