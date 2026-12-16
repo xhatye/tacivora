@@ -13,7 +13,7 @@
     "test:knowledge-ui": "node tests/knowledge-workspace.browser.mjs",
     "build:server": "node scripts/build-server.mjs",
     "build:supabase": "npm run build:server && node scripts/build-supabase.mjs",
-    "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs",
+    "build:cloudflare": "npm run build && node scripts/build-cloudflare.mjs && node scripts/check-client-secrets.mjs",
     "pretest": "npm run build:server",
     "predev": "npm run build:server",
     "prestart": "npm run build:server",

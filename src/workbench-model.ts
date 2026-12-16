@@ -86,3 +86,14 @@ export function portfolioRows(data:State,campaign:Campaign,{query='',owner='all'
  });
 }
 export function workbenchCounts(data:State){const visible=new Set(data.clients.map(c=>c.id));const cards=data.cards.filter(c=>c.status!=='archived'&&(!c.client||visible.has(c.client)));return {clients:data.clients.length,published:cards.filter(c=>c.status==='published'&&!c.invalidated).length,review:cards.filter(c=>c.status!=='published'||c.invalidated).length,questions:(data.handoverQuestions||[]).filter(q=>q.status!=='closed'&&!!q.client&&visible.has(q.client)&&(!data.user||q.authorId===data.user.id||(data.user.role!=='reader'&&q.status==='open'))).length};}
+
+// Tasks without a campaign belong to the client. Replacement journals, by
+// contrast, are attached to a specific handover plan and must not cross over.
+export function vatPlanActivity(data: State, plan?: HandoverPlan) {
+ if (!plan?.client) return {tasks: [], covers: []};
+ const tasks = data.tasks.filter(task => task.client === plan.client && task.ownerId === data.user.id &&
+   (!task.campaignId || task.campaignId === plan.campaignId));
+ const covers = (data.vatCovers || []).filter(cover => cover.client === plan.client &&
+   cover.campaignId === plan.campaignId && cover.planId === plan.id);
+ return {tasks, covers};
+}

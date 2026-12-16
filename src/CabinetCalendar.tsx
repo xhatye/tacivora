@@ -1,6 +1,5 @@
 import {useState} from 'react';
 import {ArrowUpRight,CalendarDays,ChevronLeft,ChevronRight} from 'lucide-react';
-import {dateFr} from './ui';
 import type {dashboardModel,Priority} from './dashboard-model';
 import type {State,View} from './types';
 
@@ -30,6 +29,7 @@ export function calendarEntries(
     }),
   ];
 }
+const dayLabel=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 const monthLabel=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'});
 const parisDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',year:'numeric'});
 const iso=(date:Date)=>date.toISOString().slice(0,10);
@@ -74,14 +74,14 @@ export default function CabinetCalendar({entries,expanded=false,onExpand}:{
             const date=`${month}-${String(day).padStart(2,'0')}`;
             const count=byDate.get(date)?.length??0;
             return <button type="button" key={date} aria-pressed={selected===date} aria-current={date===today?'date':undefined} data-has-deadlines={count>0||undefined}
-              aria-label={`${dateFr(date)}, ${count} échéance${count===1?'':'s'}`} onClick={()=>setSelected(date)}>
+              aria-label={`${dayLabel.format(new Date(date))}, ${count} échéance${count===1?'':'s'}`} onClick={()=>setSelected(date)}>
               {day}{count>0&&<i aria-hidden="true"/>}
             </button>;
           })}
         </div>
       </div>
       <div className="cabinet-calendar-agenda">
-        <h3>{dateFr(selected)}</h3>
+        <h3 aria-live="polite">{dayLabel.format(new Date(selected))}</h3>
         {selectedEntries.length?<ul>{selectedEntries.map(entry=><li key={entry.id}>
           <button type="button" onClick={entry.open}><span><strong>{entry.label}</strong><small>{entry.detail}</small></span><ArrowUpRight size={15}/></button>
         </li>)}</ul>:<p>Aucune échéance ce jour.</p>}
