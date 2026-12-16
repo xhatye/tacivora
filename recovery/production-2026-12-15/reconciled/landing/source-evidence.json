@@ -1,0 +1,319 @@
+{
+  "src/PremiumLanding.tsx": {
+    "origin": "historical/PremiumLanding.tsx",
+    "sha256": "d7e331d678f61561226a7bc716555900819f2b5b8ebd7d79b10cc9efbf1e3141",
+    "tools": "recovery/shared/public-capabilities.mjs (tools) + scripts/prepare-business-audit-release.mjs"
+  },
+  "src/marketing-typography.css": {
+    "origin": "historical/marketing-typography.css",
+    "sha256": "b070735079757a6049f09da404fabd37b920b56e6a795d89bb4086b6856f104d"
+  },
+  "src/marketing-menu.css": {
+    "origin": "historical/marketing-menu.css",
+    "sha256": "bd1a3cb6c44635c351389b0571dda4cf339d970ac8019fead90ec0aa09144493"
+  },
+  "src/homepage-hero.css": {
+    "origin": "historical/homepage-hero.css",
+    "sha256": "85582db6314e759e96760824f19af4a64d438b757d65b44b2a3aab262cb498d2"
+  },
+  "src/homepage-product.css": {
+    "origin": "historical/homepage-product.css",
+    "sha256": "505defcbcc84c198c1bd61ba1844a30eba3e1cb4eed08c585197b323582b2a89"
+  },
+  "src/AiProvenance.tsx": {
+    "origin": "historical/AiProvenance.tsx",
+    "sha256": "57262e6a810244038a3bc2c3be3a8a306f3ca9f91b67fca3ec81bae5c0b1f748"
+  },
+  "src/VatFeature.tsx": {
+    "origin": "historical/VatFeature.tsx",
+    "sha256": "58ec1609c3611d36bb3413a1d0ad0a6a520e7fed27325ac5800c09a390bac2df"
+  },
+  "src/presentation-motion.css": {
+    "origin": "historical/presentation-motion.css",
+    "sha256": "2698945f20b06ce90973fb70b12a16c9c265c3fa5e08b9fec04c35d0559dfbe1"
+  },
+  "src/useScrollReveal.ts": {
+    "origin": "historical/useScrollReveal.ts",
+    "sha256": "e8e0dd33537c316cc45620f2fdaa67c1c72ee2ee292d25277f980dc5c2360737"
+  },
+  "src/homepage-finish.css": {
+    "origin": "historical/homepage-finish.css",
+    "sha256": "f5146ed7bc27198eaad3d7785314e6ad56f3ef9d1ad9ec735ce26828d607e317"
+  },
+  "src/review-corrections.css": {
+    "origin": "historical/review-corrections.css",
+    "sha256": "53d78cf82f2e5041a6e2c36edf30bc478efd47366ab77bb01b5882ef4158006c"
+  },
+  "src/DiscoveryPrompt.tsx": {
+    "origin": "historical/DiscoveryPrompt.tsx",
+    "sha256": "98f6bca25eefdd373eece54123099825e342b1303456c8689510552e2b574c70"
+  },
+  "src/VisualProcess.tsx": {
+    "origin": "historical/VisualProcess.tsx",
+    "sha256": "4a844379732f8448ce3123572cd42b963e39c34dffc8f596c1036683d33712f0"
+  },
+  "src/hero-photo.css": {
+    "origin": "historical/hero-photo.css",
+    "sha256": "fa0a2606d1785fa603270998ddaf295836c8fef2257bfec4a87565fb691830de"
+  },
+  "src/premium-landing.css": {
+    "origin": "historical/premium-landing.css",
+    "sha256": "047fd131079dbaddd131ae452d75b3df6345035bd594de9ab9049abfb5a670ef"
+  },
+  "src/HomepageFeatureArtwork.tsx": {
+    "origin": "historical/HomepageFeatureArtwork.tsx",
+    "sha256": "6c7a526be87556f7d548e9c34453c7ef0d865073d2fadfe9c15d33a9095d78d9"
+  },
+  "src/landing-detail-fixes.css": {
+    "origin": "historical/landing-detail-fixes.css",
+    "sha256": "83b269147c3d7eb7a8337c2efe71b13432e05b03787c36d9710ba90f20670b5d"
+  },
+  "src/premium-refinements.css": {
+    "origin": "historical/premium-refinements.css",
+    "sha256": "4f8efecce3c42d120c9fa3f65e7214d0fdf2342441ca2c0d3f67c1824c1fe8f5"
+  },
+  "src/PremiumSections.tsx": {
+    "origin": "historical/PremiumSections.tsx",
+    "sha256": "8a669ceecdc70d1b568b33bc7cdc628c7a858cf5e4dcc5d5de1ad335c83f7949"
+  },
+  "src/MarketingChrome.tsx": {
+    "origin": "historical/MarketingChrome.tsx",
+    "sha256": "693ebeddc11d49c27cfe4920915237fbe80917c20aab01b127b2cd5ef2dd4ed8"
+  },
+  "src/MarketingAssistants.tsx": {
+    "origin": "dec2/src/MarketingAssistants.tsx",
+    "sha256": "e4ca17394cdf6d0f951b5d6a0e4eb3c59e045a828fc22cfeb1d66ba9b7cb1559"
+  },
+  "src/SocialLinks.tsx": {
+    "origin": "dec2/src/SocialLinks.tsx",
+    "sha256": "48475c1537400e4de301bea8da1d3d42f55b59e28d638349ab9eb873b9e65936"
+  },
+  "src/public-information.ts": {
+    "origin": "dec2/src/public-information.ts",
+    "sha256": "ec2660c9d87e7072e80dd555a77c60e9ce50db834d50aaaed3c62acc4b8c09ee"
+  },
+  "src/marketing-assistants.css": {
+    "origin": "dec2/src/marketing-assistants.css",
+    "sha256": "343572983bc50c955c2c476b8c7c6a83641e64a7eddf079cee9dfb499437c780"
+  },
+  "src/public-socials.css": {
+    "origin": "dec2/src/public-socials.css",
+    "sha256": "97097da595cfec42b4a0444e266fa5246526b92b615b29e4c585b5dc28d1b28d"
+  },
+  "src/FlowClip.tsx": {
+    "origin": "dec2/src/FlowClip.tsx",
+    "sha256": "de07300b26da456b5c0c08df4986129a51a70da540a7cf0d112509f9b8d4f25e"
+  },
+  "src/usePreviewMotion.ts": {
+    "origin": "dec2/src/usePreviewMotion.ts",
+    "sha256": "60d893c1fe3faeacc0dd96c8c63a893704f058f08a89de173cf835a6917f5adb"
+  },
+  "src/VatPortfolioShowcase.tsx": {
+    "origin": "dec2/src/VatPortfolioShowcase.tsx",
+    "sha256": "238722faed47814803c6e271c83c5b48247e91ab0a373038b0f4bb440b4c7447"
+  },
+  "src/CookiePreferences.tsx": {
+    "origin": "dec2/src/CookiePreferences.tsx",
+    "sha256": "187ef18a082124e323c5a8b5b785bf0fb11e6096ae272d40237a2534e61a4361"
+  },
+  "src/cookie-preferences.css": {
+    "origin": "dec2/src/cookie-preferences.css",
+    "sha256": "076100617a1fcdf7f9ffc02036f3c5f49d3c027d3cf5927ee39e41b7d768a7ef"
+  },
+  "src/PublicAssistant.tsx": {
+    "origin": "dec2/src/PublicAssistant.tsx",
+    "sha256": "1f8af12e5cef5a7f3e1913ba4270fa3aad504cdedcb3ea16a9e2753d04a476c2"
+  },
+  "src/public-ai-client.ts": {
+    "origin": "dec2/src/public-ai-client.ts",
+    "sha256": "7d7fc3c49dd969a5277116ebf6f1071b9b46790adb2752a6b60fa79c1b756979"
+  },
+  "src/hosted-api.ts": {
+    "origin": "dec2/src/hosted-api.ts",
+    "sha256": "4b84b41ab76601aee74d52e8744e70af8e7d541d3d443df48cf251d225f16064"
+  },
+  "src/public-assistant.css": {
+    "origin": "dec2/src/public-assistant.css",
+    "sha256": "4cf1fa0746e208706465abd141cc585e112a9919d84701669a4ed3a4bbbddc86"
+  },
+  "src/public-assistant-welcome.css": {
+    "origin": "dec2/src/public-assistant-welcome.css",
+    "sha256": "5af104b7c7c8b2d6974094f614be4e1e679ad6465b77f93ad6334bb3f31ed3ca"
+  },
+  "src/vat-portfolio-showcase.css": {
+    "origin": "dec2/src/vat-portfolio-showcase.css",
+    "sha256": "04765f76ec94d0ebc04e4e8e1ee6adf1edac4f9c762c392682680293348e5ee9"
+  },
+  "src/ai-provenance.css": {
+    "origin": "dec2/src/ai-provenance.css",
+    "sha256": "f939732eb54c747946061962303400753981304cb41868cf3bd08d030e9dba86"
+  },
+  "src/browser-showcase.css": {
+    "origin": "dec2/src/browser-showcase.css",
+    "sha256": "181ac2dc3cf6b5dbe75ca4d2d5dbb2700c045b727fc906e79a1bbe018b8fad16"
+  },
+  "src/discovery-campaign.css": {
+    "origin": "dec2/src/discovery-campaign.css",
+    "sha256": "c0d6dd216b3bfec3255da2cba535922d170456307289a122ce4b348d040cbd78"
+  },
+  "src/editorial-cases.css": {
+    "origin": "dec2/src/editorial-cases.css",
+    "sha256": "280f213e47bec3cf88c8144a6aa18b5f2c98c43adfd24ecfe9baa0afbe03eb25"
+  },
+  "src/homepage-feature-artwork.css": {
+    "origin": "dec2/src/homepage-feature-artwork.css",
+    "sha256": "f9fc7b3bbb00a7b86aa6b1de6a897315f82923b8b8c06f56c20de362bcc64d1f"
+  },
+  "src/vat-preview.css": {
+    "origin": "dec2/src/vat-preview.css",
+    "sha256": "185f75ee9a582677c3e85d22f56ae70828dc0adb43f4b29c6b5f74aebf2524ce"
+  },
+  "src/styles.css": {
+    "origin": "dec2/src/styles.css",
+    "sha256": "82de185211a5c1f9f63d8cc4a3b9add3872e01aabd5b84acba7e165316fc5299"
+  },
+  "src/neutral-theme.css": {
+    "origin": "dec2/src/neutral-theme.css",
+    "sha256": "ed47c19f944635080367e89bb9b1aa20664d22df2bab407b95da5c44fc3f4c1f"
+  },
+  "src/scrollbars.css": {
+    "origin": "dec2/src/scrollbars.css",
+    "sha256": "d53a7c9ea4eae69d73cda9276c999dc1df534251d5c24a7a33224137ed100fa8"
+  },
+  "src/account.css": {
+    "origin": "dec2/src/account.css",
+    "sha256": "1ed3996e41be4310191e320b803ebbd14393a91dc7bfefc822401e98669fe7e2"
+  },
+  "src/public-premium.css": {
+    "origin": "dec2/src/public-premium.css",
+    "sha256": "b78b35e6117d5073aa689662bf09d6f73417701adcb406dccf961973d979e2af"
+  },
+  "src/marketing-subpages.css": {
+    "origin": "dec2/src/marketing-subpages.css",
+    "sha256": "4fc49a3d8a191d4d854f0e13ff836a1f83dadb01a89afa2c0cea724f78047573"
+  },
+  "src/vite-env.d.ts": {
+    "origin": "dec2/src/vite-env.d.ts",
+    "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+  },
+  "src/presentation/landing-matrix.js": {
+    "origin": "6e22ea24/landing-matrix.js",
+    "sha256": "1d68e833f9a8c35cc9dc506f04df63571485f0a5efe19e4ad0e5fb0b2e784616"
+  },
+  "src/presentation/landing-value.js": {
+    "origin": "6e22ea24/landing-value.js",
+    "sha256": "8e58925435989bef0bbed79d2eac7a0b4e0076cceba78909d091f16a07d658d2"
+  },
+  "src/presentation/landing-details.js": {
+    "origin": "6e22ea24/landing-details.js",
+    "sha256": "7bf7a7ee1c67696a7e48a346b9ef2f48667727643c3a3b4be1320c7251aa64bb"
+  },
+  "src/presentation/landing-tour.js": {
+    "origin": "6e22ea24/landing-tour.js",
+    "sha256": "2d67ab1022f29b1e6b0008ccde10400a848798a9a26aaec4787ac84b1ed9bf8c"
+  },
+  "src/presentation/landing-steps.js": {
+    "origin": "6e22ea24/landing-steps.js",
+    "sha256": "711aaacf2ea21d3ded5f26f9b89776fa4f8e9ae14c7121afa8ffd63ca816c016"
+  },
+  "src/presentation/landing-sources.js": {
+    "origin": "6e22ea24/landing-sources.js",
+    "sha256": "39f0d1e7eb4befe3741b50c1d867becc63ff3a35fe3b4cfd8acbdc42702bb924"
+  },
+  "src/presentation/landing-start.js": {
+    "origin": "6e22ea24/landing-start.js",
+    "sha256": "015b7ca5df7c2005a7909d541f52c4733c5a5c5755b9582640509dfb1dda65bb"
+  },
+  "src/presentation/chat-presentation.js": {
+    "origin": "6e22ea24/chat-presentation.js",
+    "sha256": "ecda9757aa20686e699ae3bdbe7a5c9fd01205e2c1728565171951dbd22a6f73"
+  },
+  "src/presentation/chat-presentation.css": {
+    "origin": "6e22ea24/chat-presentation.css",
+    "sha256": "3a0e2173610b514c1c9bbf2c64d7b3d40e6b6cb18b9ee50a253b261f99cb1b89"
+  },
+  "src/presentation/homepage-first-screen.css": {
+    "origin": "6e22ea24/homepage-first-screen.css",
+    "sha256": "d79f74e2b762129bda61ecb57d84363fd7c8e17f718c50405b5d64848de3e730"
+  },
+  "src/presentation/landing-tour.css": {
+    "origin": "6e22ea24/landing-tour.css",
+    "sha256": "c704fe46ef3772bf3536ad4080dc1b5e1ed154d8d91d38b6be102d8688450bec"
+  },
+  "src/presentation/landing-scenes.css": {
+    "origin": "6e22ea24/landing-scenes.css",
+    "sha256": "28a2b6f7606db243870827571b743c8d4772224913876476a1767e4486d6f0f6"
+  },
+  "src/presentation/interview-presentation.css": {
+    "origin": "6e22ea24/interview-presentation.css",
+    "sha256": "d7021e716272ea34047b4299c328ddc14e6dadc2124e05797b6874153af57066"
+  },
+  "src/presentation/plan-presentation.css": {
+    "origin": "6e22ea24/plan-presentation.css",
+    "sha256": "fa00fcd0985feac379e88551e5231444999fe77de0c14e6288ac90b8a96d305f"
+  },
+  "src/presentation/landing-details.css": {
+    "origin": "6e22ea24/landing-details.css",
+    "sha256": "2af6d864d4d0410a195e6e0d56a19e0c12b820a08c0a599df2f63481a84665e1"
+  },
+  "src/presentation/landing-value.css": {
+    "origin": "6e22ea24/landing-value.css",
+    "sha256": "47345279ed984fb9e9294f686517e2fce619279a425f80fd9ef4ef500aa7bf28"
+  },
+  "src/presentation/landing-matrix.css": {
+    "origin": "6e22ea24/landing-matrix.css",
+    "sha256": "5da64acb0db25e55c34f3ceb1e679b4706885dffb5704eede9107dd5b49a1054"
+  },
+  "src/presentation/landing-corrections.css": {
+    "origin": "6e22ea24/landing-corrections.css",
+    "sha256": "be86345755fcde2653238a344844e4d249d0025070b3aece12263aa03163939e"
+  },
+  "src/presentation/brand-harmony.css": {
+    "origin": "6e22ea24/brand-harmony.css",
+    "sha256": "b8ec9b57722d30ee2b02014e95f0f266c88e9714f93137eaf00fa8b96bbe5f39"
+  },
+  "src/presentation/landing-cohesion.css": {
+    "origin": "6e22ea24/landing-cohesion.css",
+    "sha256": "c5e6a8b1e40a447424205be1ea1bbe9b1175584c0a0d7829e333fdae41244b32"
+  },
+  "src/presentation/product-suite.css": {
+    "origin": "6e22ea24/product-suite.css",
+    "sha256": "aaa0ca6b0d64c9f4b9c80f3ea8ba9a82f98016844c5896473878b3756edab74c"
+  },
+  "src/presentation/landing-grain.css": {
+    "origin": "6e22ea24/landing-grain.css",
+    "sha256": "3dc7937caef0b9403c88f3c7f2757703667c68b79ed5800b0b1b2e14ced7ddba"
+  },
+  "src/presentation/public-theme.css": {
+    "origin": "6e22ea24/public-theme.css",
+    "sha256": "cceb2fd74d664596c272eda68eb509d951b1947cb2ab8bf1d24a8e5423ffbe86"
+  },
+  "src/presentation/landing-steps.css": {
+    "origin": "6e22ea24/landing-steps.css",
+    "sha256": "7fb48c813e6f6b3bd725b0808324e040582307f79c3d45f15ea514be52c515d6"
+  },
+  "src/presentation/landing-sources.css": {
+    "origin": "6e22ea24/landing-sources.css",
+    "sha256": "8a94f4fff9b304db80788f514571d8161fb0116822257c7dca36f6ae35714d94"
+  },
+  "src/presentation/privacy-protection.css": {
+    "origin": "6e22ea24/privacy-protection.css",
+    "sha256": "352693fbe45d91f40abccf3bdb78a03f0b3fb0944ada6c1de7a01889715eb056"
+  },
+  "src/presentation/public-shell.css": {
+    "origin": "6e22ea24/public-shell.css",
+    "sha256": "967fc577d73cba5094c4094ac35945140695778c0cdac98457c7f432293fec00"
+  },
+  "src/presentation/landing-start.css": {
+    "origin": "6e22ea24/landing-start.css",
+    "sha256": "dbdfa210c218305dd631e50521c713731ab3bec06a9adb0aadf25066b78ff981"
+  },
+  "src/presentation/site-radius.css": {
+    "origin": "6e22ea24/site-radius-9998290cb9.css",
+    "sha256": "9998290cb92c3cc504675f45e64f70a18b9a6b19e453e66bb350b2a466a83042"
+  },
+  "src/PrivacyMark.tsx": {
+    "origin": "recovery/src/PrivacyMark.tsx",
+    "sha256": "9a55762e09f78ee4e61a9128762ae0adeeece837d6d86535b82bb18062b3e28c"
+  }
+}

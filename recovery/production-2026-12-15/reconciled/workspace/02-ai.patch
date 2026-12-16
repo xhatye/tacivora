@@ -1,0 +1,597 @@
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -2,24 +2,21 @@
+ import {useEffect,useRef,useState} from 'react';
+ import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
+ import {Button,Heading,Modal,dateFr} from './ui';
+-import type {Answer,Card,Citation,State,User,View} from './types';
+-import {CABINET_SCOPE,compareCards,matchingPassages,type HomeQuestion,type SearchDocument} from './home-search';
++import type {Card,Citation,State,View} from './types';
++import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
+ import SearchComposer,{type SearchComposerHandle} from './SearchComposer';
+ import ChatActions from './ChatActions';
+ import {INSTRUCTION_LIMIT} from './instruction';
+ import {WorkspaceGlyphs} from './WorkspaceGlyphs';
+ import {appendChatTurn,changeChatThread,chatHistoryKey,helpInConversation,markChatActionSaved,readChatThreads,updateAgentTurn,visibleChatThreads,type ChatSettings,type HistoryChat,type SearchTurn} from './chat-history';
+ import AgentPlanCard from './AgentPlanCard';
+-import {agentDossier,agentIntent,agentOwner,type AgentAnswer,type AgentDraft} from './agent-workflow';
++import OntologyPlan,{askOntology} from './OntologyPlan';
+ import {WorkspaceIcon} from './WorkspaceIcons';
+ import ChatConnectorIcon from './ChatConnectorIcon';
+-import {findTaxReferences} from './bofip-references';
+-import {searchPublicWeb} from './public-web-search';
+-import {chatHelpAnswer,resolveChatHelp} from './chat-product-help';
++import {chatHelpAnswer} from './chat-product-help';
+ import {normalizeGuideText} from './public-guide';
+-import {askPublicAi,type PublicAiAnswer} from './public-ai-client';
+ import {api} from './api';
+-import {chatDestination,chatPoint,chatWantsRevision,literalRevision,type ChatContextAnswer,type ChatContextRef,type ChatRevision} from './chat-workspace';
++import type {ChatContextRef} from './chat-workspace';
+ import ChatHistoryList from './ChatHistoryList';
+ import DictationField from './DictationField';
+ import {canDictate} from './VoiceInput';
+@@ -73,7 +70,7 @@
+   const [revisionError,setRevisionError]=useState('');
+   const [assistantError,setAssistantError]=useState('');
+   const [dictating,setDictating]=useState(false);
+-  const [livePassages,setLivePassages]=useState<Record<string,Passage[]>>({});
++  const [livePassages]=useState<Record<string,Passage[]>>({});
+   const [citation,setCitation]=useState<Citation|null>(null);
+   const [pointDraft,setPointDraft]=useState<{clientId:string;clientName:string;title:string;turnId?:string}|null>(null);
+   const [savingPoint,setSavingPoint]=useState(false);
+@@ -144,311 +141,23 @@
+     setPending(value);
+   }
+ 
+-  function saveContextTurn(threadId:string,value:string,answer:string,context:ChatContextRef[],
+-    engine:'workspace'|'ai',references:ChatContextAnswer['references']=[],proposal?:RevisionDraft,
+-    destination?:{view:View;label:string;clientId?:string},point?:{clientId:string;title:string}){
+-    const id=crypto.randomUUID();
+-    setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{
+-      kind:'context',id,text:value,created:new Date().toISOString(),answer,context,references,engine,destination,point,
+-      revision:proposal?'proposed':undefined,
+-    }));
+-    if(proposal)setProposals(current=>({...current,[id]:proposal}));
+-    setSelection({scope:clientId,id:threadId});
+-  }
+-
+   async function ask(request:HomeQuestion){
+     const value=request.text.trim();
+     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
+     const threadId=selection.id??crypto.randomUUID();
+-    const intent=agentIntent(value);
+-    if(intent){
+-      setAssistantError('');
+-      const previous=[...answers].reverse().find(turn=>'kind' in turn&&turn.kind==='context'&&turn.agent);
+-      const prior=previous&&'kind' in previous&&previous.kind==='context'?previous.agent:undefined;
+-      const dossier=agentDossier(data,request,prior);
+-      if(!['admin','manager'].includes(data.user.role)){
+-        setAssistantError('Un responsable doit créer la reprise et attribuer les tâches.');return;
+-      }
+-      if(!dossier){setAssistantError('Choisissez un dossier dans le chat ou indiquez son nom dans votre demande.');return;}
+-      if(intent==='add'&&!prior?.saved&&!data.campaigns.some(c=>c.clientIds.includes(dossier.id)&&['collecte','revue'].includes(c.status))){
+-        setAssistantError('Créez d’abord la reprise, puis ajoutez ses tâches dans la conversation.');return;
+-      }
+-      if(request.documents.some(doc=>!doc.id||!doc.kind||!doc.version)){
+-        setAssistantError('Ajoutez ces documents au dossier, puis sélectionnez-les avec @ pour conserver les sources des tâches.');return;
+-      }
+-      beginReply(value,'Lecture des sources et préparation des tâches');
+-      try{
+-        const members=data.user.role==='manager'?await api<User[]>('/clients/'+dossier.id+'/agent-participants'):data.members;
+-        let docs:SearchDocument[]=request.documents;
+-        if(!docs.length){
+-          docs=[...data.cards.filter(c=>c.client===dossier.id&&c.status==='published'&&!c.invalidated)
+-            .map(c=>({id:c.id,kind:'card' as const,version:c.version,clientId:dossier.id,name:c.title,text:c.content})),
+-          ...data.sources.filter(s=>s.client===dossier.id&&!s.deleted)
+-            .map(s=>({id:s.id,kind:'source' as const,version:s.version,clientId:dossier.id,name:s.name,text:s.text??''}))]
+-            .filter(doc=>!data.demo||data.demoAiContext?.includes(doc.kind+':'+doc.id+':'+doc.version)).slice(0,4);
+-        }
+-        if(!docs.length)throw Error('Ajoutez une consigne ou un document au dossier pour préparer ses tâches.');
+-        if(docs.some(doc=>doc.clientId!==dossier.id))throw Error('Sélectionnez les sources d’un seul dossier pour cette reprise.');
+-        const context=docs.map(doc=>({id:doc.id!,kind:doc.kind!,version:doc.version!}));
+-        const body={question:value,context,plan:true};
+-        const result=data.demo?await askPublicAi<AgentAnswer>('demo-context-chat',{...body,persona:data.user.id},AbortSignal.timeout(30000)):
+-          await api<AgentAnswer>('/chat/context','POST',body);
+-        if(!Array.isArray(result.tasks)||!result.tasks.length||result.tasks.length>8||result.tasks.some(task=>
+-          !task?.title||!task.evidence||!context.some(ref=>ref.id===task.evidence.id&&ref.kind===task.evidence.kind&&ref.version===task.evidence.version)))throw Error('La préparation n’a pas produit de tâches avec des sources vérifiables.');
+-        const samePrior=prior?.clientId===dossier.id?prior:undefined;
+-        const campaignId=intent==='add'?samePrior?.saved?.campaignId??data.campaigns.find(c=>c.clientIds.includes(dossier.id)&&['collecte','revue'].includes(c.status))?.id:undefined;
+-        const agent:AgentDraft={requestId:crypto.randomUUID(),clientId:dossier.id,summary:result.summary,tasks:result.tasks,
+-          ownerId:agentOwner({...data,members},dossier.id,value)||samePrior?.ownerId||'',create:intent==='create',campaignId};
+-        const turnId=crypto.randomUUID();
+-        setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{kind:'context',id:turnId,text:value,
+-          created:new Date().toISOString(),answer:result.summary,engine:'ai',context,references:[],agent}));
+-        setQuestion('');setSelection({scope:clientId,id:threadId});
+-      }catch(error){setQuestion(value);setAssistantError((error as Error).message)}
+-      finally{setPending('')}
+-      return;
+-    }
+-    const point=chatPoint(value);
+-    if(point){
+-      const documentClients=new Set(request.documents.flatMap(doc=>doc.clientId?[doc.clientId]:[]));
+-      const dossier=client??(documentClients.size===1?clients.get([...documentClients][0]):undefined);
+-      const allowed=data.user.role!=='reader';
+-      setQuestion('');
+-      setAssistantError('');
+-      saveContextTurn(threadId,value,!allowed?'Votre rôle ne permet pas d’ajouter un point à clarifier.':
+-        dossier?'Vérifiez ce point avant de l’ajouter au suivi.':'Choisissez un dossier ou mentionnez un de ses documents avec @.',
+-        [],'workspace',[],undefined,undefined,allowed&&dossier?{clientId:dossier.id,title:point}:undefined);
+-      return;
+-    }
+-    const destination=!request.documents.length&&!request.web&&!request.publicTax?chatDestination(value):undefined;
+-    const visibleDocument=data.sources.find(source=>source.client&&clients.has(source.client)&&(cabinet||source.client===clientId)&&
+-      !source.deleted&&normalizeGuideText(source.name).length>3&&normalizeGuideText(value).includes(normalizeGuideText(source.name)));
+-    const wantsRevision=chatWantsRevision(value)&&(request.documents.some(doc=>doc.kind==='source')||
+-      Boolean(visibleDocument)||/\b(?:document|source|texte du document)\b/.test(normalizeGuideText(value)));
+-    if(destination&&(destination.view!=='settings'||data.user.role==='admin')){
+-      setQuestion('');
+-      setAssistantError('');
+-      saveContextTurn(threadId,value,'Ouvrez cette page pour continuer.',[],'workspace',[],undefined,destination);
+-      return;
+-    }
+-    let docs=request.documents;
+-    if(wantsRevision&&!docs.length&&visibleDocument){
+-      beginReply(value,'Ouverture du document');
+-      try{
+-        const source=await api<typeof visibleDocument>('/sources/'+visibleDocument.id);
+-        if(source.text)docs=[{id:source.id,version:source.version,kind:'source',clientId:source.client??undefined,name:source.name,text:source.text}];
+-      }catch(error){
+-        setAssistantError((error as Error).message);
+-        setPending('');
+-        setQuestion(value);
+-        return;
+-      }
+-    }
+-    const context:ChatContextRef[]=docs.flatMap(doc=>doc.id&&doc.version&&doc.kind?[{id:doc.id,version:doc.version,kind:doc.kind}]:[]);
+-    const usesContextAi=context.length>0&&context.length===docs.length&&docs.every(doc=>
+-      doc.clientId&&(data.demo?data.demoAiContext?.includes(doc.kind+':'+doc.id+':'+doc.version)
+-        :canUseDossierAi(data,clients.get(doc.clientId))));
+-    if(wantsRevision||usesContextAi&&!request.publicTax&&!request.web){
+-      setQuestion('');
+-      setAssistantError('');
+-      const target=docs.length===1&&docs[0].kind==='source'?docs[0]:undefined;
+-      const source=target&&data.sources.find(item=>item.id===target.id&&!item.deleted&&item.version===target.version);
+-      const mayEdit=source&&(['admin','manager'].includes(data.user.role)||data.user.role==='contributor'&&source.authorId===data.user.id);
+-      try{
+-        if(wantsRevision&&(!target||!source||!mayEdit)){
+-          saveContextTurn(threadId,value,!target?'Mentionnez un seul document avec @ pour proposer une modification.':
+-            !source?'Ce document a changé. Ajoutez-le à nouveau avec @.':'Votre rôle ne permet pas de modifier ce document.',context,'workspace');
+-          return;
+-        }
+-        const literal=wantsRevision&&target?literalRevision(value,target):undefined;
+-        let generated:ChatContextAnswer|undefined;
+-        if(!literal&&usesContextAi){
+-          beginReply(value,wantsRevision?'Préparation de la modification':'Lecture du contexte et préparation de la réponse');
+-          const body={question:value,context,edit:wantsRevision};
+-          generated=data.demo
+-            ?await askPublicAi<ChatContextAnswer>('demo-context-chat',{...body,persona:data.user.id},AbortSignal.timeout(25000))
+-            :await api<ChatContextAnswer>('/chat/context','POST',body);
+-        }
+-        const revision:ChatRevision|undefined=literal??generated?.revision;
+-        const offset=target&&revision?target.text.indexOf(revision.before):-1;
+-        const valid=revision&&target&&revision.id===target.id&&revision.version===target.version&&
+-          revision.before&&offset>=0&&offset===target.text.lastIndexOf(revision.before);
+-        const proposal=target&&wantsRevision&&mayEdit&&valid&&revision?{
+-          name:target.name,id:revision.id,version:revision.version,before:revision.before,
+-          content:target.text.slice(0,offset)+revision.after+target.text.slice(offset+revision.before.length),
+-        }:undefined;
+-        const answer=proposal?'Relisez la modification proposée avant de l’enregistrer.':wantsRevision
+-          ?usesContextAi?'La demande n’a pas produit de modification vérifiable. Précisez le passage ou le changement attendu.':
+-            'Pour proposer un changement dans ce document, indiquez « Remplace “texte exact” par “nouveau texte” ».'
+-          :generated?.answer??'Ajoutez un document ou une fiche à votre question.';
+-        saveContextTurn(threadId,value,answer,context,generated&&(!wantsRevision||proposal)?'ai':'workspace',generated?.references,proposal);
+-      }catch(error){
+-        setQuestion(value);
+-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'?'Le modèle met trop de temps à répondre. Réessayez.':(error as Error).message);
+-      }finally{setPending('')}
+-      return;
+-    }
+-    const hasExtraSources=request.documents.length>0||request.publicTax||request.web;
+-    const dossierNames=cabinet?new Map(data.clients.map(item=>[item.id,item.name])):undefined;
+-    const ranked=compareCards(value,cards,dossierNames);
+-    const leadDossier=cards.find(card=>card.id===ranked[0]?.cardId)?.client;
+-    const spansDossiers=cabinet&&ranked.some(cite=>cards.find(card=>card.id===cite.cardId)?.client!==leadDossier);
+-    const activeTurn=answers.at(-1);
+-    const priorDossierAnswer=activeTurn&&('kind' in activeTurn
+-      ?activeTurn.kind==='search'?activeTurn.grounded:undefined
+-      :activeTurn);
+-    const normalized=normalizeGuideText(value);
+-    const contextualDemo=Boolean(data.demo&&priorDossierAnswer?.citations.length&&priorDossierAnswer.client&&
+-      (!leadDossier||leadDossier===priorDossierAnswer.client)&&
+-      /^(?:et\b|donne\b|explique\b|reformule\b|resume\b|simplifie\b|peux tu\b|tu peux\b|pourquoi\b|comment ca\b|c est a dire\b|je (?:ne )?comprends?\b)/.test(normalized));
+-    const namedDossier=cabinet?data.clients.find(item=>(' '+normalized+' ').includes(' '+normalizeGuideText(item.name)+' '))?.id:clientId;
+-    const demoDossier=namedDossier??(contextualDemo?priorDossierAnswer?.client:leadDossier);
+-    const demoGrounded=Boolean(data.demo&&demoDossier&&data.demoAiClients?.includes(demoDossier));
+-    const help=hasExtraSources?undefined:resolveChatHelp(value,conversations.at(-1));
+-    const mentionsDossier=Boolean(cabinet&&namedDossier)||
+-      /\b(?:justificatifs?|factures?|pieces? manquantes?|echeances?|(?:ce|du|mon|quel) dossier)\b/.test(normalized);
+-    const publicFollowup=activeTurn&&'kind' in activeTurn&&activeTurn.kind==='assistant'&&
+-      (data.demo&&!mentionsDossier||/^(?:ok(?: je vois)?|d accord|merci|compris|c est clair)$/.test(normalized));
+-    const demoProductQuestion=data.demo&&!mentionsDossier&&/\b(?:tacivora|tasivora)\b/.test(normalized);
+-    const usePublicAssistant=!hasExtraSources&&(help||publicFollowup||demoProductQuestion||data.demo&&!demoGrounded&&!ranked.length);
+-    if(usePublicAssistant&&value.length>600){
+-      setQuestion(value);
+-      setAssistantError('Raccourcissez votre question à 600 caractères.');
+-      return;
+-    }
+-    setQuestion('');
+     setAssistantError('');
+-    if(usePublicAssistant){
+-      beginReply(value,'Préparation de la réponse');
+-      try{
+-        const history:{question:string;answer:string}[]=[];
+-        for(let index=answers.length-1;index>=0&&history.length<3;index--){
+-          const turn=answers[index];
+-          const previous=conversations[index];
+-          if(data.demo&&!previous&&'kind' in turn&&turn.kind==='search'&&!turn.cards.length&&!turn.documentMatches
+-            &&!turn.webReferences?.length&&!turn.taxReferences?.length&&!turn.grounded)continue;
+-          if(!('kind' in turn)||turn.kind!=='assistant'){
+-            if(!previous)break;
+-          }
+-          if(!data.demo&&!previous)break;
+-          const paragraphs='kind' in turn&&turn.kind==='assistant'?turn.response.paragraphs:
+-            previous?chatHelpAnswer(previous).paragraphs:[];
+-          if(!paragraphs.length)break;
+-          history.unshift({
+-            question:('kind' in turn?turn.text:turn.question).slice(0,600),
+-            answer:paragraphs.join(' ').slice(0,1800),
+-          });
+-        }
+-        const response=await askPublicAi<PublicAiAnswer>('assistant',{question:value,history,structured:true},AbortSignal.timeout(25000));
+-        if(!Array.isArray(response.paragraphs)||!response.paragraphs.length||!response.paragraphs.every(p=>typeof p==='string'&&p.trim())){
+-          throw new Error('Le modèle n’a pas renvoyé de réponse lisible.');
+-        }
+-        const links=(Array.isArray(response.links)?response.links:[]).filter(link=>
+-          typeof link?.label==='string'&&typeof link?.href==='string'&&/^\/(?:[a-z][a-z0-9-]*|#[a-z][a-z0-9-]*)$/.test(link.href));
+-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{
+-          kind:'assistant',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
+-          response:{engine:'ai',paragraphs:response.paragraphs,links},helpContext:help??conversations.at(-1),
+-        }));
+-        setSelection({scope:clientId,id:threadId});
+-      }catch(error){
+-        setQuestion(value);
+-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'
+-          ?'L’IA met trop de temps à répondre. Ta question est prête à être renvoyée.'
+-          :error instanceof TypeError?'Le service IA est momentanément inaccessible. Réessaie dans quelques instants.'
+-          :(error as Error).message);
+-      }finally{setPending('')}
+-      return;
+-    }
+-    if(!hasExtraSources&&demoGrounded&&demoDossier){
+-      beginReply(value,'Lecture des fiches et préparation de la réponse');
+-      try{
+-        const priorContext=contextualDemo&&priorDossierAnswer?.client===demoDossier
+-          ?(activeTurn&&'kind' in activeTurn?activeTurn.text:priorDossierAnswer.question)+'\n'+priorDossierAnswer.answer
+-          :'';
+-        const prompt=priorContext&&value.length<720
+-          ?'Échange précédent : '+priorContext.slice(0,1000-value.length-34)+'\nRelance : '+value
+-          :value;
+-        const answer=await mutate('/clients/'+demoDossier+'/questions','POST',{question:prompt,engine:'ai',requireAi:true}) as Answer;
+-        const otherDossierPassages=spansDossiers&&!namedDossier&&!priorContext
+-          ?ranked.filter(cite=>cards.find(card=>card.id===cite.cardId)?.client!==demoDossier)
+-            .map(({cardId,version})=>({cardId,version}))
+-          :[];
+-        const turn=prompt===value&&!otherDossierPassages.length
+-          ?{kind:'saved' as const,id:answer.id}
+-          :{kind:'search' as const,id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
+-            cards:otherDossierPassages,documentMatches:false,answerId:answer.id};
+-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,turn));
+-        setSelection({scope:clientId,id:threadId});
+-      }catch(error){
+-        setQuestion(value);
+-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'
+-          ?'L’IA met trop de temps à répondre. Ta question est prête à être renvoyée.'
+-          :error instanceof TypeError?'Le service IA est momentanément inaccessible. Réessaie dans quelques instants.'
+-          :(error as Error).message);
+-      }finally{setPending('')}
+-      return;
+-    }
+-    const cabinetAllowsAi=data.demo
+-      ?!!leadDossier&&data.demoAiClients?.includes(leadDossier)
+-      :data.clients.length>0&&data.clients.every(item=>canUseDossierAi(data,item));
+-    const aiCandidate=cabinet?cabinetAllowsAi?leadDossier:undefined:useAi&&cards.length?clientId:undefined;
+-    if(cabinet&&aiCandidate&&!hasExtraSources&&!spansDossiers){
+-      beginReply(value,'Lecture des fiches et préparation de la réponse');
+-      try{
+-        const answer=await mutate('/clients/'+aiCandidate+'/questions','POST',{question:value,engine:'ai'}) as Answer;
+-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:answer.id}));
+-        setSelection({scope:clientId,id:threadId});
+-        return;
+-      }catch{
+-        // The cabinet search can still return passages from its accessible cards.
+-      }finally{
+-        setPending('');
+-      }
+-    }
+-    if(cabinet||hasExtraSources){
+-      const passages=matchingPassages(value,request.documents,3).map(({document,excerpt})=>({name:document.name,id:document.id,kind:document.kind,excerpt}));
+-      if(!passages.length&&request.documents.length)passages.push(...request.documents.slice(0,3).map(document=>({
+-        name:document.name,id:document.id,kind:document.kind,excerpt:document.text.slice(0,420),
+-      })));
+-      const citations=ranked;
+-      let external:Pick<SearchTurn,'taxReferences'|'webReferences'|'webUnavailable'>={};
+-      let answerId:string|undefined;
+-      if(hasExtraSources||spansDossiers&&aiCandidate){
+-        beginReply(value,'Consultation des sources');
+-        const [tax,web,model]=await Promise.allSettled([
+-          request.publicTax?findTaxReferences(value):undefined,
+-          request.web?searchPublicWeb(value):undefined,
+-          aiCandidate&&ranked.length?mutate('/clients/'+aiCandidate+'/questions','POST',{question:value,engine:'ai'}) as Promise<Answer>:undefined,
+-        ]);
+-        if(tax.status==='rejected')notify('Les références BOFiP n’ont pas pu être chargées.',true);
+-        external={taxReferences:tax.status==='fulfilled'?tax.value:[],webReferences:web.status==='fulfilled'?web.value:[],
+-          webUnavailable:web.status==='rejected'};
+-        if(model.status==='fulfilled')answerId=model.value?.id;
+-        setPending('');
+-      }
+-      const result:SearchTurn={
+-        kind:'search',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
+-        cards:citations.map(({cardId,version})=>({cardId,version})),documentMatches:passages.length>0,answerId,...external,
+-      };
+-      if(passages.length)setLivePassages(current=>({...current,[result.id]:passages}));
+-      setThreads(appendChatTurn(storageKey,threads,threadId,clientId,result));
+-      setSelection({scope:clientId,id:threadId});
+-      return;
+-    }
+-    beginReply(value,useAi?'Lecture des fiches et préparation de la réponse':'Consultation des fiches');
++    setQuestion('');
++    beginReply(value,'Préparation de la réponse');
+     try{
+-      const answer=await mutate('/clients/'+clientId+'/questions','POST',{question:value,engine:useAi?'ai':'documentary'}) as Answer;
+-      setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:answer.id}));
++      const result=await askOntology(request,answers);
++      setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{
++        kind:'context',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
++        answer:result.answer,engine:'ai',context:[],references:[],ontology:result,
++      }));
+       setSelection({scope:clientId,id:threadId});
+     }catch(error){
+-      const status=(error as {status?:number})?.status;
+-      if(useAi&&(status===429||status===503||status===502)){
+-        try{
+-          const fallback=await mutate('/clients/'+clientId+'/questions','POST',{question:value,engine:'documentary'}) as Answer;
+-          setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:fallback.id}));
+-          setSelection({scope:clientId,id:threadId});
+-          notify('IA momentanément indisponible. Les fiches validées restent consultables.');
+-        }catch{setQuestion(value)}
+-      }else setQuestion(value);
++      setQuestion(value);
++      setAssistantError((error as Error).message);
+     }finally{
+       setPending('');
+     }
+@@ -579,6 +288,7 @@
+                   {answer.engine==='ai'&&available&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
+                   {available&&!isCurrent&&!answer.revision&&<p className="answer-limit-note">Contexte antérieur à la version actuelle</p>}
+                   <ChatAnswer text={answerText} sources={references.map(({ref,row})=>({index:answer.context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind),label:'title' in row?row.title:row.name,open:()=>{'title' in row?onCard(row):onSource?.(row.id)}}))}/>
++                  {answer.ontology&&<OntologyPlan result={answer.ontology} data={data} mutate={mutate}/>}
+                   {available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
+                     onChange={agent=>setThreads(current=>updateAgentTurn(storageKey,current,answer.id,agent))}
+                     onApply={async agent=>{
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -10,6 +10,7 @@
+ import {focusSearchSuggestion,useSearchExample} from './SearchSurface';
+ import type {Source,State,View} from './types';
+ import VoiceInput,{canDictate,type VoiceInputHandle} from './VoiceInput';
++import RollbackModelSelector from './RollbackModelSelector';
+ import './search-composer.css';
+ 
+ const icons={Dossier:FolderOpen,Page:LayoutTemplate,Fiche:FileText,Document:Paperclip,Question:MessageSquare};
+@@ -313,6 +314,7 @@
+                 disabled={busy||pending} onClick={()=>open('scope')}>{cabinet?<WorkspaceIcon size={13}/>:<FolderOpen size={13}/>}<span>{scopeName}</span></button>}
+             </div>
+             <div className="home-search-actions">
++              <RollbackModelSelector data={data} navigate={navigate} disabled={busy||pending}/>
+               {(!overview||footer)&&<button className="search-composer-tool search-scope-trigger" ref={scope} type="button"
+                 title={scopeName} aria-label={'Périmètre du chat : '+scopeName}
+                 aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+--- a/src/chat-history.ts
++++ b/src/chat-history.ts
+@@ -6,6 +6,7 @@
+ import type {PublicAiAnswer} from './public-ai-client';
+ import type {ChatContextAnswer,ChatContextRef} from './chat-workspace';
+ import type {AgentDraft} from './agent-workflow';
++import type {OntologyAnswer} from './OntologyPlan';
+ 
+ type SavedAnswer = Pick<Answer,'id'> & {kind:'saved'};
+ export type SearchTurn = {
+@@ -25,7 +26,7 @@
+ type AssistantTurn={kind:'assistant';id:string;text:string;created:string;response:PublicAiAnswer;helpContext?:ChatHelp};
+ type ContextTurn={kind:'context';id:string;text:string;created:string;answer:string;engine:'ai'|'workspace';
+   context:ChatContextRef[];references:ChatContextAnswer['references'];destination?:{view:View;label:string;clientId?:string};
+-  point?:{clientId:string;title:string};revision?:'proposed'|'saved';agent?:AgentDraft};
++  point?:{clientId:string;title:string};revision?:'proposed'|'saved';agent?:AgentDraft;ontology?:OntologyAnswer};
+ type VisibleSearchTurn=SearchTurn&{grounded?:Answer};
+ export type VisibleChatTurn=Answer|VisibleSearchTurn|HelpTurn|AssistantTurn|ContextTurn;
+ type Turn = SavedAnswer | SearchTurn | HelpTurn | AssistantTurn | ContextTurn;
+--- /dev/null
++++ b/src/OntologyPlan.tsx
+@@ -0,0 +1,44 @@
++import {useEffect,useState} from 'react';
++import {api} from './api';
++import type {State} from './types';
++import type {HomeQuestion} from './home-search';
++import type {VisibleChatTurn} from './chat-history';
++import './ontology-plan.css';
++
++type Action={type:string;clientId:string;title:string;content:string;ownerId:string|null;targetId:string|null;due:string|null;contributorId:string|null;clientIds:string[];done:boolean;blocker:string;evidence:{id:string;quote:string}[]};
++export type OntologyAnswer={engine:'ai';runId:string;answer:string;questions:string[];actions:Action[];references:{id:string;kind:'source'|'card';version:number;quote:string}[]};
++const labels:Record<string,string>={import_document:'Classer le document',create_instruction:'Créer une consigne',create_task:'Créer une action',update_task:'Modifier l’action',create_point:'Ajouter un point',close_point:'Clore le point',prepare_handover:'Préparer la passation',update_handover_plan:'Organiser la reprise',revise_document:'Modifier le document'};
++
++export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[]):Promise<OntologyAnswer>{
++ const history=turns.slice(-6).flatMap(turn=>{
++  const ontology='kind' in turn&&turn.kind==='context'?turn.ontology:undefined;
++  const answer='answer' in turn?turn.answer:'';
++  return [
++   {role:'user',text:String('kind' in turn?turn.text:turn.question).slice(0,2000)},
++   {role:'assistant',text:String(ontology?JSON.stringify({answer,questions:ontology.questions,actions:ontology.actions}):answer).slice(0,5000)},
++  ];
++ }).filter(turn=>turn.text.trim());
++ const context=request.documents.filter(doc=>doc.id&&doc.kind&&doc.version).map(doc=>({id:doc.id,kind:doc.kind,version:doc.version}));
++ const uploads=request.documents.filter(doc=>!doc.id).map(doc=>({name:doc.name,text:doc.text}));
++ return api('/ontology/chat','POST',{question:request.text,scope:request.clientId,context,uploads,history});
++}
++
++export default function OntologyPlan({result,data,mutate}:{result:OntologyAnswer;data:State;mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>}){
++ const [status,setStatus]=useState(''),[error,setError]=useState('');
++ useEffect(()=>{let mounted=true;api('/ontology/runs/'+result.runId).then(r=>{if(mounted&&r.status==='applied')setStatus('applied')}).catch(()=>{});return()=>{mounted=false}},[result.runId]);
++ const name=(id:string|null)=>data.clients.find(c=>c.id===id)?.name??data.members.find(m=>m.id===id)?.name??data.sources.find(s=>s.id===id&&!s.deleted)?.name??data.tasks.find(t=>t.id===id)?.title??data.points.find(p=>p.id===id)?.title??'';
++ async function apply(){if(status==='saving'||status==='applied')return;setStatus('saving');setError('');try{await mutate('/ontology/runs/'+result.runId+'/apply','POST',{confirmed:true},'Modifications enregistrées');setStatus('applied')}catch(e){setStatus('');setError((e as Error).message)}}
++ return <section className="ontology-plan" aria-label="Réponse et modifications proposées">
++  {result.questions.length>0&&<ul className="ontology-questions">{result.questions.map(q=><li key={q}>{q}</li>)}</ul>}
++  {result.references.length>0&&<details><summary>Sources</summary>{result.references.map((r,i)=><blockquote key={i}>{r.quote}</blockquote>)}</details>}
++  {result.actions.length>0&&<><ol>{result.actions.map((a,i)=><li key={i}>
++   <div className="ontology-action-heading"><strong>{a.title||name(a.targetId)||labels[a.type]}</strong><span>{labels[a.type]}</span></div>
++   <p className="ontology-action-meta">{[a.type==='prepare_handover'?a.clientIds.map(id=>name(id)).join(', '):name(a.clientId),a.type==='prepare_handover'&&a.contributorId?'Sortant : '+name(a.contributorId):'',a.ownerId?'Responsable : '+name(a.ownerId):'',a.due?new Intl.DateTimeFormat('fr-FR').format(new Date(a.due+'T12:00:00')):'',a.type==='update_task'?(a.done?'Terminée':'À faire'):''].filter(Boolean).join(' · ')}</p>
++   {a.content&&<details><summary>{a.type==='revise_document'?'Voir le nouveau texte':'Voir le contenu'}</summary><p className="ontology-action-content">{a.content}</p></details>}
++   {a.blocker&&<p>{a.blocker}</p>}
++   {a.evidence.length>0&&<details><summary>Sources</summary>{a.evidence.map((e,j)=><blockquote key={j}>{e.quote}</blockquote>)}</details>}
++  </li>)}</ol>
++  {error&&<p role="alert">{error}</p>}
++  <button type="button" className="button" onClick={apply} disabled={status==='saving'||status==='applied'}>{status==='applied'?'Enregistré':status==='saving'?'Enregistrement…':`Enregistrer ${result.actions.length>1?'les '+result.actions.length+' modifications':'la modification'}`}</button></>}
++ </section>;
++}
+--- /dev/null
++++ b/src/ontology-plan.css
+@@ -0,0 +1,3 @@
++.ontology-plan{margin-top:20px;max-width:100%;font-size:14px}.ontology-plan ol{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:12px}.ontology-plan li{border:1px solid var(--border,#8884);border-radius:8px;padding:14px;min-width:0}.ontology-action-heading{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}.ontology-action-heading span,.ontology-action-meta{opacity:.7;font-size:12px}.ontology-action-meta{margin:8px 0}.ontology-plan details{margin:10px 0 0}.ontology-plan summary{cursor:pointer;width:fit-content}.ontology-action-content,.ontology-plan blockquote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}.ontology-plan blockquote{margin:12px 0;padding-inline-start:12px;border-inline-start:2px solid #8885}.ontology-questions{padding-left:20px;margin-top:12px;display:grid;gap:8px}.ontology-plan button{max-width:100%;white-space:normal;min-height:40px}
++
++.chat-reply .ontology-questions li{border:0;background:transparent;padding:0;box-shadow:none}.chat-reply .ontology-questions{gap:6px;margin-block:12px}
+--- /dev/null
++++ b/src/RollbackModelSelector.tsx
+@@ -0,0 +1,80 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {Check,ChevronDown,Settings2} from 'lucide-react';
++import type {State,View} from './types';
++import {gemmaModel} from '../shared/workers-ai-models.mjs';
++import AiUsageMeter from './AiUsageMeter';
++import './rollback-model-selector.css';
++
++function ModelIcon(){
++ return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
++  <rect x="2" y="3" width="16" height="14" rx="3" stroke="currentColor" strokeWidth="1.7"/>
++  <path d="M8 6.5v7M12 6.5v7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
++ </svg>;
++}
++
++export default function RollbackModelSelector({data,navigate,disabled=false}:{
++ data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;
++}){
++ const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
++ const [open,setOpen]=useState(false),[openedOnce,setOpenedOnce]=useState(false);
++ const [position,setPosition]=useState({left:8,top:8});
++ const label=(data.ai?.models?.find(model=>model.id===data.ai?.model)||gemmaModel).label.replace(' de Google','');
++ useEffect(()=>{
++  const menu=panel.current;
++  if(!menu)return;
++  const toggle=()=>{
++   const shown=menu.matches(':popover-open');
++   if(shown)setOpenedOnce(true);
++   setOpen(shown);
++  };
++  menu.addEventListener('toggle',toggle);
++  return ()=>menu.removeEventListener('toggle',toggle);
++ },[]);
++ useEffect(()=>{
++  if(!open)return;
++  const place=()=>{
++   const rect=anchor.current?.getBoundingClientRect(),menu=panel.current;
++   if(!rect||!menu)return;
++   const {offsetWidth:width,offsetHeight:height}=menu;
++   setPosition({
++    left:Math.max(8,Math.min(rect.right-width,innerWidth-width-8)),
++    top:Math.max(8,Math.min(rect.top>=height+16?rect.top-height-8:rect.bottom+8,innerHeight-height-8)),
++   });
++  };
++  place();
++  window.addEventListener('resize',place);
++  window.addEventListener('scroll',place,true);
++  panel.current?.querySelector<HTMLButtonElement>('[role=menuitemradio]')?.focus();
++  return ()=>{
++   window.removeEventListener('resize',place);
++   window.removeEventListener('scroll',place,true);
++  };
++ },[open]);
++ const close=()=>{panel.current?.hidePopover();anchor.current?.focus()};
++ return <>
++  <button ref={anchor} type="button" className="rollback-model-trigger" aria-label="Modèle de l’IA" aria-haspopup="menu" aria-expanded={open} popoverTarget={id} disabled={disabled}>
++   <ModelIcon/><span>Standard</span><ChevronDown size={15}/>
++  </button>
++  <div ref={panel} id={id} popover="auto" role="menu" aria-label="Modèle de l’IA" className="rollback-model-menu" style={position} onKeyDown={event=>{
++   if(event.key==='Escape'){event.preventDefault();close()}
++   if(event.key==='ArrowDown'||event.key==='ArrowUp'){
++    event.preventDefault();
++    const rows=Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('.rollback-model-row')??[]);
++    const current=rows.indexOf(event.target as HTMLButtonElement);
++    rows[(current+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus();
++   }
++  }}>
++   <div className="rollback-model-heading">Modèle</div>
++   <button type="button" className="rollback-model-row rollback-model-tier" role="menuitemradio" aria-checked="true" onClick={close}>
++    <ModelIcon/><span>Standard</span><span className="rollback-model-name">{label}</span><Check size={17}/>
++   </button>
++   {!data.demo&&data.user.role==='admin'&&
++    <button type="button" className="rollback-model-row" role="menuitem" onClick={()=>{close();navigate('settings',undefined,'ai')}}>
++     <Settings2 size={18}/><span>Paramètres de l’IA</span>
++    </button>}
++   <div className="rollback-model-usage"><span>Utilisation</span>
++    {openedOnce&&<AiUsageMeter demo={data.demo} cabinet={data.tenant.name} refreshKey="model-menu" onManage={()=>{close();navigate('settings',undefined,'usage')}}/>}
++   </div>
++  </div>
++ </>;
++}
+--- /dev/null
++++ b/src/rollback-model-selector.css
+@@ -0,0 +1,18 @@
++.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger{display:inline-flex!important;align-items:center;gap:8px;flex:none;width:auto!important;min-width:0;height:34px;padding:5px 7px;border:0!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;outline:0!important;color:var(--ui-muted)!important;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger:hover,.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger[aria-expanded=true]{color:var(--ui-text)!important;background:transparent!important}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger:focus-visible{outline:2px solid var(--ui-accent)!important;outline-offset:3px}
++.rollback-model-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(400px,calc(100vw - 16px));padding:7px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);color:var(--ui-text);box-shadow:0 4px 14px #0004;font:14px/1.4 Mona Sans,sans-serif;overflow:visible}
++.rollback-model-menu::backdrop{background:transparent}
++.rollback-model-heading{font-size:13px;font-weight:600;color:var(--ui-muted);padding:9px 10px 14px}
++.rollback-model-row{display:grid;grid-template-columns:20px minmax(0,1fr) 18px;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
++.rollback-model-tier{grid-template-columns:20px minmax(0,1fr) auto 18px;font-weight:600}
++.rollback-model-name{color:var(--ui-muted);font-size:12px;font-weight:500;white-space:nowrap!important}
++.rollback-model-row:hover,.rollback-model-row:focus-visible{background:var(--ui-hover)}
++.rollback-model-row>span{min-width:0;white-space:normal}.rollback-model-row small{display:block;color:var(--ui-muted);font-size:11px;margin-top:3px}
++.rollback-model-usage{display:flex;align-items:center;justify-content:space-between;margin:5px 8px 0;padding:6px 0;min-height:44px;box-sizing:border-box;border-top:1px solid var(--ui-border)}
++.rollback-model-menu .chat-usage-meter{margin:0}
++.rollback-model-menu .chat-usage-trigger{width:28px;height:28px;min-height:28px;padding:4px}
++@media(max-width:540px){.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger{gap:5px;padding:4px;font-size:12px}.rollback-model-trigger>span{max-width:70px;overflow:hidden;text-overflow:ellipsis}.rollback-model-tier{gap:8px}.rollback-model-name{font-size:11px}}
++
++body[data-software-motion] .rollback-model-trigger[aria-expanded=true]>svg:last-child{rotate:180deg}
++body[data-software-motion] .rollback-model-trigger>svg:last-child{rotate:0deg}
+--- a/src/AiUsageMeter.tsx
++++ b/src/AiUsageMeter.tsx
+@@ -35,7 +35,8 @@
+   return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)};
+  },[open,usage,error,loading]);
+  const windows=usage?.windows.filter(item=>item.kind==='daily'||item.kind==='weekly').sort((a,b)=>a.kind==='daily'?-1:b.kind==='daily'?1:0);
+- const ratio=windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
++ const extraBlock=usage?.blockedBy?.find(item=>item.kind==='shared'||item.kind==='daily');
++ const ratio=usage?.blockedBy?.length?0:windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
+  const date=new Intl.DateTimeFormat('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  return <div className="chat-usage-meter">
+   <button ref={trigger} type="button" className="chat-usage-trigger" popoverTarget={id} aria-haspopup="dialog" aria-expanded={open}
+@@ -46,7 +47,8 @@
+    </svg>
+   </button>
+   <div id={id} ref={panel} popover="auto" className="chat-usage-popover" role="dialog" aria-label="Utilisation de l’IA" style={position}>
+-   <header><strong>Utilisation de l’IA</strong><span>{demo?'Démo · cette connexion':cabinet}</span></header>
++   <header><strong>Utilisation de l’IA</strong><span>{demo?'Démo · chat':cabinet}</span></header>
++   {extraBlock&&!error&&<p role="status">{extraBlock.message} Réinitialisation : {date.format(new Date(extraBlock.resetAt))}.</p>}
+    {loading&&!usage&&<p role="status">Lecture des compteurs…</p>}
+    {error?<div className="chat-usage-error"><p role="status">Compteurs indisponibles</p><button type="button" onClick={()=>setRefresh(value=>value+1)}>Réessayer</button></div>:
+     windows?.map(item=><section key={item.kind} className="chat-usage-window">
+--- a/src/ai-usage-client.ts
++++ b/src/ai-usage-client.ts
+@@ -2,7 +2,7 @@
+ import {hostedApiRequest} from './hosted-api';
+ 
+ export type AiWindow={kind:'daily'|'weekly';limit:number;used:number;remaining:number;saturated:boolean;resetAt:string};
+-export type AiWindowUsage={windows:AiWindow[]};
++export type AiWindowUsage={windows:AiWindow[];scope?:string;blockedBy?:{kind:string;message:string;resetAt:string}[]};
+ export async function readAiWindows(demo:boolean,signal:AbortSignal):Promise<AiWindowUsage>{
+  if(!demo)return api<AiWindowUsage>('/ai/usage');
+  const {url,...transport}=hostedApiRequest('/public/ai-usage');

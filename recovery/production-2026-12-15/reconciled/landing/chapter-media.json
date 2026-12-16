@@ -1,0 +1,92 @@
+[
+  {
+    "path": "public/product/mockups/ipad-dossier.png",
+    "size": 5726286,
+    "dimensions": [
+      3136,
+      2091
+    ],
+    "sha256": "f8d7c27fd7c6eb52e5fbe303c3223356d7caa302577a58627a21b5ac65ee03ba",
+    "source": "6e22ea24 supplemental chapter capture (fresh review media only)"
+  },
+  {
+    "path": "public/product/mockups/iphone-checklist-cafe.png",
+    "size": 6760361,
+    "dimensions": [
+      3136,
+      2091
+    ],
+    "sha256": "7c0fc05856fedce6adbb77b647d5fd283ba88caffd3a66408d5d734d337f4c54",
+    "source": "6e22ea24 supplemental chapter capture (fresh review media only)"
+  },
+  {
+    "path": "public/product/mockups/iphone-collecte-cafe.png",
+    "size": 6911167,
+    "dimensions": [
+      3136,
+      2091
+    ],
+    "sha256": "4c1149fc4974cba0fb8585b4da4383eecf263fc52327cf43008b013a9fbc1103",
+    "source": "6e22ea24 supplemental chapter capture (fresh review media only)"
+  },
+  {
+    "path": "public/product/mockups/studio-organiser.png",
+    "size": 3468758,
+    "dimensions": [
+      3136,
+      2091
+    ],
+    "sha256": "8b7a794a17b11d997dbd9ecf44f246ed8b184338703da4af8ee5ea215a7d677e",
+    "source": "6e22ea24 supplemental chapter capture (fresh review media only)"
+  },
+  {
+    "path": "public/product/mockups/studio-suivi.png",
+    "size": 3156512,
+    "dimensions": [
+      3136,
+      2091
+    ],
+    "sha256": "00f773801ad542b3a62eaccc1dd1b2e3598e0b832c53f74f39f38323e3f07c3c",
+    "source": "6e22ea24 supplemental chapter capture (fresh review media only)"
+  },
+  {
+    "path": "public/brand/parcours-actions-scene.webp",
+    "size": 112486,
+    "dimensions": [
+      1672,
+      941
+    ],
+    "sha256": "82fd982acfd3830a6127f4f64faec2560cbaf67e853f1c41d227f2e6f3f3baaf",
+    "source": "Dec 2 public"
+  },
+  {
+    "path": "public/brand/parcours-relecture.webp",
+    "size": 21710,
+    "dimensions": [
+      625,
+      625
+    ],
+    "sha256": "c82722b7d1680efe581a034a1df83f1bb23a19b57218e66693cafd2f5a1904e3",
+    "source": "Dec 2 public"
+  },
+  {
+    "path": "public/brand/parcours-tablette-scene.webp",
+    "size": 52714,
+    "dimensions": [
+      1672,
+      940
+    ],
+    "sha256": "414f11fb65307ce0b7eb315838350b993f69f9e3833d038655ec17014ce6eb4f",
+    "source": "Dec 2 public"
+  },
+  {
+    "path": "public/brand/parcours-telephone-scene.webp",
+    "size": 98620,
+    "dimensions": [
+      1672,
+      941
+    ],
+    "sha256": "3ed011497d5e0032281a99270128ee50c18b8b496fb6e3cdfcbbbcbad0419cdd",
+    "source": "Dec 2 public"
+  }
+]

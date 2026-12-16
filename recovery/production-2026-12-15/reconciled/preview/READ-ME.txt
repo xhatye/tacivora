@@ -1,0 +1,9 @@
+TACIVORA — SOURCE RECONCILIATION REVIEW (NOT A RELEASE)
+Extract all, double-click Start-Tacivora-Source-Preview.cmd, and keep the window open.
+Open the root homepage, Tarifs, then Demo. Everything serves on your PC only.
+This preview was built from recovered editable React, CSS, TypeScript, and authored assets.
+The published compiled JavaScript was not copied in or patched.
+It is an in-progress source-built comparison, not the live site.
+The old blue hero, original dashboard, and offer display are the intended review areas.
+Minor differences, including device reflections, are known. Not every secondary route or
+live service is included. No live AI, accounts, payment or production writes can be tested here.

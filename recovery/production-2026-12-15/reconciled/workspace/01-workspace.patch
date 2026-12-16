@@ -1,0 +1,451 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -177,12 +177,12 @@
+   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
+   function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null)}
+   const noteClient=dictationEntry?(state.clients.find(c=>c.id==='client-atelier')||state.clients[0]):selectedClient;
+-  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench" data-theme={appearance.theme} data-view={view} data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
++  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
+     {mobileNav&&<button className="sidebar-scrim" tabIndex={-1} aria-label="Fermer la navigation" onClick={()=>setMobileNav(false)}/>}
+     <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')}>
+       <button ref={closeNavButton} className="icon-button sidebar-close" onClick={()=>setMobileNav(false)} aria-label="Fermer le menu"><X size={16}/></button>
+       <a href="#dashboard" className="brand-link" onClick={e=>{e.preventDefault();navigate('dashboard')}} aria-label="Tacivora, accueil"><Brand/></a>
+-      <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?'Espace de démonstration':'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
++      <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?<a className="demo-pricing" href="/tarifs#offres">Voir les offres</a>:'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
+       <nav aria-label="Navigation principale">
+         {[{label:'Pilotage',items:NAV_ITEMS.filter(i=>['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))},{label:'Dossiers et consignes',items:NAV_ITEMS.filter(i=>!['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))}].map(group=>
+           <div className="desk-nav-group" key={group.label}>
+@@ -413,4 +413,4 @@
+ 
+ 
+ 
+-
++
+--- a/src/WorkspaceSettings.tsx
++++ b/src/WorkspaceSettings.tsx
+@@ -5,6 +5,7 @@
+ import type {AppearanceMode} from './WorkspaceAppearance';
+ import {PUBLIC_CONTACT} from './public-information';
+ import {WorkspaceIconPicker} from './WorkspaceIcons';
++import {resetLegacyWorkspaceStart} from './workspace-rollback-preferences';
+ import './workspace-settings.css';
+ 
+ type Mutation=(path:string,method:string,body:unknown,message:string)=>Promise<unknown>;
+@@ -13,7 +14,11 @@
+ const startKey='tacivora:workspace-home';
+ 
+ export function getStartView():StartView{
+-  try{const saved=localStorage.getItem(startKey);if(saved&&Object.hasOwn(startViews,saved))return saved as StartView}catch{}
++  try{
++    resetLegacyWorkspaceStart(localStorage,startKey);
++    const saved=localStorage.getItem(startKey);
++    if(saved&&Object.hasOwn(startViews,saved))return saved as StartView;
++  }catch{}
+   return 'dashboard';
+ }
+ 
+--- a/workspace.html
++++ b/workspace.html
+@@ -1,2 +1,2 @@
+ <!doctype html>
+-<html lang="fr"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="robots" content="noindex,nofollow"/><meta name="theme-color" content="#191c1e"/><title>Votre cabinet | Tacivora</title><link rel="icon" type="image/png" href="/favicon.png?v=2"/><link rel="stylesheet" href="/src/workspace-boot.css"/></head><body><div id="root"><div class="workspace-boot" role="status" aria-label="Chargement de Tacivora"><svg class="workspace-boot-symbols" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="workspace-boot-symbol"><rect x="5" y="5" width="7" height="7" rx="2"/><rect x="20" y="5" width="7" height="7" rx="2"/><rect x="12.5" y="20" width="7" height="7" rx="2"/><path d="m9 12 7 8 7-8"/></g><g class="workspace-boot-symbol"><path d="m18 3-12 15h9l-1 11 12-16h-9z"/></g><g class="workspace-boot-symbol"><path d="M4 10a3 3 0 0 1 3-3h7l3 4h8a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M12 18h8m-8 4h5"/></g></svg></div></div><script type="module" src="/src/workspace-main.tsx"></script></body></html>
++<html data-site-radius lang="fr"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="robots" content="noindex,nofollow"/><meta name="theme-color" content="#191c1e"/><title>Votre cabinet | Tacivora</title><link rel="icon" type="image/png" href="/favicon.png?v=2"/><link rel="stylesheet" href="/src/workspace-boot.css"/><link rel="stylesheet" href="/src/workspace-published-neutral.css"/><link rel="stylesheet" href="/src/software-motion.css"/><link rel="stylesheet" href="/src/site-radius.css"/><link rel="stylesheet" href="/src/workspace-published-assistant.css"/></head><body data-software-motion><div id="root"><div class="workspace-boot" role="status" aria-label="Chargement de Tacivora"><svg class="workspace-boot-symbols" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="workspace-boot-symbol"><rect x="5" y="5" width="7" height="7" rx="2"/><rect x="20" y="5" width="7" height="7" rx="2"/><rect x="12.5" y="20" width="7" height="7" rx="2"/><path d="m9 12 7 8 7-8"/></g><g class="workspace-boot-symbol"><path d="m18 3-12 15h9l-1 11 12-16h-9z"/></g><g class="workspace-boot-symbol"><path d="M4 10a3 3 0 0 1 3-3h7l3 4h8a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z"/><path d="M12 18h8m-8 4h5"/></g></svg></div></div><script type="module" src="/src/workspace-main.tsx"></script></body></html>
+--- /dev/null
++++ b/src/workspace-rollback-preferences.ts
+@@ -0,0 +1,9 @@
++const resetKey='tacivora:software-rollback:v1';
++
++/** Match the published rollback once, then leave later user preferences alone. */
++export function resetLegacyWorkspaceStart(storage:Pick<Storage,'getItem'|'setItem'>,startKey:string){
++  if(storage.getItem(resetKey)==='1')return;
++  storage.setItem(startKey,'dashboard');
++  storage.setItem('tacivora:hide-sidebar','0');
++  storage.setItem(resetKey,'1');
++}
+--- /dev/null
++++ b/src/site-radius.css
+@@ -0,0 +1,9 @@
++/* Shared shape scale: controls/small cards 8px; large surfaces 12px. */
++html[data-site-radius]{--radius-control:8px;--radius-panel:12px}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is(button,.button,.pv-btn,.pv-drawer-cta,.pv-sales,.tg-launcher,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),textarea,select,[role=tab],[role=menuitem],[role=menuitemradio],[role=option],.nav-item,.segmented,.workspace-switch,.search-trigger,.home-search-composer,.search-popup-row,.rollback-model-row,.chat-reply,.user-question,.campaign-card,.stat-card,.next-step-card,.recent-list,.file-icon,.small-icon,.demo-chip,.badge,.pill-outline,.pv-feature,.pv-offer-note,.lv-evidence,.lv-source-button,.lv-date-comparison>div,.lv-evidence-alert,.lv-reading,.lr-cell,.lr-cover,.tc-category,.tc-symbol,.pv-assistant-links a,.pv-socials a){border-radius:var(--radius-control)!important}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is(dialog,.workspace-dialog-panel,[popover],.modal,.modal-panel,.search-composer-popup,.rollback-model-menu,.chat-usage-popup,.pv-hero,.pv-nav,.pv-navigation-panel,.pv-footer,.pv-scene,.pv-evidence,.pv-difference,.pv-offer-visual,.pv-final,.pv-links,.lv-evidence-canvas,.lr-cta,.tg-card,.ac-pricing article,.pricing-card,.price-card,.ac-legal>section,.ac-public-note,.ac-privacy-status,.ac-wizard,.co-card,.cb-card,.pw-intro-aside,.pw-contact-box,.pw-agreement-action,.pw-contact-grid>*,.security-demo,.security-access-panel,.chat-panel,.cl-card){border-radius:var(--radius-panel)!important}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is(.avatar,.cl-avatarBox,.cl-avatarImage){border-radius:50%!important}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is(a[href],article,.card,[class$="-card"],[class*="-card "],.hi-visual,.hi-capture,.hi-actions,.hi-review,.lm-project,.lt-ai-row>div,.lt-story-source,.security-access-card,.security-document-link){border-radius:var(--radius-control)!important}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is([class$="-panel"],[class*="-panel "],[class$="-menu"],[class*="-menu "],.pricing-offer,.pricing-table-frame,.pricing-questions,.security-access-example,.security-faq>div:last-child,.lt-tour,.lt-tour-stage,.lv-value,.lm-team,.lm-stage,.lm-window,.pv-offer-gallery,.ob-guide-card,.ob-ai-proposal,.assistant-layout,.overview-banner,.floating-card,.tc-banner){border-radius:var(--radius-panel)!important}
++html[data-site-radius] body>.tc-dialog{border-radius:var(--radius-panel)!important}
++html[data-site-radius] body :is(#root,.cl-modalBackdrop) :is(.avatar,.client-avatar,.cl-avatarBox,.cl-avatarImage){border-radius:50%!important}
+--- /dev/null
++++ b/src/software-motion.css
+@@ -0,0 +1,48 @@
++/* Shared productive motion, scoped to private software entrypoints only.
++   Carbon motion durations/easing; native popover entry/exit follows MDN's
++   display + overlay allow-discrete pattern. No delayed application actions. */
++body[data-software-motion]{--motion-fast:110ms;--motion-menu:150ms;--motion-panel:240ms;--motion-press:70ms;--motion-ease:cubic-bezier(.2,0,.38,.9);--motion-enter:cubic-bezier(0,0,.38,.9)}
++@media(prefers-reduced-motion:no-preference){
++ body[data-software-motion] :is(button,a[href],summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option],[role=switch],input:not([type=hidden]),select,textarea,label:has(input[type=checkbox]),label:has(input[type=radio]),[tabindex]:not([tabindex="-1"])){
++  transition:background-color var(--motion-fast) var(--motion-ease),color var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) var(--motion-ease),box-shadow var(--motion-fast) var(--motion-ease),opacity var(--motion-fast) var(--motion-ease),filter var(--motion-fast) var(--motion-ease),scale var(--motion-press) var(--motion-ease),transform var(--motion-fast) var(--motion-ease)!important;
++ }
++ body[data-software-motion] :is(button:enabled,a[href],summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option]):not([aria-disabled=true]):active{filter:brightness(.94)}
++ @media(hover:hover) and (pointer:fine){
++  body[data-software-motion] :is(button:enabled,a[href],summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option]):not([aria-disabled=true]):hover{filter:brightness(.97)}
++  body[data-software-motion] .tc-workbench[data-theme=dark] :is(button:enabled,a[href],summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option]):not([aria-disabled=true]):hover{filter:brightness(1.12)}
++  body[data-software-motion] :is(button:enabled,a[href],summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=option]):not([aria-disabled=true]):active{filter:brightness(.94)}
++ }
++ body[data-software-motion] :is(.button,.icon-button,.rollback-model-trigger,.home-search-send):enabled:active{scale:.98}
++ body[data-software-motion] :is(button,a[href],summary,[role=tab],[role=button])>svg{transition:rotate var(--motion-menu) var(--motion-ease),transform var(--motion-menu) var(--motion-ease),opacity var(--motion-fast) var(--motion-ease),color var(--motion-fast) var(--motion-ease)}
++ body[data-software-motion] .rollback-model-trigger[aria-expanded=true]>svg:last-child{rotate:180deg}
++
++ /* Persistent native popovers animate in both directions. The browser keeps
++    them in the top layer until their close transition completes. */
++ body[data-software-motion] [popover]{
++  opacity:0;translate:0 4px;scale:.99;transform-origin:top right;
++  transition:opacity var(--motion-menu) var(--motion-enter),translate var(--motion-menu) var(--motion-enter),scale var(--motion-menu) var(--motion-enter),display var(--motion-menu) allow-discrete,overlay var(--motion-menu) allow-discrete!important;
++  animation:none!important;
++ }
++ body[data-software-motion] [popover]:popover-open{opacity:1;translate:0 0;scale:1}
++ @starting-style{body[data-software-motion] [popover]:popover-open{opacity:0;translate:0 4px;scale:.99}}
++
++ /* Newly mounted dialogs, dropdowns and tab panels share the same entrance.
++    Existing DOM ownership, focus handling and save/close logic stay intact. */
++ body[data-software-motion] :is(dialog[open],.workspace-side-chat,.chat-history-panel,[role=tabpanel]:not([hidden])){
++  animation:software-surface-enter var(--motion-menu) var(--motion-enter) both;
++ }
++ body[data-software-motion] dialog[open]::backdrop{animation:software-backdrop-enter var(--motion-panel) var(--motion-ease) both}
++ body[data-software-motion] :is(.workspace-main,.workspace-side-chat){transition:margin-left var(--motion-panel) var(--motion-ease),width var(--motion-panel) var(--motion-ease),opacity var(--motion-menu) var(--motion-ease)}
++ body[data-software-motion] .sidebar{transition:transform var(--motion-panel) var(--motion-ease),visibility 0s var(--motion-panel)}
++ body[data-software-motion] .sidebar.open{transition-delay:0s}
++ @supports (interpolate-size:allow-keywords) and selector(details::details-content){
++  body[data-software-motion] details::details-content{interpolate-size:allow-keywords;height:0;opacity:0;overflow:clip;transition:height var(--motion-panel) var(--motion-ease),opacity var(--motion-menu) var(--motion-ease),content-visibility var(--motion-panel) allow-discrete}
++  body[data-software-motion] details[open]::details-content{height:auto;opacity:1}
++ }
++}
++@keyframes software-surface-enter{from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}}
++@keyframes software-backdrop-enter{from{opacity:0}to{opacity:1}}
++@media(prefers-reduced-motion:reduce){
++ body[data-software-motion],body[data-software-motion] *,body[data-software-motion] *::before,body[data-software-motion] *::after,body[data-software-motion] *::backdrop{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
++ body[data-software-motion] .rollback-model-trigger>svg:last-child{rotate:0deg}
++}
+--- /dev/null
++++ b/src/workspace-published-neutral.css
+@@ -0,0 +1,9 @@
++/* Neutral workspace palette from the Dec. 15 rollback. Model controls own their styles. */
++.workspace-boot{background:#fafaf9!important;background-image:none!important}.workspace-boot:before,.workspace-boot:after{display:none!important}@media(prefers-color-scheme:dark){.workspace-boot{background:#191919!important}}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral{--ui-background:#fafaf9;--ui-surface:#fff;--ui-quiet:#f3f3f2;--ui-hover:#eaeae8;--ui-border:#dededb;--ui-rule:#e9e9e6;--ui-field-border:#d2d2cf;--ui-text:#252524;--ui-secondary:#535350;--ui-muted:#686864;--ui-nav:#f3f3f2;--ui-nav-field:#fff;--ui-nav-border:#dededb;--ui-nav-hover:#eaeae8;--workspace-grain:none;background:var(--ui-background)!important;color:var(--ui-text)}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral[data-theme=dark]{--ui-background:#191919;--ui-surface:#222;--ui-quiet:#262626;--ui-hover:#303030;--ui-border:#383838;--ui-rule:#303030;--ui-field-border:#484848;--ui-text:#ededeb;--ui-secondary:#c7c7c2;--ui-muted:#aaa9a4;--ui-nav:#202020;--ui-nav-field:#262626;--ui-nav-border:#383838;--ui-nav-hover:#303030}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral :is(.workspace-glyphs,.workspace-glyph-region,.home-search-pattern){display:none!important}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral :is(.workspace-main,.workspace-content,.home-search,.assistant-chat,.assistant-layout){background-image:none!important}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral :is(.workspace-main,.workspace-content){background:var(--ui-background)!important}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral :is(.sidebar,.topbar){background:var(--ui-nav)!important;background-image:none!important}
++.app-shell.sw-workspace.tc-workbench.rollback-neutral:before,.app-shell.sw-workspace.tc-workbench.rollback-neutral:after{background-image:none!important}
+--- /dev/null
++++ b/src/workspace-published-assistant.css
+@@ -0,0 +1,282 @@
++/* Tacivora · appliquer après site-radius, uniquement sur l’espace de travail. */
++.tc-workbench :is(.tw-view-tabs,.home-recent-tablist,.dossier-tabs,.hw-tabs) {
++  gap: 4px !important;
++  padding-block: 4px !important;
++  align-items: center;
++}
++.tc-workbench :is(.tw-view-tabs,.home-recent-tablist,.dossier-tabs,.hw-tabs) > button {
++  padding: 7px 10px !important;
++  min-height: 32px !important;
++  height: auto !important;
++  white-space: nowrap;
++  border: 0 !important;
++  box-shadow: none !important;
++  border-radius: 6px !important;
++}
++.tc-workbench :is(.tw-view-tabs,.home-recent-tablist,.dossier-tabs,.hw-tabs) > button:is([aria-pressed=true],[aria-selected=true]) {
++  color: var(--ui-text) !important;
++  background: color-mix(in srgb,var(--ui-text) 8%,transparent) !important;
++  font-weight: 600;
++}
++.tc-workbench :is(.tw-view-tabs,.home-recent-tablist,.dossier-tabs,.hw-tabs) > button:focus-visible {
++  outline: 2px solid #477aff;
++  outline-offset: -2px;
++}
++
++/* Le bandeau Démo et le lien vers les limites restent accessibles. */
++.dossier-assistant .sourced-search-note:has(> .chat-usage-link) > span:first-child { display:none !important }
++
++.tc-workbench .workspace-side-chat {
++  --bar: 52px;
++  overflow: hidden;
++  right: 10px;
++  box-shadow: none;
++  background: var(--ui-surface);
++  max-width: calc(100vw - 20px);
++}
++.workspace-side-chat > header {
++  height:var(--bar);
++  padding: 0 12px 0 18px;
++}
++.workspace-side-chat > header button {
++  display:grid;
++  place-items:center;
++  width:32px;
++  height:32px;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant {
++  height:calc(100% - var(--bar));
++  padding:0 12px max(10px,env(safe-area-inset-bottom));
++  position:static;
++  animation:none;
++  transform:none;
++}
++.tc-workbench .workspace-side-chat .dossier-assistant > .page-heading {
++  display:flex !important;
++  position:absolute;
++  inset:0 50px auto auto;
++  padding:0;
++  margin:0;
++  width:auto;
++  height:var(--bar);
++  min-height:0;
++  align-items:center;
++  background:none;
++  border:0;
++}
++.workspace-side-chat .page-heading > div:first-child {display:none}
++.workspace-side-chat .page-heading .chat-history-mobile {
++  display:flex !important;
++  gap:4px;
++  align-items:center;
++}
++.workspace-side-chat .chat-history-mobile .button.secondary {
++  display:flex;
++  gap:6px;
++  min-height:32px;
++  height:32px;
++  min-width:32px;
++  padding:0 8px;
++  background:transparent;
++  border:none;
++  color:var(--ui-text);
++  font-size:12px;
++  box-shadow:none;
++}
++.workspace-side-chat :is(.chat-history-mobile .button.secondary,header button):hover {
++  background:color-mix(in srgb,var(--ui-text) 7%,transparent);
++}
++.tc-workbench .workspace-side-chat .assistant-chat {
++  container: rail / inline-size;
++  gap:0;
++}
++.tc-workbench .workspace-side-chat .chat-messages {
++  padding:18px 8px 10px !important;
++  scrollbar-width:thin;
++  overscroll-behavior:contain;
++  scroll-padding-block:16px;
++  justify-content:flex-start;
++}
++.tc-workbench .workspace-side-chat .chat-welcome {
++  width:100%;
++  max-width:none;
++  margin:auto 0 12px;
++  padding:0;
++  text-align:left;
++}
++.tc-workbench .workspace-side-chat .chat-welcome h2 {
++  font-size:18px;
++  line-height:1.35;
++  letter-spacing:-.03em;
++  text-align:left;
++  margin:0 0 14px;
++}
++.workspace-side-chat .chat-agent-starters {
++  justify-content:flex-start;
++  gap:6px;
++  margin:0;
++}
++.workspace-side-chat .chat-agent-starters button {
++  font-size:13px;
++  line-height:1.4;
++  padding:6px 10px;
++  min-height:32px;
++}
++.tc-workbench .workspace-side-chat .exchange {
++  width:100%;
++  max-width:100%;
++  min-width:0;
++  flex:none;
++  padding:0;
++  gap:18px;
++}
++.tc-workbench .workspace-side-chat .chat-reply {
++  width:100%;
++  max-width:100%;
++  padding:0;
++  background:transparent;
++  border:0;
++  box-shadow:none;
++  overflow-wrap:anywhere;
++}
++.workspace-side-chat :is(.chat-reply .chat-answer,.user-question p,.chat-answer li) {
++  font-size:14px;
++  line-height:1.6;
++  overflow-wrap:anywhere;
++}
++.workspace-side-chat .chat-answer ul {padding-inline-start:20px}
++.workspace-side-chat .chat-answer li + li {margin-top:6px}
++.workspace-side-chat .chat-source-link {max-width:100%;text-align:left;white-space:normal}
++.workspace-side-chat .chat-source-link span {min-width:0;overflow-wrap:anywhere}
++.tc-workbench .workspace-side-chat .sourced-search-note {
++  margin:4px 0 0;
++  padding:0;
++  min-height:0;
++}
++.workspace-side-chat .sourced-search-note .chat-usage-link {
++  font-size:11px;
++  color:var(--ui-muted,var(--ui-text));
++}
++.tc-workbench .workspace-side-chat .chat-compose {
++  width:100%;
++  max-width:none;
++  flex:none;
++  padding:6px 0 0;
++  margin:0;
++}
++.tc-workbench .workspace-side-chat .chat-compose-field {
++  gap:10px;
++  grid-template-columns:minmax(0,1fr);
++  padding:10px !important;
++}
++.tc-workbench .workspace-side-chat .chat-compose-field textarea {
++  max-height:min(20dvh,140px);
++  font-size:14px;
++}
++.tc-workbench .workspace-side-chat .home-search-controls {
++  display:flex !important;
++  gap:4px !important;
++  align-items:center;
++  flex-wrap:wrap !important;
++  justify-content:flex-start;
++  height:auto;
++}
++.tc-workbench .workspace-side-chat .search-composer-start {display:contents}
++.tc-workbench .workspace-side-chat .home-search-actions {
++  margin-left:auto;
++  display:flex;
++  flex:0 0 auto;
++  gap:4px !important;
++  flex-wrap:wrap;
++  max-width:100%;
++}
++.tc-workbench .workspace-side-chat .home-search-controls :is(.search-composer-tool,.search-dictate,.home-search-send) {
++  width:32px !important;
++  min-width:32px !important;
++  height:32px !important;
++  padding:0 !important;
++  display:grid;
++  place-items:center;
++}
++.tc-workbench .workspace-side-chat .search-scope-trigger .search-scope-name {display:none}
++.tc-workbench .workspace-side-chat .rollback-model-trigger {
++  font-size:13px !important;
++  min-width:0 !important;
++  width:94px !important;padding:0 3px !important;
++  gap:4px !important;
++}
++@container rail (max-width:389px) {
++  .tc-workbench .workspace-side-chat .search-sources-trigger :is(.connector-mark:not(:first-child),.overview-connector-count) {display:none !important}
++  .tc-workbench .workspace-side-chat .search-sources-trigger {width:32px !important;min-width:32px !important;justify-content:center}
++}
++@container rail (max-width:348px) {
++  .tc-workbench .workspace-side-chat .rollback-model-trigger :is(span,svg:last-child) {display:none !important}
++  .tc-workbench .workspace-side-chat .rollback-model-trigger {width:32px !important;justify-content:center}
++}
++@media (max-width:540px) {
++  .tc-workbench .workspace-side-chat {inset:0 !important;width:100% !important;max-width:100% !important;border:0;border-radius:0!important}
++  .tc-workbench .workspace-side-chat .chat-compose-field textarea {font-size:16px}
++}
++/* Espace réservé au dossier sélectionné. Le périmètre global reste accessible par son icône. */
++.workspace-side-chat .chat-compose-field:has(.search-scope-trigger:not([aria-label$="Tout le cabinet"])) {
++  padding-top:48px !important;
++}
++.tc-workbench .workspace-side-chat .home-search-controls .search-scope-trigger:not([aria-label$="Tout le cabinet"]) {
++  position:absolute;
++  top:10px;
++  left:12px;
++  width:auto !important;
++  max-width:calc(100% - 24px) !important;
++  display:flex !important;
++  padding:0 8px !important;
++}
++.tc-workbench .workspace-side-chat .search-scope-trigger:not([aria-label$="Tout le cabinet"]) .search-scope-name {
++  display:block !important;
++  min-width:0;
++  white-space:nowrap;
++  overflow:hidden;
++  text-overflow:ellipsis;
++  max-width:100%;
++}
++.tc-workbench .workspace-side-chat :is(.rollback-model-menu,.search-composer-popup) {
++  left:auto !important;
++  right:24px !important;
++  max-width:min(370px,calc(100vw - 48px)) !important;
++}
++.tc-workbench .workspace-side-chat .chat-reply {
++  border:none !important;
++  background:none !important;
++  padding:0 !important;
++}
++.tc-workbench .workspace-side-chat .chat-welcome h2 {
++  font-size:18px !important;
++  margin-bottom:14px !important;
++}
++.tc-workbench .workspace-side-chat .chat-history-mobile .button.secondary {
++  border:0 !important;
++  box-shadow:none !important;
++}
++@container rail (min-width:390px) {
++  .tc-workbench .workspace-side-chat .search-sources-trigger {padding-inline:3px !important}
++}
++.tc-workbench .workspace-side-chat .chat-answer :is(p,li) {
++  color:var(--ui-text) !important;
++  font-weight:400 !important;
++  line-height:1.55 !important;
++}
++.tc-workbench .workspace-side-chat .chat-answer strong {font-weight:600}
++@media (max-width:540px) {
++  .app-shell.sw-workspace.tc-workbench .workspace-side-chat {
++    width:100vw !important;
++    max-width:100vw !important;
++  }
++}
++
++.tc-workbench .workspace-switch a.demo-pricing {
++ display:inline-flex;align-items:center;min-height:24px;
++ font-size:13px;font-weight:550;white-space:nowrap;
++ pointer-events:auto;text-decoration:none;color:var(--ui-text)
++}
++.tc-workbench .workspace-switch a.demo-pricing:is(:hover,:focus-visible) {
++ text-decoration:underline;text-underline-offset:3px
++}
+--- /dev/null
++++ b/tests/published-workspace.test.mjs
+@@ -0,0 +1,24 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {resetLegacyWorkspaceStart} from '../src/workspace-rollback-preferences.ts';
++import {INTERVIEW_TEMPLATES,templateId} from '../src/workflow-model.ts';
++
++test('rollback resets legacy start/sidebar settings once and preserves subsequent choices',()=>{
++ const key='tacivora:workspace-home',side='tacivora:hide-sidebar';
++ const prefs=new Map([[key,'assistant'],[side,'1'],['tacivora:workspace-theme','dark']]);
++ const storage={getItem:k=>prefs.get(k)??null,setItem:(k,v)=>prefs.set(k,v)};
++ resetLegacyWorkspaceStart(storage,key);
++ assert.equal(prefs.get(key),'dashboard');
++ assert.equal(prefs.get(side),'0');
++ assert.equal(prefs.get('tacivora:workspace-theme'),'dark');
++ prefs.set(key,'vat');prefs.set(side,'1');
++ resetLegacyWorkspaceStart(storage,key);
++ assert.equal(prefs.get(key),'vat');assert.equal(prefs.get(side),'1');
++});
++test('workspace keeps the five interview templates in the published release',()=>{
++ assert.deepEqual(Object.keys(INTERVIEW_TEMPLATES),['general','vat','revision','closing','collection']);
++ assert.equal(templateId('closing'),'closing');
++ assert.equal(INTERVIEW_TEMPLATES.closing.version,1);
++ assert.equal(INTERVIEW_TEMPLATES.closing.questions.length,6);
++ assert.throws(()=>templateId('einvoice'),{status:400});
++});

@@ -1,0 +1,175 @@
+.pv-home .pv-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  margin-inline: 8px;
+  border-radius: 20px;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 87% 53%, #35527c 0%, #203451 30%, #131e32 48%, transparent 73%),
+    linear-gradient(104deg, #06070a 28%, #0b111d 61%, #1a2942 100%);
+}
+
+.pv-hero-layout {
+  display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+  grid-template-areas: "copy devices";
+  gap: 40px clamp(28px, 4vw, 72px);
+  width: min(1720px, calc(100% - 2 * clamp(30px, 5vw, 92px)));
+  min-height: clamp(510px, 65svh, 720px);
+  margin-inline: auto;
+  padding-block: clamp(58px, 7svh, 92px) clamp(32px, 5svh, 64px);
+}
+
+.pv-hero-copy {
+  grid-area: copy;
+  align-self: center;
+  min-width: 0;
+}
+
+.pv-home.pv-site .pv-hero h1 {
+  max-width: 13.5em;
+  margin: 0 0 22px;
+  font-size: clamp(37px, 3.65vw, 70px);
+  font-weight: 550;
+  line-height: 1.04;
+  letter-spacing: -.036em;
+  text-wrap: balance;
+}
+
+.pv-home .pv-hero-copy > p {
+  max-width: 39ch;
+  margin: 0;
+  color: #d2dcec;
+  font-size: clamp(15px, 1.36vw, 20px);
+  line-height: 1.58;
+}
+
+.pv-home .pv-hero .pv-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  margin-top: 28px;
+}
+
+.pv-home .pv-hero .pv-white {
+  min-height: 50px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 10px;
+}
+
+.pv-home .pv-hero .pv-white:hover { background: #e4eeff; }
+
+.pv-site .pv-hero-guide {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #e7eefb;
+  font-size: 14px;
+  font-weight: 560;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-color: #7d8a9e;
+}
+
+.pv-site .pv-hero-guide:hover { text-decoration-color: #fff; }
+
+.pv-hero :is(.pv-white, .pv-hero-guide):focus-visible {
+  outline: 2px solid #c4dafe;
+  outline-offset: 5px;
+}
+
+.pv-hero-devices {
+  grid-area: devices;
+  align-self: center;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  width: 100%;
+  aspect-ratio: 1.55;
+  margin: 0;
+}
+
+.pv-hero-devices::before {
+  position: absolute;
+  inset: auto -5% 0 -4%;
+  height: 19%;
+  z-index: -1;
+  content: "";
+  background: radial-gradient(ellipse, #080d1899 8%, #13203b5c 44%, transparent 73%);
+  transform: translateY(33%);
+}
+
+.pv-hero-surface,
+.pv-hero-phone {
+  position: absolute;
+  bottom: 6%;
+  display: block;
+}
+
+.pv-hero-surface {
+  left: 0;
+  width: 90%;
+  height: auto;
+  filter: drop-shadow(0 18px 26px #0007);
+}
+
+.pv-hero-phone {
+  right: 0;
+  width: 23%;
+  height: auto;
+  z-index: 1;
+  bottom: 0;
+  filter: drop-shadow(-9px 14px 18px #060d22a6);
+}
+
+@media (max-width: 1000px) {
+  .pv-hero-layout {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 28px;
+  }
+}
+
+@media (max-width: 800px) {
+  .pv-home .pv-hero {
+    border-radius: 16px;
+    background:
+      radial-gradient(ellipse at 82% 63%, #345278, #1b2a45 38%, transparent 68%),
+      linear-gradient(150deg, #06070b 27%, #13213a);
+  }
+
+  .pv-hero-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "copy" "devices";
+    width: calc(100% - 2 * clamp(18px, 5vw, 40px));
+    min-height: 0;
+    padding-block: clamp(26px, 6vw, 54px) 25px;
+  }
+
+  .pv-home.pv-site .pv-hero h1 { margin-bottom: 14px; font-size: clamp(31px, 6.75vw, 56px); }
+  .pv-home .pv-hero-copy > p { font-size: clamp(14px, 2.4vw, 17px); }
+  .pv-home .pv-hero .pv-actions { margin-top: 18px; }
+  .pv-hero-devices { max-width: 640px; justify-self: center; aspect-ratio: 1.49; }
+  .pv-hero-surface { width: 90%; }
+  .pv-hero-phone { width: 26%; }
+}
+
+@media (max-width: 420px) {
+  .pv-home .pv-hero .pv-actions { column-gap: 14px; }
+  .pv-home .pv-hero .pv-white { min-height: 44px; padding-inline: 12px; font-size: 12px; }
+  .pv-site .pv-hero-guide { font-size: 12px; }
+}
+
+/* Keep the typography of the homepage opening independently of the rest of the site. */
+.pv-home.pv-home :is(.pv-hero, .pv-flow-heading) {
+  font-family: 'Mona Sans', Arial, sans-serif;
+}
+.pv-home.pv-home.pv-home :is(.pv-hero h1, .pv-flow-heading h2) {
+  font-weight: 610;
+}
+.pv-home.pv-home.pv-home .pv-flow-heading h2 { letter-spacing: -.03em; }
+.pv-home :is(.pv-hero, .pv-flow-heading) p { text-wrap: pretty; }

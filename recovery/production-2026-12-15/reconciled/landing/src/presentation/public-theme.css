@@ -1,0 +1,142 @@
+/* Public presentation only: four requested pages and the shared chat launcher. */
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)){
+ --paper:#efefef;--ink:#24272c;--text:#24272c;--muted:#586271;--wash:#f3f3f1;
+ --surface:#fff;--border:#dfe2e6;--action:#0047ff;--blue:#0047ff;
+ --ac-ink:#24272c;--ac-muted:#586271;--ac-border:#dfe2e6;
+ color:#24272c;background:#efefef;color-scheme:light;
+}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) :is(.pv-public-content,main){background:#efefef;color:#24272c}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header{--pv-nav-ink:#24272c;--pv-button-ink:#fff;background:transparent}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header::before{background:linear-gradient(#efefef,transparent)}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header .pv-nav{background:#fff;color:#24272c;border-color:#dfe2e6}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header :is(.pv-links a,.pv-login,.brand){color:#24272c}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) :is(.pv-dark,.button:not(.secondary)){
+ background:#0047ff;background-image:none;color:#fff;border-color:#0047ff;box-shadow:none;
+}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) :is(.pv-dark,.button:not(.secondary)):hover{background:#003bd6;color:#fff;border-color:#003bd6}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-menu-trigger{color:#0047ff}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header[data-pv-scroll-header] .pv-nav .pv-dark{background:#0047ff;color:#fff}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-header[data-pv-scroll-header] .pv-nav .pv-dark:hover{background:#003bd6}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .skip-link{background:#24272c;color:#fff}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-footer{background:#fff;color:#24272c;border-top:1px solid #dfe2e6}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) .pv-footer h3{color:#586271}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) :is(a,button,summary,input,select,textarea):focus-visible{outline:2px solid #0047ff;outline-offset:4px}
+.pv-site:has(main:is(.pricing-page,.security-page,.pw-pilot,.public-faq)) :is(h1,h2,h3){color:#24272c}
+
+/* Pricing: light Essentiel, blue Équipe, with bespoke dossier illustrations. */
+.pv-site .pricing-page .pricing-offer{background:#fff;color:#24272c;border:1px solid #dfe2e6;border-radius:24px;box-shadow:none;padding:28px}
+.pv-site .pricing-page .pricing-offer-team{background:#0047ff;border:2px solid #0047ff;padding:27px;color:#fff}
+.pv-site .pricing-page .pricing-offer :is(h2,.pricing-amount strong,.pricing-limits){color:#24272c}
+.pv-site .pricing-page .pricing-offer :is(.pricing-description,.pricing-amount span){color:#586271}
+.pv-site .pricing-page .pricing-offer .pricing-offer-name>span{background:#edf2ff;color:#0047ff}
+.pv-site .pricing-page .pricing-offer .pricing-limits{border-color:#dfe2e6}
+.pv-site .pricing-page .pricing-offer .pricing-limits svg{color:#0047ff}
+.pv-site .pricing-page .pricing-offer a.pricing-choose{background:#0047ff;background-image:none;color:#fff;border:1px solid #0047ff;border-radius:12px;min-height:48px}
+.pv-site .pricing-page .pricing-offer a.pricing-choose:is(:hover,:focus-visible){background:#003bd6;color:#fff;border-color:#003bd6}
+.pv-site .pricing-page .pricing-offer .pricing-offer-name>span{width:52px;height:52px;background:transparent;flex:none}
+.pv-site .pricing-page .pricing-offer .pricing-offer-name>span>svg{display:none}
+.pv-site .pricing-page .pricing-offer .pricing-offer-name>span::before{content:'';display:block;width:52px;height:52px;background:url('/brand/offer-essentiel.svg') center/contain no-repeat}
+.pv-site .pricing-page .pricing-offer-team .pricing-offer-name>span::before{background-image:url('/brand/offer-equipe.svg')}
+.pv-site .pricing-page .pricing-offer-team :is(h2,.pricing-description,.pricing-amount strong,.pricing-amount span,.pricing-limits){color:#fff}
+.pv-site .pricing-page .pricing-offer-team .pricing-limits{border-color:#ffffff55}
+.pv-site .pricing-page .pricing-offer-team .pricing-limits svg{color:#fff}
+.pv-site .pricing-page .pricing-offer-team a.pricing-choose{background:#fff;color:#0047ff;border-color:#fff}
+.pv-site .pricing-page .pricing-offer-team a.pricing-choose:is(:hover,:focus-visible){background:#edf2ff;color:#003bd6;border-color:#edf2ff}
+.pv-site .pricing-page .pricing-offer-team a.pricing-choose:focus-visible{outline-color:#fff}
+@media(max-width:600px){
+ .pv-site .pricing-page .pricing-offers{grid-template-columns:minmax(0,1fr);gap:16px}
+ .pv-site .pricing-page .pricing-offer-name{gap:12px}
+ .pv-site .pricing-page .pricing-offer h2{font-size:25px}
+ .pv-site .pricing-page .pricing-description{display:block;font-size:14px}
+ .pv-site .pricing-page .pricing-amount{margin:18px 0}
+ .pv-site .pricing-page .pricing-amount strong{font-size:48px}
+ .pv-site .pricing-page .pricing-choose-name{display:inline}
+ .pv-site .pricing-page .pricing-offer .pricing-choose{font-size:14px}
+ .pv-site .pricing-page .pricing-limits{font-size:13px;gap:10px;margin-top:18px;padding-top:16px}
+ .pv-site .pricing-page .pricing-limits li{gap:8px}
+ .pv-site .pricing-page .pricing-limits svg{width:15px;height:15px}
+}
+.pv-site .pricing-page .pricing-table-frame{background:#fff;border-color:#dfe2e6;border-radius:20px}
+.pv-site .pricing-page .pricing-table :is(th,td){border-color:#e4e6e9}
+.pv-site .pricing-page .pricing-table thead{background:#f3f3f1}
+.pv-site .pricing-page .pricing-table :is(th,td):last-child{background:#edf2ff}
+.pv-site .pricing-page .pricing-table td svg{color:#0047ff}
+.pv-site .pricing-page :is(.pricing-after-offers a,.pricing-faq>div>a,.pricing-questions a,.pricing-legal a,.pricing-table a){color:#0047ff}
+.pv-site .pricing-page .pricing-questions{padding:8px 24px;background:#fff;border:1px solid #dfe2e6;border-radius:20px}
+.pv-site .pricing-page .pricing-questions details{border-color:#e4e6e9}
+.pv-site .pricing-page .pricing-questions details:first-child{border-top:0}
+.pv-site .pricing-page .pricing-questions details:last-child{border-bottom:0}
+.pv-site .pricing-page .pricing-questions summary{color:#24272c}
+.pv-site .pricing-page .pricing-questions summary svg{color:#0047ff;flex:none}
+.pv-site .pricing-page .pricing-questions p{color:#586271}
+
+/* Security: warm gray frame and a white access example, matching the home demos. */
+.pv-site .security-page .security-access-example{background:#f3f3f1;border:1px solid #dfe2e6;border-radius:24px}
+.pv-site .security-page .security-access-example .brand>span{color:#24272c}
+.pv-site .security-page .security-access-card{background:#fff;border:1px solid #e4e6e9;border-radius:16px;box-shadow:none}
+.pv-site .security-page :is(.security-card-heading>span,.security-icon){background:#edf2ff;color:#0047ff}
+.pv-site .security-page :is(.security-card-heading small,.security-access-card dd,.security-section>p,.security-section article p,.security-intro>div:first-child>p,.security-faq details p){color:#586271}
+.pv-site .security-page .security-access-card>p{background:#edf2ff;color:#0047ff}
+.pv-site .security-page .security-section article{background:#fff;border-color:#dfe2e6;border-radius:20px;padding:24px}
+.pv-site .security-page :is(.security-provider-grid article>div,.security-faq summary::after){color:#0047ff}
+.pv-site .security-page a:not(.button){color:#0047ff}
+.pv-site .security-page .security-faq>div:last-child{padding:8px 24px;background:#fff;border:1px solid #dfe2e6;border-radius:20px}
+.pv-site .security-page .security-faq details{border-color:#e4e6e9}
+.pv-site .security-page .security-faq details:first-child{border-top:0}
+.pv-site .security-page .security-faq details:last-child{border-bottom:0}
+.pv-site .security-page .security-document-link{background:#f3f3f1;color:#586271;border:1px solid #dfe2e6;border-radius:16px}
+.pv-site .security-page .trust-fact{background:#fff;border:1px solid #dfe2e6;color:#24272c}
+.pv-site .security-page .trust-fact svg{stroke:#0047ff}
+.pv-site .security-page .trust-fact p{color:#586271}
+
+/* Team trial: keep the existing scope, form and message preparation behavior. */
+.pv-site .pw-pilot{--pw-ink:#24272c;--pw-copy:#586271;--pw-line:#dfe2e6;--pw-blue:#0047ff;--pw-flat:#f3f3f1}
+.pv-site .pw-pilot .pw-intro{padding-bottom:64px}
+.pv-site .pw-pilot .pw-pilot-score{background:#f3f3f1;color:#24272c;border:1px solid #dfe2e6;border-radius:24px;box-shadow:none}
+.pv-site .pw-pilot .pw-pilot-score>span{color:#586271}
+.pv-site .pw-pilot .pw-pilot-score :is(strong,svg){color:#0047ff}
+.pv-site .pw-pilot .pw-pilot-score :is(li,div>p){color:#24272c}
+.pv-site .pw-pilot .pw-pilot-score ul{border-color:#dfe2e6}
+.pv-site .pw-pilot .pw-pilot-method{padding-bottom:56px}
+.pv-site .pw-pilot .pw-contact-grid>:is(article,section){background:#fff;border-color:#dfe2e6;border-radius:24px;box-shadow:none}
+.pv-site .pw-pilot .pw-icon{background:#edf2ff;color:#0047ff}
+.pv-site .pw-pilot .pw-pilot-terms{background:#fff;border:1px solid #dfe2e6;border-radius:20px}
+.pv-site .pw-pilot .pw-pilot-form{background:#fff;border-color:#dfe2e6;border-radius:24px;box-shadow:none}
+.pv-site .pw-pilot .pw-field :is(input,textarea,select){background:#f3f3f1;border-color:#b9c0cb;color:#24272c}
+.pv-site .pw-pilot .pw-field :is(input,textarea)::placeholder{color:#586271;opacity:1}
+.pv-site .pw-pilot .pv-text-link{color:#0047ff}
+.pv-site .pw-pilot .pw-pilot-draft textarea{background:#f3f3f1;color:#24272c;border:1px solid #b9c0cb;border-radius:12px;padding:16px;width:100%;min-width:0;font:inherit}
+
+/* FAQ: clear white groups and a blue selected topic, with answers in dark gray. */
+.pv-site .public-faq .public-faq-heading p{color:#586271}
+.pv-site .public-faq .public-faq-nav{background:#fff;border-color:#dfe2e6;border-radius:16px;padding:8px}
+.pv-site .public-faq .public-faq-nav a{color:#24272c;min-height:44px}
+.pv-site .public-faq .public-faq-nav a:hover{background:#f3f3f1}
+.pv-site .public-faq .public-faq-nav a[aria-current=location]{background:#0047ff;color:#fff}
+.pv-site .public-faq .public-faq-topic{background:#fff;border:1px solid #dfe2e6;border-radius:24px;padding:24px}
+.pv-site .public-faq .public-faq-topic+.public-faq-topic{margin-top:24px}
+.pv-site .public-faq .public-faq-topic :is(details,details:last-child){border-color:#e4e6e9}
+.pv-site .public-faq .public-faq-topic details:last-child{border-bottom:0}
+.pv-site .public-faq .public-faq-topic summary{color:#24272c;min-height:60px}
+.pv-site .public-faq .public-faq-topic summary span{background:#edf2ff;color:#0047ff}
+.pv-site .public-faq .public-faq-topic details p{color:#586271}
+.pv-site .public-faq :is(.public-faq-help a,.public-faq-topic details p a){color:#0047ff}
+@media(max-width:720px){
+ .pv-site .public-faq .public-faq-topic{padding:20px}
+ .pv-site .public-faq .public-faq-nav{position:relative;top:auto}
+ .pv-site .public-faq .public-faq-topic{scroll-margin-top:100px}
+ .pv-site .pricing-page .pricing-questions,.pv-site .security-page .security-faq>div:last-child{padding:8px 20px}
+ .pv-site .pw-pilot .pw-intro{padding-bottom:40px}
+ .pv-site .pw-pilot .pw-pilot-method{padding-bottom:32px}
+}
+/* Applies to the public launcher only; the conversation panel keeps its theme. */
+.pv-site~.tg-widget .tg-launcher,.pv-home.pv-site~.tg-widget .tg-launcher{
+ background:#fff!important;background-image:none!important;border:1px solid #dfe2e6!important;
+ color:#0047ff;box-shadow:0 6px 24px #17233824;border-radius:18px;
+}
+.pv-site~.tg-widget .tg-launcher:hover{background:#f3f3f1!important;box-shadow:0 8px 28px #17233830}
+.pv-site~.tg-widget .tg-launcher .tg-chat-symbol>path{fill:#0047ff;stroke:none}
+.pv-site~.tg-widget .tg-launcher .tg-chat-symbol{filter:none}
+.pv-site~.tg-widget .tg-launcher .tg-chat-symbol>g{fill:#fff}
+.pv-site~.tg-widget .tg-launcher.is-open>svg{color:#0047ff;stroke:#0047ff;fill:none}
+.pv-site~.tg-widget .tg-launcher:focus-visible{outline:2px solid #0047ff;outline-offset:4px}
