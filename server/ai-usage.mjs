@@ -1,4 +1,3 @@
-import {paidPlan} from './chat-models.mjs';
 import {createHash} from 'node:crypto';
 
 const quotaHash=value=>createHash('sha256').update(value).digest('hex');
@@ -75,30 +74,20 @@ function formatQuotas(limits,records){
 }
 
 
-export async function cabinetLimits(store,tenant,env=process.env){
- const base={daily:CABINET_AI_DAILY,weekly:CABINET_AI_WEEKLY,monthly:CABINET_AI_MONTHLY,prefix:''};
- if(!store||!env.TACIVORA_PAID_AI_LIMITS)return base;
- const plan=await paidPlan(store,tenant,env);
- if(!plan)return base;
- let q;try{q=JSON.parse(env.TACIVORA_PAID_AI_LIMITS)?.[plan]}catch{return base}
- if(!q||![q.daily,q.weekly,q.monthly].every(v=>Number.isSafeInteger(v)&&v>0)||q.daily>q.weekly||q.weekly>q.monthly)return base;
- return {daily:q.daily,weekly:q.weekly,monthly:q.monthly,prefix:'paid:'+tenant+':'};
-}
-export async function cabinetAiUsage(db,tenant,namespace='production',at=new Date(),store){
- const quota=await cabinetLimits(store,tenant);
+export async function cabinetAiUsage(db,tenant,namespace='production',at=new Date()){
  const iso=at.toISOString();
  const days=Array.from({length:30},(_,index)=>{
   const day=new Date(Date.UTC(at.getUTCFullYear(),at.getUTCMonth(),at.getUTCDate()+index-29)).toISOString().slice(0,10);
   return {day,key:namespace+':ai-day:'+tenant+day};
  });
  const limits=[
-  {kind:'cabinet',key:days.at(-1).key,limit:quota.daily,resetAt:nextDay(at).toISOString()},
-  {kind:'shared',key:namespace+':ai-month:'+quota.prefix+iso.slice(0,7),limit:quota.monthly,resetAt:nextMonth(at).toISOString(),shared:!quota.prefix},
+  {kind:'cabinet',key:days.at(-1).key,limit:CABINET_AI_DAILY,resetAt:nextDay(at).toISOString()},
+  {kind:'shared',key:namespace+':ai-month:'+iso.slice(0,7),limit:CABINET_AI_MONTHLY,resetAt:nextMonth(at).toISOString(),shared:true},
  ];
- const period=aiPeriods(at),weekly={kind:'weekly',key:namespace+':ai-week:'+tenant+period.week,limit:quota.weekly,resetAt:period.weeklyReset};
+ const period=aiPeriods(at),weekly={kind:'weekly',key:namespace+':ai-week:'+tenant+period.week,limit:CABINET_AI_WEEKLY,resetAt:period.weeklyReset};
  const records=await readUsageRecords(db,[...days.map(day=>day.key),limits[1].key,weekly.key]);
  return {quotas:formatQuotas(limits,records),windows:formatQuotas([{...limits[0],kind:'daily'},weekly],records),
-  daily:days.map(({day,key})=>({day,used:usageCount(records.get(key),quota.daily)}))};
+  daily:days.map(({day,key})=>({day,used:usageCount(records.get(key),CABINET_AI_DAILY)}))};
 }
 
 export async function publicAiUsage(db,ip,at=new Date(),scope='dossier'){
