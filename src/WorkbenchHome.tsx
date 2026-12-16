@@ -7,7 +7,7 @@ import OperationalDashboard from './OperationalDashboard';
 import WorkspaceInsights from './WorkspaceInsights';
 import WorkspaceOverviewCharts from './WorkspaceOverviewCharts';
 import CabinetCalendar,{calendarEntries} from './CabinetCalendar';
-import {dashboardModel,type Priority} from './dashboard-model';
+import {dashboardModel,deadlineDay,formatDeadline,type Priority} from './dashboard-model';
 import {Badge,Button,Heading,dateFr} from './ui';
 import type {Card,Client,State,View} from './types';
 import {visibleKnowledge} from './workspace-views';
@@ -68,14 +68,13 @@ export default function WorkbenchHome(props:Props) {
               </select>
             </header>
             <div className="tw-queue-list">
-              {queue.slice(0,6).map(item=><button type="button" key={item.id} onClick={()=>open(item)}>
+              {queue.slice(0,6).map(item=>{const due=deadlineDay(item.due);return <button type="button" key={item.id} onClick={()=>open(item)}>
                 <span className={'tw-queue-mark '+item.kind}>{item.kind==='review'?<ShieldCheck size={16}/>:item.kind==='handover'?<MessageSquare size={16}/>:<FileText size={16}/>}</span>
                 <span className="tw-queue-copy">
-                  <small>{priorityLabels[item.kind]}{item.overdue?' · date dépassée':''}</small>
+                  <small className="tw-queue-meta">{priorityLabels[item.kind]}{due&&<time className="tw-queue-deadline" data-overdue={item.overdue||undefined} dateTime={due}>{item.overdue?'En retard · ':''}{formatDeadline(due)}</time>}</small>
                   <strong>{item.title}</strong><span>{item.clientName}{item.owner?' · '+item.owner:''}</span>
                 </span>
-                {item.due&&<time dateTime={item.due}>{dateFr(item.due)}</time>}
-              </button>)}
+              </button>})}
               {!queue.length&&<div className="tw-queue-empty"><Check size={20}/><strong>Aucun élément à traiter</strong></div>}
             </div>
             {queue.length>6&&<button className="tw-panel-bottom" type="button" onClick={()=>setTab('operations')}>Voir les {queue.length} éléments à suivre</button>}

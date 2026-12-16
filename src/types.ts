@@ -9,7 +9,7 @@ export type Card=RecordBase&{title:string;category:string;content:string;richCon
 export type Source=RecordBase&{name:string;type:string;status:string;text?:string;deleted?:boolean;authorId?:string};
 export type SourcePassage=RecordBase&{sourceId:string;sourceVersion:number;start:number;end:number;tags:string[];theme?:string|null;note:string;authorId:string;author:string;sourceName:string;current:boolean;excerpt:string|null};
 export type Interview=RecordBase&{authorId:string;answers:Record<string,string>;followupAnswers?:Record<string,string>;templateId?:string;templateVersion?:number};
-export type Task=RecordBase&{title:string;done:boolean;ownerId:string;campaignId?:string;agentRequestId?:string;
+export type Task=RecordBase&{title:string;done:boolean;ownerId:string;due?:string|null;campaignId?:string;agentRequestId?:string;
   evidence?:{id:string;version:number;kind:'source'|'card';quote:string}};
 export type Point=RecordBase&{title:string;owner:string;due:string|null;status:string};
 export type Citation={cardId:string;version:number;title:string;excerpt:string;sourceIds:string[]};

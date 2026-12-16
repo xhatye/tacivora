@@ -2,6 +2,7 @@ import {canUseDossierAi} from './feature-access';
 import {lazy,Suspense,useEffect, useId, useRef, useState, type FormEvent} from 'react';
 import {ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, Download, FileText, LoaderCircle, MessageSquare, Plus, Sparkles} from 'lucide-react';
 import {exportFile} from './api';
+import {deadlineDay,formatDeadline} from './dashboard-model';
 import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import HandoverPanel from './HandoverPanel';
@@ -231,14 +232,15 @@ export default function ClientDossier({data, client, initialTab, backLabel, onBa
         </div>
         {tasks.length>0&&<>
           <div className="dossier-progress"><Progress value={Math.round(completed/tasks.length*100)} label="Votre prise en main"/></div>
-          <ul>{tasks.map(item => <li key={item.id}>
+          <ul>{tasks.map(item => {const due=deadlineDay(item.due),owner=data.members.find(member=>member.id===item.ownerId)?.name;return <li key={item.id}>
             <label className="dossier-task"><input type="checkbox" checked={item.done}
               onChange={() => void mutate('/tasks/'+item.id,'PATCH',{version:item.version,done:!item.done}).catch(() => {})}/><span>{item.title}</span></label>
-            {item.evidence&&<div className="dossier-task-evidence"><span>{data.members.find(member=>member.id===item.ownerId)?.name}</span>
+            {(owner||due)&&<div className="dossier-task-details"><span>{owner||'À attribuer'}</span>{due&&<time dateTime={due}>Échéance : {formatDeadline(due)}</time>}</div>}
+            {item.evidence&&<div className="dossier-task-evidence">
               <details><summary>Source de cette tâche</summary><blockquote>{item.evidence.quote}</blockquote>
                 <button type="button" className="text-button" onClick={()=>{const ref=item.evidence!;if(ref.kind==='source')onSource(ref.id);else{const card=data.cards.find(card=>card.id===ref.id);if(card)onCard(card)}}}>Ouvrir la source</button>
               </details></div>}
-          </li>)}</ul>
+          </li>})}</ul>
         </>}
         <form className="dossier-task-form" onSubmit={addTask}>
           <DictationField clientId={client.id} voiceEnabled={canDictate(data,client)} aria-label="Nouvelle étape de reprise" rows={1} placeholder="Ex. Vérifier les pièces reçues" value={task} maxLength={300} onValueChange={setTask}/>
