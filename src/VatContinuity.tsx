@@ -1,9 +1,9 @@
 import DictationField from './DictationField';
 import {useId, useState, type FormEvent} from 'react';
 import {CalendarDays, Check} from 'lucide-react';
-import {Button, dateFr, Modal} from './ui';
+import {Button, Modal} from './ui';
 import type {State, VatCover} from './types';
-import {coverIsActive, parisToday} from './vat-portfolio';
+import {coverIsActive, parisToday, validPortfolioDate} from './vat-portfolio';
 
 type Mutate = (path: string, method: string, body?: unknown, message?: string) => Promise<unknown>;
 type PlanOption = {id: string; clientId: string; name:string; ownerId:string};
@@ -84,6 +84,17 @@ export function CoverJournal({covers, user, members, mutate,clientId,voiceEnable
   </section>;
 }
 
+// A cover uses calendar days; activity timestamps belong to the cabinet's Paris day.
+const parisDay = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Paris'});
+const dayLabel = new Intl.DateTimeFormat('fr-FR', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+function coverDate(day:string) {
+  return validPortfolioDate(day) ? dayLabel.format(new Date(day)) : 'À confirmer';
+}
+function activityDay(timestamp:string) {
+  const time = Date.parse(timestamp);
+  return Number.isFinite(time) ? parisDay.format(time) : '';
+}
+
 function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
  clientId:string;voiceEnabled:boolean;
   cover:VatCover; user:State['user']; members:State['members']; mutate:Mutate;
@@ -100,7 +111,8 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
   const canReturn = !cover.returnedAt && (manager || cover.ownerId === user.id);
   const person = members.find(member => member.id === cover.replacementId)?.name ?? 'Ancien membre';
   const today = parisToday();
-  const status = cover.returnedAt ? (cover.start > cover.returnedAt.slice(0,10) ? 'Annulé' : 'Retour confirmé') :
+  const returnedDay = cover.returnedAt && activityDay(cover.returnedAt);
+  const status = cover.returnedAt ? (returnedDay && cover.start > returnedDay ? 'Annulé' : 'Retour confirmé') :
     active ? (cover.acknowledgedAt ? 'Prise en charge confirmée' : 'En cours') : cover.start > today ? 'Planifié' : 'Retour à confirmer';
   const openEntries = cover.entries.filter(entry => !entry.done).length;
 
@@ -119,11 +131,20 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
     }
   }
 
-  return <details className="vd-cover-record" open={!cover.returnedAt || undefined}>
-    <summary><span><strong>{person}</strong><small>Du {dateFr(cover.start)} au {dateFr(cover.end)}</small></span><span className="vd-flow-tag">{status}</span></summary>
+  return <details className="vd-cover-record" open={!cover.returnedAt || openEntries > 0}>
+    <summary>
+      <span>
+        <strong>{person}</strong>
+        <small>Du {coverDate(cover.start)} au {coverDate(cover.end)}</small>
+        {cover.returnedAt && openEntries > 0 && <small><span className="vd-tag is-warning">
+          {openEntries} point{openEntries > 1 ? 's' : ''} à reprendre au retour
+        </span></small>}
+      </span>
+      <span className="vd-flow-tag">{status}</span>
+    </summary>
     <div className="vd-cover-body">
       {cover.entries.length ? <ul className="vd-cover-entries">{cover.entries.map(entry => <li key={entry.id}>
-        <div><strong>{entry.text}</strong><small>{entry.author} · {dateFr(entry.at.slice(0,10))}</small></div>
+        <div><strong>{entry.text}</strong><small>{entry.author} · {coverDate(activityDay(entry.at))}</small></div>
         {canLog && !entry.done ? <Button variant="secondary" disabled={busy} onClick={() => void change({action:'resolve',entryId:entry.id})}>Marquer fait</Button> :
           <span className="vd-flow-tag">{entry.done ? 'Fait' : 'À reprendre'}</span>}
       </li>)}</ul> : <p>Aucune action consignée.</p>}
@@ -139,7 +160,7 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
       </Button>}
       {returning && <div className="vd-cover-confirm">
         <p>{cover.start > today ? 'Annuler ce remplacement planifié ?' : openEntries ?
-          openEntries + (openEntries === 1 ? ' point reste' : ' points restent') + ' à reprendre. Le titulaire le retrouvera dans ce journal.' :
+          openEntries + (openEntries === 1 ? ' point reste' : ' points restent') + ' à reprendre. Ces informations resteront visibles dans le journal.' :
           'Le journal restera consultable après le retour.'}</p>
         <div><Button variant="secondary" onClick={() => setReturning(false)} disabled={busy}>Revenir</Button>
           <Button onClick={() => void change({action:'return'})} disabled={busy}>Confirmer</Button></div>
