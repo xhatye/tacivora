@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useId,useMemo,useRef,useState} from 'react';
 import {Plus,Search} from 'lucide-react';
 import ActivationChecklist from './ActivationChecklist';
 import PortfolioHandover from './PortfolioHandover';
@@ -20,11 +20,16 @@ type Props={
  mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<any>;
 };
 
+const PAGE_SIZE=8;
+
 export default function OperationalDashboard({data,navigate,onCreate,onCard,onInterview,onCalendar,mutate}:Props){
- const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[limit,setLimit]=useState(8);
+ const [filter,setFilter]=useState('all'),[query,setQuery]=useState(''),[limit,setLimit]=useState(PAGE_SIZE);
+ const queueId=useId();
+ const queueToggle=useRef<HTMLButtonElement>(null);
  const model=useMemo(()=>dashboardModel(data),[data]);
  const rows=useMemo(()=>operationalQueue(data,model),[data,model]);
  const queue=filterWork(rows,filter,query);
+ const expanded=limit>PAGE_SIZE;
  const manager=data.user.role==='admin'||data.user.role==='manager';
  const events=data.user.role==='admin'?data.audit.slice().sort((a,b)=>b.created.localeCompare(a.created)).slice(0,4):[];
  const recent=data.clients.slice().sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,4);
@@ -45,13 +50,13 @@ export default function OperationalDashboard({data,navigate,onCreate,onCard,onIn
    <div className="ops-layout">
      <section className="ops-ledger" aria-labelledby="ops-title">
        <header><h2 id="ops-title">À traiter <span aria-live="polite">{queue.length}</span></h2>
-         <label className="ops-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Filtrer par dossier, sujet ou personne" placeholder="Dossier, sujet, personne" value={query} onChange={e=>{setQuery(e.target.value);setLimit(8)}}/></label>
-         <select aria-label="Filtrer les priorités" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(8)}}>
+         <label className="ops-search"><Search size={16} aria-hidden="true"/><input type="search" aria-label="Filtrer par dossier, sujet ou personne" placeholder="Dossier, sujet, personne" value={query} onChange={e=>{setQuery(e.target.value);setLimit(PAGE_SIZE)}}/></label>
+         <select aria-label="Filtrer les priorités" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(PAGE_SIZE)}}>
            {filters.filter(([key])=>key==='all'||key===filter||rows.some(row=>row.kind===key||key==='late'&&row.overdue)).map(([key,text])=><option key={key} value={key}>{text}</option>)}
          </select>
        </header>
        {!!queue.length&&<div aria-hidden="true" className="ops-labels"><span>Intervention</span><span>Personne / suivi</span><span>Échéance</span></div>}
-       <ul>{queue.slice(0,limit).map(item=><li key={item.id}>
+       <ul id={queueId}>{queue.slice(0,limit).map(item=><li key={item.id}>
          <button type="button" className="ops-row" onClick={()=>open(item)}>
            <span><small data-risk={item.overdue||item.kind==='blocker'}>{labels[item.kind]}</small>
              <strong>{item.title}</strong><span>{item.clientName}</span></span>
@@ -60,7 +65,13 @@ export default function OperationalDashboard({data,navigate,onCreate,onCard,onIn
          </button>
        </li>)}</ul>
        {!queue.length&&<div className="ops-empty" role="status">{rows.length?<><p>Aucun résultat pour ces critères.</p><button onClick={()=>{setFilter('all');setQuery('')}}>Effacer les filtres</button></>:<><p>Aucune intervention en attente.</p><button onClick={()=>navigate('clients')}>Voir les dossiers</button></>}</div>}
-       {limit<queue.length&&<button className="ops-more" onClick={()=>setLimit(n=>n+8)}>Afficher la suite ({queue.length-limit})</button>}
+       {expanded&&limit<queue.length&&<button type="button" className="ops-more" aria-controls={queueId} onClick={()=>{
+         if(limit+PAGE_SIZE>=queue.length)queueToggle.current?.focus();
+         setLimit(n=>n+PAGE_SIZE);
+       }}>Afficher la suite ({queue.length-limit})</button>}
+       {queue.length>PAGE_SIZE&&<button type="button" className="ops-more" ref={queueToggle} aria-controls={queueId} aria-expanded={expanded} onClick={()=>setLimit(expanded?PAGE_SIZE:2*PAGE_SIZE)}>
+         {expanded?'Afficher moins':`Afficher la suite (${queue.length-limit})`}
+       </button>}
      </section>
      <aside className="ops-side" aria-label="Contexte du cabinet">
        <section><header><h2>Passations en cours</h2><button onClick={()=>navigate('campaigns')}>Toutes</button></header>
