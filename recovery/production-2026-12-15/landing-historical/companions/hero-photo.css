@@ -1,0 +1,7 @@
+.pv-site .pv-faq-toggle{flex-shrink:0;width:24px;height:24px;display:grid;place-items:center;font-size:24px;font-weight:300;line-height:1;color:#626872}
+.pv-faq-toggle::before{content:'+'}
+.pv-faq details[open] .pv-faq-toggle::before{content:'−'}
+.pv-site .pv-gallery-controls>button{width:auto;min-width:88px;padding:8px 16px;border-radius:24px;font-size:11px}
+.pv-site .pv-text-link:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:480px){.pv-site .pv-gallery-controls>button{min-width:80px;padding-inline:12px}}
+@media(prefers-reduced-motion:no-preference){html:has(.pv-site){scroll-behavior:smooth}}
