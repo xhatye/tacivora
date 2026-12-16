@@ -13,7 +13,7 @@ import {canDictate} from './VoiceInput';
 import PilotControls from './PilotControls';
 import type {Card, HandoverPlan, State, Task} from './types';
 import {Button, Modal, dateFr} from './ui';
-import {portfolioRows, vatCardExcerpt, vatMissingDetails, vatSourceCard, vatStatus} from './workbench-model';
+import {portfolioRows, vatPlanActivity, vatCardExcerpt, vatMissingDetails, vatSourceCard, vatStatus} from './workbench-model';
 import {CoverJournal, CoverPlanner, readinessItems, VatParticipants, type ReadinessFilter} from './VatContinuity';
 import {coverIsActive, parisToday, type PortfolioImportResult} from './vat-portfolio';
 import './vat-desk.css';
@@ -107,6 +107,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
     .filter(row => matchesOwner(row) && matchesFilter(row, view.filter));
   const active = rows.find(row => row.client.id === view.selected) || (!exercise ? rows[0] : undefined);
   const chosen = active?.plan;
+  const activity = vatPlanActivity(data, chosen);
   const linkedCard = vatSourceCard(chosen, data.cards);
   const editable = manager && campaign && !closed(campaign.status);
   const [edit, setEdit] = useState<VatRow>();
@@ -128,7 +129,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
   const [fictionalDraft,setFictionalDraft] = useState<keyof typeof vatDraftExamples>();
   const [batchNotice, setBatchNotice] = useState('');
   const detail = useRef<HTMLElement>(null);
-  const selection = ownerRows.filter(row => marked.includes(row.client.id) && row.plan);
+  const selection = ownerRows.filter(row => row.plan && marked.includes(row.plan.id));
   const exerciseReady = Boolean(active && linkedCard && exerciseProof === linkedCard.id);
   const step = exerciseDone ? 4 : exerciseReady ? 3 : active ? 2 : 1;
   const nameOf = (id?: string) => data.members.find(person => person.id === id)?.name || 'À attribuer';
@@ -160,6 +161,9 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
 
   async function imported(result: PortfolioImportResult) {
     setImportOpen(false);
+    setMarked([]);
+    setBulkMode(false);
+    setBatchNotice('');
     const parts = [
       result.updated ? result.updated+' suivi(s) TVA ajoutés ou complétés' : '',
       result.created ? result.created+' nouveau(x) dossier(s)' : '',
@@ -190,7 +194,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
       }
     }
     const failed = results.filter(item => item.error);
-    setMarked(failed.map(item => item.row.client.id));
+    setMarked(failed.map(item => item.row.plan!.id));
     const successes = results.length - failed.length;
     setBatchNotice(successes ? successes+' dossier'+(successes > 1 ? 's réattribués.' : ' réattribué.') : '');
     try {
@@ -298,9 +302,9 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
             const isActive = row.client.id === active?.client.id;
             return <li key={row.client.id} className={isActive ? 'is-selected' : undefined}>
               {bulkMode && <input type="checkbox" aria-label={'Sélectionner '+row.client.name+' pour la réattribution'}
-                checked={marked.includes(row.client.id)} onChange={event => {
+                checked={marked.includes(plan.id)} onChange={event => {
                   const checked = event.target.checked;
-                  setMarked(previous => checked ? [...previous,row.client.id] : previous.filter(id => id !== row.client.id));
+                  setMarked(previous => checked ? [...previous,plan.id] : previous.filter(id => id !== plan.id));
                 }}/>}
               <button className="vd-row" type="button" aria-label={'Ouvrir '+row.client.name} aria-controls="vat-desk-detail"
                 aria-pressed={isActive} onClick={() => openRow(row)}>
@@ -403,8 +407,8 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                   </section>}
                 </> :
                 <>
-                  <VatChecklist key={active.client.id} tasks={data.tasks.filter(task => task.client === active.client.id && task.ownerId === data.user.id)} mutate={mutate}/>
-                  <CoverJournal key={chosen.id} covers={(data.vatCovers || []).filter(cover => cover.client === active.client.id)}
+                  <VatChecklist key={'tasks-'+chosen.id} tasks={activity.tasks} mutate={mutate}/>
+                  <CoverJournal key={chosen.id} covers={activity.covers}
                     user={data.user} members={data.members} mutate={mutate} clientId={active.client.id} voiceEnabled={canDictate(data,active.client)}/>
                   <div className="vd-detail-actions">
                     {chosen.vat.missingDocuments && chosen.vat.documentStatus!=='received' && <Button variant="secondary" onClick={() => setDraft(true)}><Mail size={16}/> Préparer la relance</Button>}
