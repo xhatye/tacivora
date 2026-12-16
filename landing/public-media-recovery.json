@@ -1,0 +1,554 @@
+[
+  {
+    "path": "apple-touch-icon.png",
+    "size": 3043,
+    "sha256": "e422f315dc3b620aeb9fec2adaec4d9703e8c52ed4784cd8660aa645f1368b9b",
+    "source": "repository"
+  },
+  {
+    "path": "brand/assistants/chatgpt.svg",
+    "size": 2572,
+    "sha256": "1e3f1004470db1fbc857e5c0989606e34ed68195dc5659ad56bcca9e71838858",
+    "source": "repository"
+  },
+  {
+    "path": "brand/assistants/claude.svg",
+    "size": 2079,
+    "sha256": "3575ce1be74c3c4f893fae51bd08139c0812dd55c43ce7bc92793ee6a8dc0f85",
+    "source": "repository"
+  },
+  {
+    "path": "brand/assistants/gemini.png",
+    "size": 61823,
+    "sha256": "5e7cfecaa53f4f65a313fe89b0f389548126544a78fad8489510c70ae641a4a1",
+    "source": "repository"
+  },
+  {
+    "path": "brand/assistants/grok.svg",
+    "size": 9758,
+    "sha256": "c3db0dfaf760b702b8490c6cbefe07fd8bfe00db43cae6a0acccf768f44d6179",
+    "source": "repository"
+  },
+  {
+    "path": "brand/assistants/mistral.png",
+    "size": 2309,
+    "sha256": "ac7e17fa0607a140a9e2315ef228759dcddaae3de0d46a9870541e29d6280201",
+    "source": "repository"
+  },
+  {
+    "path": "brand/auth-glass-brett-sayles.jpg",
+    "size": 372021,
+    "sha256": "290989a01fb361ba32a5dbf2ae03b76e67c12d95b9d460be06feedc7ea01ae68",
+    "source": "repository"
+  },
+  {
+    "path": "brand/cabinet-collaboration-editorial.png",
+    "size": 2047893,
+    "sha256": "f1bc0184b1d629c03361e337a759696c43aca865eeec736a0524fb5e21f19f00",
+    "source": "repository"
+  },
+  {
+    "path": "brand/demo-qr.png",
+    "size": 1372,
+    "sha256": "b3af15a2b83cd17073c25d1655663d97368e9f1bc19d560529e8bf55bf1bf0d4",
+    "source": "repository"
+  },
+  {
+    "path": "brand/discovery-archive-mobile.webp",
+    "size": 49574,
+    "sha256": "f7c03084b21e87043762cf169549dcb15651082d8b8f7f6a13b5245bc477dc1f",
+    "source": "repository"
+  },
+  {
+    "path": "brand/discovery-archive.webp",
+    "size": 121222,
+    "sha256": "c8d0390fde833369acd56c9bbd7f34e4373b1633d14bae36fab31d0548902ddf",
+    "source": "repository"
+  },
+  {
+    "path": "brand/excel.svg",
+    "size": 9242,
+    "sha256": "49fe0cb9bc2b916928c80911fccc518458572b57b668360464947add292b977a",
+    "source": "repository"
+  },
+  {
+    "path": "brand/flow-interview.mp4",
+    "size": 108306,
+    "sha256": "2333b99c1c6713d284c46ea09f7a87e8882bf80c9624d21d8617b1015131e068",
+    "source": "repository"
+  },
+  {
+    "path": "brand/flow-review.mp4",
+    "size": 90176,
+    "sha256": "1c561433dc7145028b1f1be04ad5acc48ff632be5940fd7cbd0e1d4ec5834d09",
+    "source": "repository"
+  },
+  {
+    "path": "brand/flow-search.mp4",
+    "size": 148710,
+    "sha256": "c7881f21a0c77fecc398da5995d54a34da28f3ea383dc24867b66dcf7cf0dc99",
+    "source": "repository"
+  },
+  {
+    "path": "brand/france-provided.png",
+    "size": 18135,
+    "sha256": "dcccc4836a8976fc55281e89cfded30d30bcb7f649615efc9b6ea2e70f4ce133",
+    "source": "repository"
+  },
+  {
+    "path": "brand/offer-equipe.svg",
+    "size": 1572,
+    "sha256": "f31ac106eb04a361c01be1bea43b950f550c17918b6fca3a0aee4117adef5996",
+    "source": "repository"
+  },
+  {
+    "path": "brand/offer-essentiel.svg",
+    "size": 1397,
+    "sha256": "1b2f079b8fa5a1d42d218d241755a4f77fe973080f8031260b64b022284aee67",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-chat.webp",
+    "size": 45842,
+    "sha256": "112df2e6c23b606f48a7d0ec4fde55aee5a742ca186ab41557b32f3d57622410",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-entretien.webp",
+    "size": 58196,
+    "sha256": "c766add2a2e7519a9ac15a37a4f9db37a346999e0e9376bc7e186ce60ec311bd",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-reprise.webp",
+    "size": 36582,
+    "sha256": "6e9c5ca48050a449d6e3b994dee76e9fcc1831a636c16c7fe4ac091e5bbdb924",
+    "source": "repository"
+  },
+  {
+    "path": "brand/passation-ipad-frame-760.webp",
+    "size": 34396,
+    "sha256": "ec80aa189c72d618dbe80af4d954818ece0f71a806caaf78157a1b359764a6e2",
+    "source": "repository"
+  },
+  {
+    "path": "brand/passation-ipad-frame.webp",
+    "size": 113976,
+    "sha256": "64d0f9eca42567fafd672a28b9cf15eb9ef924b039d802e0b418fbf886eeb9bc",
+    "source": "repository"
+  },
+  {
+    "path": "brand/pexels-silverkblack-36733333.jpg",
+    "size": 447000,
+    "sha256": "3de6141aa9cc73dc95faa1903fe8499e29fecc781ff4cf6428ebcb6e9be6171b",
+    "source": "repository"
+  },
+  {
+    "path": "brand/portfolio-cover.mp4",
+    "size": 160321,
+    "sha256": "2be64700ed1d786abab6cac9ed57a371317d4e3f77e1435b8bf537d3082e31ca",
+    "source": "repository"
+  },
+  {
+    "path": "brand/portfolio-cover.webp",
+    "size": 20456,
+    "sha256": "b9fa08f970b0bb5948ce8da000a3d5c912e87c61fb22f1d44069f0a8809ac284",
+    "source": "repository"
+  },
+  {
+    "path": "brand/portfolio-import.mp4",
+    "size": 157637,
+    "sha256": "55c1ebee1009edcfaf74ecdc6830b0165fd71faea902042eee85310d0b3b93a2",
+    "source": "repository"
+  },
+  {
+    "path": "brand/portfolio-import.webp",
+    "size": 35262,
+    "sha256": "dca1ce6ed701181aa54d6682f35cb0472f6a1372854a9e9de043acb0507bde5d",
+    "source": "immutable-release"
+  },
+  {
+    "path": "brand/portfolio-readiness.mp4",
+    "size": 130830,
+    "sha256": "b873ce3e15090f285e3b7f99478d40a72d48d085fd4dedaf523e9c8f9b97522b",
+    "source": "repository"
+  },
+  {
+    "path": "brand/portfolio-readiness.webp",
+    "size": 18898,
+    "sha256": "d8f25c122af4dd66d743417be547967739b99aa745be95a6cbb7ec8a9b03f09e",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/checkly.png",
+    "size": 11536,
+    "sha256": "86d8bdbea5e2dc15362a43c1d54260065d11f132ba78b00362fcb03731ffd786",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/clerk.webp",
+    "size": 3180,
+    "sha256": "ab9d1ca2fceb371b4f6e85fe28592371650cf7156eb4c36104c0160bb5ed2f08",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/cloudflare.webp",
+    "size": 2928,
+    "sha256": "dae1fbc45e3d000a9d5c35dc58351579f253967771e7e53432a5a48043e3f4af",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/netlify.svg",
+    "size": 1432,
+    "sha256": "ad146aed149c194891d572fba8e711354053d102b2f625006f98fe2b076cc5b0",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/stripe-checkout.svg",
+    "size": 9275,
+    "sha256": "f7679ac0b652521fe0a6b7453541a5bb649d63c373a0191975ce339bd9d3376d",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/stripe.png",
+    "size": 8389,
+    "sha256": "4072ec0f00ea1090645fed3578e72401abb32a4a56d9d9a6a3d7010289b8caff",
+    "source": "repository"
+  },
+  {
+    "path": "brand/providers/supabase.svg",
+    "size": 1107,
+    "sha256": "eb9ffcd100ad26228a578100ba7cbfc5b383e4995338d122abdc6a3b4d210ed3",
+    "source": "repository"
+  },
+  {
+    "path": "brand/rgpd-star-3d.png",
+    "size": 36578,
+    "sha256": "babaf1ee09807db7e40af04ec68210999e5aa7b421a1e93765126751c74078d1",
+    "source": "repository"
+  },
+  {
+    "path": "brand/social/instagram.svg",
+    "size": 2101,
+    "sha256": "f53af2d1fc5292ba1433b5c1faf50005ce6a997fa302d1816989929f379a59dc",
+    "source": "repository"
+  },
+  {
+    "path": "brand/social/tiktok.svg",
+    "size": 707,
+    "sha256": "6f54ac8d325faacea8935bdc44cbed60206a6b408641799e5fea1cba7c1a0af7",
+    "source": "repository"
+  },
+  {
+    "path": "brand/social/x.svg",
+    "size": 299,
+    "sha256": "693e68863eceb8dc9f72e2acd386ab9c20a10858dab2c076212f7084cb7a32fe",
+    "source": "repository"
+  },
+  {
+    "path": "brand/social/youtube.svg",
+    "size": 459,
+    "sha256": "5038808acbbc4e6edda16cbeb1cc6dec80e4e4ee4e227e039c41229fa222aa8c",
+    "source": "repository"
+  },
+  {
+    "path": "brand/tacivora-symbol.svg",
+    "size": 352,
+    "sha256": "a8b07b5e0eec74621664aa3bfdc6a56f2cd25d7e970fd293f3809a4c91d33f00",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/bofip.png",
+    "size": 3700,
+    "sha256": "5bc5e40a01744ce9029f81978b755940e2dbd638f97e4aab4a9b04d6c13eaa35",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/gmail.svg",
+    "size": 419,
+    "sha256": "de129dff939c341be6bb561765719c95362f021db936e88a7455762e6887fb05",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/googledrive.png",
+    "size": 4373,
+    "sha256": "177789faceffaa47390106b07234bf70f46235567edab0095ea4e947a6e97394",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/onedrive.svg",
+    "size": 8207,
+    "sha256": "197fb9f9c83c1e75c4887f6a243521a7703095623614f250b040484d481cbcb8",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/outlook.svg",
+    "size": 13116,
+    "sha256": "39b9c39deaadd715813cae246b16d077112de567d81aa2c40414f2afb707cc97",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/pennylane.png",
+    "size": 17084,
+    "sha256": "9240f57f8451c455490bbcf7535cbd98ab2dec4fc2a27c73bacfd850ec79a95e",
+    "source": "repository"
+  },
+  {
+    "path": "connectors/sharepoint.svg",
+    "size": 4803,
+    "sha256": "4ed81ba023ccd9ebb23c944ad1be50dd775097da0484a660ad81dbfa7f3357c3",
+    "source": "repository"
+  },
+  {
+    "path": "favicon.ico",
+    "size": 4478,
+    "sha256": "08b936a3144792b7172a8d53b4a4c16876c3b55dab733eb30ae60696548ed1c8",
+    "source": "repository"
+  },
+  {
+    "path": "favicon.svg",
+    "size": 352,
+    "sha256": "a8b07b5e0eec74621664aa3bfdc6a56f2cd25d7e970fd293f3809a4c91d33f00",
+    "source": "repository"
+  },
+  {
+    "path": "fonts/InterVariable-4.1-latin.woff2",
+    "size": 153864,
+    "sha256": "aa358698d287c3e92dc266f27a5721c936ee4792961428ad51892fcb59665d30",
+    "source": "repository"
+  },
+  {
+    "path": "fonts/InterVariable-4.1.woff2",
+    "size": 352240,
+    "sha256": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3",
+    "source": "repository"
+  },
+  {
+    "path": "fonts/MonaSansVF.woff2",
+    "size": 532968,
+    "sha256": "fd40288d051171b51e3d01f36790604470dbb4d4fc5b36ee5a8119f4f4c6b3e1",
+    "source": "repository"
+  },
+  {
+    "path": "fonts/parcours-reference-bold.woff2",
+    "size": 54936,
+    "sha256": "5231b36fa7e04f88a73f9375d96c451eff44effc74d3577fd7a5239bdfb95b4e",
+    "source": "repository"
+  },
+  {
+    "path": "fonts/parcours-reference-regular.woff2",
+    "size": 56496,
+    "sha256": "a66ed80ed1425a7f7fadbfc84f8eaec326242f5dbfefc02152e92440fb3f204b",
+    "source": "repository"
+  },
+  {
+    "path": "product/assistant.mp4",
+    "size": 228869,
+    "sha256": "a9161494710325b9a7ae3aa6f5f157fea077656511719b56d77a5ca1aff8f6f2",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/atelier-lumiere-ipad.webp",
+    "size": 87308,
+    "sha256": "95828ae3ea8438a695f5b4665361b4abb9077f13831baa78b306574deb202dff",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/atelier-lumiere-mobile-light.png",
+    "size": 477806,
+    "sha256": "ce74a78b3093583a34675bd20a4445953dea16cb8c5db9ea48c7a9498ad16baa",
+    "source": "repository"
+  },
+  {
+    "path": "product/dossier-full-mobile.png",
+    "size": 131851,
+    "sha256": "87694a2e0f137a00f47f76e9a02ac0a416fb99d8cf683fc1a9dda8e7ddff600b",
+    "source": "repository"
+  },
+  {
+    "path": "product/dossier-macbook-v2.jpg",
+    "size": 118730,
+    "sha256": "cfd0bebc4dabaf979f4c755bebcb1dfffa82a801161cbb06da38e4a6d7107aeb",
+    "source": "repository"
+  },
+  {
+    "path": "product/ecran-cabinet.webp",
+    "size": 88502,
+    "sha256": "60ee7f931af9988a282d3c845c42ceaf4d35f530871ea20a82f38df0586b9397",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/ecran-tva.webp",
+    "size": 37580,
+    "sha256": "4274c2afb4b69c108af8b62d2624e45ff7a9e54b55e7b373ced26bcf355d6229",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/fiche-full-mobile.png",
+    "size": 137914,
+    "sha256": "b93f05dab5b7b2b13cb7a4042732a3307a1a5c5fc2095807aa7a2045921ecbad",
+    "source": "repository"
+  },
+  {
+    "path": "product/iphone-orange-status-320.webp",
+    "size": 29116,
+    "sha256": "f9c13126f1cb3c1f4dd69875a1dc3fbf7dcbd1e351efad436122c8190a487a65",
+    "source": "repository"
+  },
+  {
+    "path": "product/iphone-orange-status-640.webp",
+    "size": 71192,
+    "sha256": "34c7183fe5fea33f83c663b62c889faf57d6798c6fcce05736f02c7920d4c371",
+    "source": "repository"
+  },
+  {
+    "path": "product/iphone-outline-provided.png",
+    "size": 99717,
+    "sha256": "47560aaf554d43ee5acacc95b64384fa28c1b6e8fc1084b543c13ef64af30503",
+    "source": "repository"
+  },
+  {
+    "path": "product/macbook-pro-16-provided.png",
+    "size": 39254,
+    "sha256": "0a06e623eac595b8ce7286c8bdcb2e3494c40382016dd16d4d001236a15a506a",
+    "source": "repository"
+  },
+  {
+    "path": "product/mockups/ipad-entretien.png",
+    "size": 5871718,
+    "sha256": "65a82d44d7a6db85b1ee653c9a656adba81a957f987711865bee1293d0dd88fd",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/parcours-tva-mobile.webp",
+    "size": 89014,
+    "sha256": "fe24be772e245f891beecdfdcf22c48861776fd30a2e7a35d55bda0dc3405c2a",
+    "source": "repository"
+  },
+  {
+    "path": "product/portfolio-accueil.webp",
+    "size": 98656,
+    "sha256": "9a07b6b0c4902ccfce8aac340e30ec2992879ba11136c7ef64ac76c7fc7fa2b0",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-dossier.webp",
+    "size": 133778,
+    "sha256": "23065bdebe798998453a1fef5bfb2534a08acfcacd3d4df5234e4cc40d843cca",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-entretien.webp",
+    "size": 69754,
+    "sha256": "aa269163e9c7c5910dbab02a41748d3fe1d0e3a6c852e643ec1d0f09108855a0",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-fiche.webp",
+    "size": 117874,
+    "sha256": "bc6fe0cf457bf6716bc2154024c75155e0705233ca84db622d38f7bd9fad55cb",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-passations.webp",
+    "size": 65906,
+    "sha256": "16506ff3367234b0da2fa46ffae605890ae840a2f7dccdc6d9e160d166175c4f",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-recherche.webp",
+    "size": 115176,
+    "sha256": "25416d2e2fbef1d62d48527a56495a2f87f86eab35dc683648d3895b71960601",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/portfolio-tva.webp",
+    "size": 98012,
+    "sha256": "134f144995a793ea34042452a0b61c5b84b97a4d42f4477e609459b2407f5fca",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/recherche-iphone-noir.webp",
+    "size": 28548,
+    "sha256": "689dafdff87177d3341f2489765e1967d16c6fa3efb92a2b2f730d601077a7f7",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/surface-laptop-1640.webp",
+    "size": 90650,
+    "sha256": "78bcefd89c20308bda8d3a023a1f3dbe4013fa994f7dcfa218a3c91822bb548d",
+    "source": "repository"
+  },
+  {
+    "path": "product/surface-laptop-840.webp",
+    "size": 34822,
+    "sha256": "64f9cefef040d727d1594cbb54796f620a08b05eddc1960cc29ff27556ca0ff6",
+    "source": "repository"
+  },
+  {
+    "path": "product/video/ia-connecteurs-poster.jpg",
+    "size": 127927,
+    "sha256": "c3fe98afbb999fc6d63ff8671447c63210ed194ea702a816171379390c22e813",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/video/ia-connecteurs.mp4",
+    "size": 3692936,
+    "sha256": "3975a35dbcf1373147bcc2f00b025bd2458a0a35154de6b4322d68d62668dd5e",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/mockups/ipad-dossier.png",
+    "size": 5726286,
+    "sha256": "f8d7c27fd7c6eb52e5fbe303c3223356d7caa302577a58627a21b5ac65ee03ba",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/mockups/iphone-checklist-cafe.png",
+    "size": 6760361,
+    "sha256": "7c0fc05856fedce6adbb77b647d5fd283ba88caffd3a66408d5d734d337f4c54",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/mockups/iphone-collecte-cafe.png",
+    "size": 6911167,
+    "sha256": "4c1149fc4974cba0fb8585b4da4383eecf263fc52327cf43008b013a9fbc1103",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/mockups/studio-organiser.png",
+    "size": 3468758,
+    "sha256": "8b7a794a17b11d997dbd9ecf44f246ed8b184338703da4af8ee5ea215a7d677e",
+    "source": "immutable-release"
+  },
+  {
+    "path": "product/mockups/studio-suivi.png",
+    "size": 3156512,
+    "sha256": "00f773801ad542b3a62eaccc1dd1b2e3598e0b832c53f74f39f38323e3f07c3c",
+    "source": "immutable-release"
+  },
+  {
+    "path": "brand/parcours-actions-scene.webp",
+    "size": 112486,
+    "sha256": "82fd982acfd3830a6127f4f64faec2560cbaf67e853f1c41d227f2e6f3f3baaf",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-relecture.webp",
+    "size": 21710,
+    "sha256": "c82722b7d1680efe581a034a1df83f1bb23a19b57218e66693cafd2f5a1904e3",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-tablette-scene.webp",
+    "size": 52714,
+    "sha256": "414f11fb65307ce0b7eb315838350b993f69f9e3833d038655ec17014ce6eb4f",
+    "source": "repository"
+  },
+  {
+    "path": "brand/parcours-telephone-scene.webp",
+    "size": 98620,
+    "sha256": "3ed011497d5e0032281a99270128ee50c18b8b496fb6e3cdfcbbbcbad0419cdd",
+    "source": "repository"
+  }
+]
