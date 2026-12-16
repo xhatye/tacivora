@@ -1,0 +1,8 @@
+name = "tacivora-ai-staging"
+main = "ai-relay-staging.mjs"
+compatibility_date = "2026-12-16"
+workers_dev = false
+preview_urls = false
+
+[vars]
+TACIVORA_STAGING_INFERENCE_ENABLED = "false"
