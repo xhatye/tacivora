@@ -3,7 +3,6 @@ import {MarketingHeader,MarketingFooter} from './MarketingChrome';
 import './premium-landing.css';
 import './public-premium.css';
 import './marketing-subpages.css';
-import '../public/public-shell.css';
 export default function PublicShell({children,home=false}:{children:ReactNode;home?:boolean}){
  const page=window.location.pathname.split('/').filter(Boolean)[0]??'accueil';
  useEffect(()=>{

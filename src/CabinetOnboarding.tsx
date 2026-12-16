@@ -8,12 +8,10 @@ import {suggestInstruction} from './instruction';
 import {tourStorageKey} from './tour-model';
 import type {State,Client,Card,Source,Campaign} from './types';
 import './cabinet-onboarding.css';
-import {offers,offerPath} from './commercial-offers';
-import './cabinet-start.css';
 
 const labels=['Cabinet','Dossier','Consigne','Équipe','Test de reprise'];
 const objectives=['Absence ou congé','Changement de collaborateur','Reprise d’un dossier'];
-type Checkpoint={step:number;started?:boolean;clientId?:string;cardId?:string;captureId?:string;sourceId?:string;teamDeferred?:boolean;tested?:boolean;done?:boolean};
+type Checkpoint={step:number;clientId?:string;cardId?:string;captureId?:string;sourceId?:string;teamDeferred?:boolean;tested?:boolean;done?:boolean};
 function keyFor(state:State|null){return state?'tacivora:onboarding:v2:'+String(state.tenant.id||state.user.tenant)+':'+state.user.id:''}
 function readCheckpoint(state:State|null):Checkpoint{try{const value=JSON.parse(localStorage.getItem(keyFor(state))||'null');if(value&&Number.isInteger(value.step)&&value.step>=1&&value.step<=5)return value}catch{}return {step:state?2:1}}
 function targetDate(){const d=new Date();d.setDate(d.getDate()+14);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
@@ -39,7 +37,6 @@ export default function CabinetOnboarding({state,onRefresh}:{state:State|null;on
  const [query,setQuery]=useState(''),[searched,setSearched]=useState(false),[opened,setOpened]=useState(false),[proof,setProof]=useState<Source|null>(null);
  const [voiceBusy,setVoiceBusy]=useState(false),[activation,setActivation]=useState<'voice'|'ai'|null>(null),[startVoice,setStartVoice]=useState(false);
  const [busy,setBusy]=useState(''),[error,setError]=useState(''),[finished,setFinished]=useState(false);
- const [welcome,setWelcome]=useState(false);
  const previousStep=useRef(step);
  const capture=useRef(checkpoint.captureId||crypto.randomUUID()),heading=useRef<HTMLHeadingElement>(null),tenant=useRef(keyFor(state));
  const dossier=createdClient||state?.clients?.find(c=>c.id===checkpoint.clientId)||state?.clients?.find(c=>c.dataScope==='fictional'&&state.campaigns?.some(p=>p.clientIds.includes(c.id)&&p.description==='Première passation du cabinet'))||state?.clients?.find(c=>c.dataScope==='fictional'&&state.campaigns?.some(p=>p.clientIds.includes(c.id)));
@@ -74,8 +71,6 @@ export default function CabinetOnboarding({state,onRefresh}:{state:State|null;on
   ['Préparez les rôles et les accès','Choisissez qui reprendra le dossier et qui pourra relire. Vous pouvez inviter une personne maintenant ou revenir plus tard.'],
   ['Retrouvez ce que vous avez transmis','Faites un premier test dans votre espace : recherchez votre consigne, puis ouvrez son origine.']
  ];
- if(welcome&&state)return <div className="cabinet-onboarding ob-guided cabinet-start"><header className="ob-top"><a href="/" aria-label="Tacivora, accueil"><Brand/></a><a href="/contact">Contacter notre équipe</a></header><main className="cabinet-start-welcome"><h1>Bienvenue, {state.user.name.split(' ')[0]}.</h1><p>Votre espace est prêt. Commencez avec un premier dossier ou explorez Tacivora.</p>{error&&<p role="alert">{error}</p>}<button className="button" onClick={()=>setWelcome(false)}>Préparer mon premier dossier</button><button className="ob-quiet" disabled={!!busy} onClick={()=>void pause()}>{busy?'Ouverture…':'Explorer mon espace'}</button></main></div>;
- if(state&&step===2&&!dossier&&!checkpoint.started)return <div className="cabinet-onboarding ob-guided cabinet-start"><header className="ob-top"><a href="/" aria-label="Tacivora, accueil"><Brand/></a><a href="/contact">Contacter notre équipe</a></header><main><header><p>{state.tenant.name}</p><h1>Comment souhaitez-vous commencer ?</h1><p>Explorez Tacivora ou choisissez l’offre de votre cabinet.</p></header><div className="cabinet-start-options"><section><span className="cabinet-start-label">Pour découvrir</span><h2>Essai gratuit</h2><p>Préparez une première reprise avec un dossier d’essai.</p><ul><li>Votre espace personnel</li><li>Un démarrage guidé</li><li>Sans carte bancaire</li></ul><button className="button" onClick={()=>{remember({started:true});setWelcome(true)}}>Commencer gratuitement</button></section>{offers.map(offer=><section key={offer.id}><span className="cabinet-start-label">Pour votre cabinet</span><h2>{offer.title}</h2><p>{offer.description}</p><div className="cabinet-start-price">{offer.price} € <small>HT / mois</small></div><ul><li>{offer.users} utilisateurs actifs</li><li>{offer.clients} dossiers actifs</li><li>Passations illimitées</li></ul><a className="button secondary" href={offerPath(offer.id)}>Choisir {offer.title}</a></section>)}</div><a className="cabinet-start-compare" href="/tarifs">Comparer les offres</a></main></div>;
  return <div className="cabinet-onboarding ob-guided">
   <header className="ob-top"><a href="/" aria-label="Tacivora, accueil"><Brand/></a><a href="/aide"><CircleHelp size={17} aria-hidden="true"/>Aide</a></header>
   <main className="ob-guide-main">

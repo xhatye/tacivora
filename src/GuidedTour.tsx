@@ -63,7 +63,6 @@ export default function GuidedTour({data,request,navigate,mode,chooseMode}:{
 
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
-    if(!query.has('visite'))return;
     if(request>0||query.has('billing')||query.has('agreement')||query.get('dictee')==='1'||query.get('vue')==='tva'||query.get('parcours')==='tva'||personalVat)return;
     try{if(localStorage.getItem(key)==='done')return}catch{/* Tour is available when storage is blocked. */}
     const blocked=()=>document.querySelector('.tc-banner,dialog[open],[aria-modal="true"]');

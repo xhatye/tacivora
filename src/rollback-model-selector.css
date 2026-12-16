@@ -1,0 +1,18 @@
+.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger{display:inline-flex!important;align-items:center;gap:8px;flex:none;width:auto!important;min-width:0;height:34px;padding:5px 7px;border:0!important;border-radius:6px!important;background:transparent!important;box-shadow:none!important;outline:0!important;color:var(--ui-muted)!important;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger:hover,.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger[aria-expanded=true]{color:var(--ui-text)!important;background:transparent!important}
+.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger:focus-visible{outline:2px solid var(--ui-accent)!important;outline-offset:3px}
+.rollback-model-menu{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(400px,calc(100vw - 16px));padding:7px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);color:var(--ui-text);box-shadow:0 4px 14px #0004;font:14px/1.4 Mona Sans,sans-serif;overflow:visible}
+.rollback-model-menu::backdrop{background:transparent}
+.rollback-model-heading{font-size:13px;font-weight:600;color:var(--ui-muted);padding:9px 10px 14px}
+.rollback-model-row{display:grid;grid-template-columns:20px minmax(0,1fr) 18px;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.rollback-model-tier{grid-template-columns:20px minmax(0,1fr) auto 18px;font-weight:600}
+.rollback-model-name{color:var(--ui-muted);font-size:12px;font-weight:500;white-space:nowrap!important}
+.rollback-model-row:hover,.rollback-model-row:focus-visible{background:var(--ui-hover)}
+.rollback-model-row>span{min-width:0;white-space:normal}.rollback-model-row small{display:block;color:var(--ui-muted);font-size:11px;margin-top:3px}
+.rollback-model-usage{display:flex;align-items:center;justify-content:space-between;margin:5px 8px 0;padding:6px 0;min-height:44px;box-sizing:border-box;border-top:1px solid var(--ui-border)}
+.rollback-model-menu .chat-usage-meter{margin:0}
+.rollback-model-menu .chat-usage-trigger{width:28px;height:28px;min-height:28px;padding:4px}
+@media(max-width:540px){.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger{gap:5px;padding:4px;font-size:12px}.rollback-model-trigger>span{max-width:70px;overflow:hidden;text-overflow:ellipsis}.rollback-model-tier{gap:8px}.rollback-model-name{font-size:11px}}
+
+body[data-software-motion] .rollback-model-trigger[aria-expanded=true]>svg:last-child{rotate:180deg}
+body[data-software-motion] .rollback-model-trigger>svg:last-child{rotate:0deg}

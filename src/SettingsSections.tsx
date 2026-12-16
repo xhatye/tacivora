@@ -1,4 +1,4 @@
-import {Cpu,Activity,Archive,Building2,ClipboardCheck,CreditCard,FileCheck2,Gauge,LockKeyhole,Repeat2,ShieldCheck,Sparkles,Users} from 'lucide-react';
+import {Activity,Archive,Building2,ClipboardCheck,CreditCard,FileCheck2,Gauge,LockKeyhole,Repeat2,ShieldCheck,Sparkles,Users} from 'lucide-react';
 import {useId,type ReactNode} from 'react';
 import './cabinet-settings.css';
 
@@ -17,7 +17,6 @@ const sections=[
   ]},
   {title:'Outils et abonnement',items:[
     {id:'ai',label:'IA & connecteurs',icon:Sparkles},
-    {id:'models',label:'Modèles IA',icon:Cpu},
     {id:'usage',label:'Usage de l’IA',icon:Gauge},
     {id:'pilot',label:'Bilan d’essai',icon:ClipboardCheck},
     {id:'billing',label:'Abonnement & factures',icon:CreditCard},

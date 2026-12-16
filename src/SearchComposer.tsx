@@ -1,8 +1,5 @@
 import {useEffect,useId,useImperativeHandle,useLayoutEffect,useRef,useState,type Ref} from 'react';
-import {ArrowLeft,ArrowRight,ArrowUp,Check,ChevronDown,FileText,FolderOpen,Globe,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,SlidersHorizontal,Upload,X} from 'lucide-react';
-import {Modal} from './ui';
-import TrialAiActivation from './TrialAiActivation';
-import RollbackModelSelector from './RollbackModelSelector';
+import {ArrowLeft,ArrowRight,ArrowUp,Check,FileText,FolderOpen,Globe,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,SlidersHorizontal,Upload,X} from 'lucide-react';
 import {api} from './api';
 import {canUseDossierAi} from './feature-access';
 import {chatAttachment,connectorName,connectors,demoConnectorDocument,type ConnectorId} from './chat-connectors';
@@ -13,12 +10,13 @@ import {normalizeSearch} from './workspace-search';
 import {focusSearchSuggestion,useSearchExample} from './SearchSurface';
 import type {Source,State,View} from './types';
 import VoiceInput,{canDictate,type VoiceInputHandle} from './VoiceInput';
+import RollbackModelSelector from './RollbackModelSelector';
 import './search-composer.css';
 
 const icons={Dossier:FolderOpen,Page:LayoutTemplate,Fiche:FileText,Document:Paperclip,Question:MessageSquare};
 export type SearchSuggestion={key:string;text:string;kind:keyof typeof icons;run?:()=>void};
 export type SearchComposerHandle={focusDraft:(publicTax:boolean)=>void;submit:(text:string)=>void;startVoice:()=>void};
-type Menu='add'|'documents'|'options'|'scope'|'catalog'|'connector'|'mention'|'context';
+type Menu='add'|'documents'|'options'|'scope'|'catalog'|'connector'|'mention';
 type Mention={start:number;end:number;query:string};
 const contextLimit=4;
 const defaultAttachmentTypes='.txt,.md,.pdf,.docx';
@@ -32,11 +30,10 @@ type Props={
   footer?:boolean;pending?:boolean;voiceEnabled?:boolean;initialWeb?:boolean;onVoiceChange?:(active:boolean)=>void;
   layout?:'default'|'overview';onVoiceAvailabilityChange?:(available:boolean)=>void;
   initialContext?:SearchDocument[];
-  onRefresh?:()=>Promise<unknown>;
 };
 
 export default function SearchComposer({ref,data,clientId,onClientChange,question,setQuestion,label,onAsk,getSuggestions,navigate,
-  footer=false,pending=false,voiceEnabled=true,initialWeb=false,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange,onRefresh}:Props){
+  footer=false,pending=false,voiceEnabled=true,initialWeb=false,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange}:Props){
   const overview=layout==='overview';
   const popupId=useId(),resultsId=useId(),lengthId=useId();
   const [menu,setMenu]=useState<Menu|null>(null);
@@ -52,8 +49,6 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
   const [dictating,setDictating]=useState(false),[show,setShow]=useState(false);
   const input=useRef<HTMLTextAreaElement>(null),scope=useRef<HTMLButtonElement>(null),file=useRef<HTMLInputElement>(null);
   const plus=useRef<HTMLButtonElement>(null),options=useRef<HTMLButtonElement>(null),mic=useRef<HTMLButtonElement>(null);
-  const [voiceActivation,setVoiceActivation]=useState(false),[voiceActivated,setVoiceActivated]=useState(false);
-  const resumeVoice=useRef(false);
   const connectorGroup=useRef<HTMLDivElement>(null);
   const connectorAnchor=useRef<HTMLButtonElement|null>(null);
   const uploadProvider=useRef<ConnectorId|undefined>(undefined);
@@ -75,7 +70,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
       return mentionQuery.every(word=>label.includes(word));
     }).slice(0,8):[];
   const voiceClient=client||(cabinet?(data.clients.find(item=>canDictate(data,item)&&canUseDossierAi(data,item))||data.clients.find(item=>canDictate(data,item))):undefined);
-  const allowedVoice=canDictate(data,voiceClient);
+  const allowedVoice=voiceEnabled&&canDictate(data,voiceClient);
   const example=useSearchExample(overviewExamples,!overview||pending||dictating||!!question.trim()||!!menu);
   const scopeName=cabinet?'Tout le cabinet':client?.name??'Choisir un dossier';
   const filteredClients=menu==='scope'?data.clients.filter(item=>normalizeSearch(item.name+' '+item.reference).includes(normalizeSearch(scopeQuery))):[];
@@ -85,17 +80,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
   useEffect(()=>{onVoiceAvailabilityChange?.(allowedVoice)},[allowedVoice,onVoiceAvailabilityChange]);
 
   function startVoice(){
-    if(busy||pending||dictating)return;
-    if(!voiceClient){open('scope');setError('Choisissez un dossier pour dicter.');return}
-    if(!allowedVoice){setError('La dictée n’est pas disponible pour ce profil.');return}
-    if(!data.demo&&!data.ai?.enabled&&!voiceActivated){
-      if(data.ai?.available&&voiceClient.dataScope==='fictional'){setMenu(null);setVoiceActivation(true)}
-      else setError('Activez la dictée dans les paramètres de l’IA.');
-      return;
-    }
+    if(!allowedVoice||!voiceClient||busy||pending||dictating)return;
     setMenu(null);setShow(false);setDictating(true);onVoiceChange?.(true);voice.current?.start();
   }
-  useEffect(()=>{if(resumeVoice.current&&!voiceActivation){resumeVoice.current=false;startVoice()}},[voiceActivation,voiceActivated]);
 
   useEffect(()=>{
     if(menu==='mention')popup.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -313,14 +300,28 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
           </span>}
           <div className="home-search-controls">
             <div className="search-composer-start">
-              <button className="search-composer-tool search-scope-trigger" ref={scope} type="button" title={scopeName} aria-label={'Périmètre du chat : '+scopeName} aria-haspopup="dialog" aria-expanded={menu==='scope'} disabled={busy||pending} onClick={()=>open('scope')}><FolderOpen size={15}/><span className="search-scope-name">{cabinet?'Cabinet':client?.name||'Dossier'}</span><ChevronDown size={13}/></button>
-              <button ref={plus} className="search-composer-tool" type="button" data-tour="chat-add" aria-label="Ajouter" title="Ajouter" aria-haspopup="dialog" aria-expanded={menu==='add'||menu==='documents'} disabled={busy||pending} onClick={()=>open('add')}><Plus size={18}/></button>
+              <button ref={plus} className="search-composer-tool" type="button" data-tour="chat-add" aria-label="Ajouter" title="Ajouter" aria-haspopup="dialog"
+                aria-expanded={Boolean(!connectorAnchor.current&&(menu==='add'||menu==='documents'||menu==='connector'))}
+                aria-controls={!connectorAnchor.current&&(menu==='add'||menu==='documents'||menu==='connector')?popupId:undefined}
+                disabled={busy||pending} onClick={()=>open(menu==='documents'?'documents':'add')}><Plus size={18}/></button>
               <div className="composer-connectors" ref={connectorGroup} role="group" aria-label="Connecteurs">
-                <button type="button" className="search-sources-trigger" aria-label="Sources et connecteurs" title="Sources et connecteurs" aria-haspopup="dialog" aria-expanded={menu==='catalog'} disabled={busy||pending} onClick={event=>{connectorAnchor.current=event.currentTarget;setShow(false);setMenu(menu==='catalog'?null:'catalog')}}><span className="overview-connector-logos">{(['sharepoint','onedrive','pennylane'] as const).map(id=><ChatConnectorIcon key={id} id={id}/>)}</span><span className="overview-connector-count">+{connectors.length-3}</span></button>
+                <button type="button" className="search-sources-trigger" aria-label="Sources et connecteurs" title="Sources et connecteurs"
+                  aria-haspopup="dialog" aria-expanded={menu==='catalog'} disabled={busy||pending}
+                  onClick={event=>{connectorAnchor.current=event.currentTarget;setShow(false);setMenu(menu==='catalog'?null:'catalog')}}>{overview?<><span className="overview-connector-logos">{connectors.slice(0,3).map(({id})=><ChatConnectorIcon key={id} id={id}/>)}</span><span className="overview-connector-count">+{connectors.length-3}</span></>:<><Link2 size={16}/><span>Sources</span></>}</button>
               </div>
+              {overview&&!footer&&<button ref={scope} type="button" className="overview-scope-tag" aria-label={'Périmètre du chat : '+scopeName}
+                aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+                disabled={busy||pending} onClick={()=>open('scope')}>{cabinet?<WorkspaceIcon size={13}/>:<FolderOpen size={13}/>}<span>{scopeName}</span></button>}
             </div>
             <div className="home-search-actions">
               <RollbackModelSelector data={data} navigate={navigate} disabled={busy||pending}/>
+              {(!overview||footer)&&<button className="search-composer-tool search-scope-trigger" ref={scope} type="button"
+                title={scopeName} aria-label={'Périmètre du chat : '+scopeName}
+                aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+                disabled={busy||pending} onClick={()=>open('scope')}>
+                {cabinet?<WorkspaceIcon size={16}/>:client?<WorkspaceIcon clientId={client.id} size={16}/>:<FolderOpen size={16} aria-hidden="true"/>}
+                <span className="search-scope-name">{scopeName}</span>
+              </button>}
               <input type="file" ref={file} hidden style={{display:'none'}} aria-label="Fichier pour cette question" accept={defaultAttachmentTypes}
                 onChange={event=>{
                   const upload=event.target.files?.[0];
@@ -331,9 +332,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
               <button ref={options} className="search-composer-tool" type="button" title="Options de recherche" aria-haspopup="dialog"
                 aria-label="Options de recherche" aria-expanded={menu==='options'} aria-controls={menu==='options'?popupId:undefined}
                 data-web={web||undefined} disabled={busy||pending} onClick={()=>open('options')}>{web?<Globe size={16}/>:<SlidersHorizontal size={16}/>}</button>
-              {<button ref={mic} className="search-dictate" type="button" title="Dicter une question" aria-label="Dicter une question" disabled={busy||pending}
+              {allowedVoice&&<button ref={mic} className="search-dictate" type="button" title="Dicter une question" aria-label="Dicter une question" disabled={busy||pending}
                 onClick={startVoice}><Mic size={18}/>{!overview&&<span>Dicter</span>}</button>}
-              {<button type="submit" className="home-search-send" aria-label="Envoyer la question"
+              {(!overview||!!question.trim())&&<button type="submit" className="home-search-send" aria-label="Envoyer la question"
                 disabled={busy||pending||!question.trim()||tooLong}><ArrowUp size={19}/></button>}
             </div>
           </div>
@@ -359,10 +360,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
       {error&&<p className="home-search-status" role="alert">{error}</p>}
       {tooLong&&!dictating&&<p id={lengthId} className="home-search-status" role="alert">Raccourcissez la question à 1 000 caractères.</p>}
     </form>
-    {voiceActivation&&<Modal title="Activer la dictée" onClose={()=>setVoiceActivation(false)}><TrialAiActivation compact data={data} onEnabled={async()=>{await onRefresh?.();setVoiceActivated(true);resumeVoice.current=true;setVoiceActivation(false)}}/></Modal>}
-    {menu&&<div ref={popup} id={popupId} popover="manual" className={'search-composer-popup agent-composer-menu menu-'+menu}
+    {menu&&<div ref={popup} id={popupId} popover="manual" className="search-composer-popup"
       role={menu==='mention'?'listbox':'dialog'} onKeyDown={event=>{
-      if(!['scope','documents','catalog'].includes(menu)||!['ArrowDown','ArrowUp'].includes(event.key))return;
+      if(menu!=='scope'||!['ArrowDown','ArrowUp'].includes(event.key))return;
       const controls=Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, .search-popup-row'));
       const index=controls.indexOf(event.target as HTMLElement);
       if(index<0)return;
@@ -370,7 +370,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
       const next=index+(event.key==='ArrowDown'?1:-1);
       controls[(next+controls.length)%controls.length]?.focus();
     }}
-      aria-label={menu==='context'?'Contexte utilisé':menu==='mention'?'Contexte à mentionner':menu==='options'?(overview?'Options du chat':'Sources publiques'):menu==='scope'?'Périmètre du chat':menu==='documents'?'Documents à ajouter':menu==='catalog'?'Sources et connecteurs':menu==='connector'?connectorName(provider):'Ajouter à la recherche'}>
+      aria-label={menu==='mention'?'Contexte à mentionner':menu==='options'?(overview?'Options du chat':'Sources publiques'):menu==='scope'?'Périmètre du chat':menu==='documents'?'Documents à ajouter':menu==='catalog'?'Sources et connecteurs':menu==='connector'?connectorName(provider):'Ajouter à la recherche'}>
       {menu==='mention'&&<>
         {!mentionItems.length&&<p role="status">Aucun document ni fiche correspondant.</p>}
         {mentionItems.map((item,index)=><button key={item.kind+item.id} id={popupId+'-'+index} type="button" role="option"
@@ -400,14 +400,12 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
         </button>
       </>}
       {menu==='add'&&<>
-        <button type="button" className="search-popup-row" onClick={()=>{connectorAnchor.current=plus.current;setMenu('catalog')}}><Link2 size={17}/><span>Sources et connecteurs</span></button>
         <button type="button" className="search-popup-row" disabled={!contextItems.length||documents.length>=contextLimit} onClick={()=>setMenu('documents')}>
-          <FileText size={17}/><span>Documents du dossier<small>Consignes et sources</small></span><ArrowRight size={15}/>
+          <FileText size={17}/><span>Ajouter du contexte<small>Choisir un document ou une fiche</small></span><ArrowRight size={15}/>
         </button>
         <button type="button" className="search-popup-row" onClick={()=>attachFile()}>
           <Paperclip size={17}/><span>Joindre un fichier</span>
         </button>
-        <button type="button" className="search-popup-row" onClick={()=>setMenu('options')}><SlidersHorizontal size={17}/><span>Options de recherche</span></button>
         {footer&&data.user.role!=='reader'&&<button type="button" className="search-popup-row search-popup-divider" onClick={()=>navigate('imports',client?.id)}>
           <Upload size={17}/><span>Importer dans le dossier</span>
         </button>}

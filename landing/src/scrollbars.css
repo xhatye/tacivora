@@ -1,0 +1,21 @@
+:root {
+  scrollbar-gutter: stable;
+}
+
+html, body * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb, #8593a7) transparent;
+}
+
+.tc-workbench[data-theme='dark'] { --scroll-thumb: #647793; }
+.tc-workbench .sidebar { --scroll-thumb: #657995; }
+html:has(.tc-workbench[data-theme='dark']) {
+  --scroll-thumb: #647793;
+  background: #11161f;
+}
+
+:root:has(dialog.workspace-dialog[open]) { overflow: hidden; }
+
+@media (forced-colors: active) {
+  html, body * { scrollbar-color: auto; }
+}

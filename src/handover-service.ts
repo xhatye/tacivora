@@ -1,4 +1,5 @@
 import {checkedDate} from './workflow-model.ts';
+import {BLOCKS} from './types.ts';
 import {inspectDossier,fingerprint,interviewText} from './handover-logic.ts';
 import {INSTRUCTION_ACTION_LIMIT,INSTRUCTION_LIMIT,INSTRUCTION_TITLE_LIMIT,instructionCategories} from './instruction.ts';
 import {coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioLimit, normalizePortfolioText, type PortfolioImportResult, type PortfolioImportRow} from './vat-portfolio.ts';
@@ -165,7 +166,27 @@ export class HandoverService{
  async archiveCard(cardId:string,body:Row){this.manager();const c=await this.store.get(cardId,'cards',this.user.tenant);if(!c)fail('Fiche introuvable.',404);await this.client(c!.client);const row=await this.store.update(c!,body.version,{...data(c!),status:'archived',invalidated:false,archivedAt:new Date().toISOString(),archivedBy:this.user.name});await this.store.audit(this.user,'Fiche archivée',c!.title);return row}
  async publish(cardId:string,body:Row){this.manager();const c=await this.store.get(cardId,'cards',this.user.tenant);if(!c)fail('Fiche introuvable.',404);await this.client(c!.client);if(c!.authorId===this.user.id)fail('Une autre personne doit valider la fiche.',403);if(body.confirmed!==true||!c!.sourceIds?.length)fail('Confirmez la relecture du contenu et des sources.');const sourceVersions:Record<string,number>={};for(const id of c!.sourceIds){const s=await this.store.get(id,'sources',this.user.tenant);if(!s||s.client!==c!.client||s.deleted)fail('Source supprimée ou invalide.');if(c!.invalidated&&body.sourceVersions?.[id]!==s!.version)fail('Les sources ont changé. Ouvrez les nouvelles versions et confirmez leur relecture.',409);sourceVersions[id]=s!.version;if(c!.engine==='ai')for(const proof of (c!.evidence||[]).filter((p:Row)=>p.id===id)){const normalized=(v:string)=>v.normalize('NFC').replace(/\s+/g,' ').trim();if(!normalized(s!.text).includes(normalized(proof.quote)))fail('Une citation IA ne correspond plus à la source. Modifiez ou régénérez le brouillon avant validation.',409)}}const result=await this.store.update(c!,body.version,{...data(c!),status:'published',invalidated:false,validator:this.user.name,validatorId:this.user.id,publishedAt:new Date().toISOString(),reviewDue:new Date(Date.now()+90*86400000).toISOString().slice(0,10),sourceVersions});await this.store.audit(this.user,'Fiche publiée après relecture',c!.title);return result}
  async importTexts(id:string,documents:Row[]){this.write();const dossier=await this.client(id);if(!Array.isArray(documents)||!documents.length||documents.length>20)fail('Choisissez entre 1 et 20 documents.');const results=[];for(const doc of documents){const name=text(doc.name,180).replace(/[<>/\\]/g,'_'),content=text(doc.content,200000);if(content.length<20)fail('Document sans texte exploitable : '+name);const hash=await fingerprint(content),existing=(await this.rows('sources',id)).find(s=>!s.deleted&&(doc.externalKey?s.externalKey===doc.externalKey:s.hash===hash));if(existing){if(existing.hash===hash){results.push({id:existing.id,name,status:'unchanged',affected:0});continue}if(doc.externalKey){const updated=await this.replaceSource(existing.id,{version:existing.version,content});results.push({id:existing.id,name,status:'updated',affected:updated.affected});continue}}const source=await this.store.put('sources',this.user.tenant,id,{name,type:doc.type||'txt',text:content,hash,status:'ready',authorId:this.user.id,deleted:false,externalKey:doc.externalKey||null,origin:doc.externalKey?(['gmail','pennylane','sharepoint','onedrive','googledrive','outlook'].includes(doc.externalKey.split(':')[0])?doc.externalKey.split(':')[0]:'microsoft'):'upload',fictionalOnly:dossier.dataScope!=='real'});results.push({id:source.id,name,status:'imported',affected:0})}await this.store.audit(this.user,'Lot de documents importé',id,results.length+' document(s)');return{documents:results}}
- async syncInterview(before:Row|undefined,after:Row){if(!before)return;for(const category of ['context','cycle','specifics','controls','ongoing','handover']){const old=interviewText(before,category),current=interviewText(after,category);if(old===current||old.length<30)continue;const oldHash=await fingerprint(before.id+category+old);for(const source of (await this.rows('sources',after.client)).filter(s=>s.type==='interview'&&!s.deleted&&(s.hash===oldHash||s.text===old&&s.authorId===after.authorId))){await this.replaceSource(source.id,{version:source.version,content:current.length>=20?current:'Explication retirée : cette rubrique doit être documentée à nouveau.'})}}}
+ async syncInterview(before:Row|undefined,after:Row){
+  if(!before||before.id!==after.id||before.client!==after.client||before.authorId!==after.authorId)return;
+  // Take this list before replacing any sources, so editing multiple answers
+  // together cannot cause one replacement to masquerade as another old answer.
+  const sources=(await this.rows('sources',after.client)).filter(s=>
+   s.type==='interview'&&!s.deleted&&s.authorId===before.authorId);
+  for(const block of BLOCKS){
+   const old=interviewText(before,block.key),current=interviewText(after,block.key);
+   if(old===current||old.length<30)continue;
+   const input=before.id+block.key+old;
+   // Hosted/documentary builds hashed the raw input; older consumers also
+   // recognized the JSON-encoded digest. The demo only saved a block label.
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
+   const rawHash=[...new Uint8Array(digest)].map(n=>n.toString(16).padStart(2,'0')).join('');
+   const encodedHash=await fingerprint(input);
+   for(const source of sources.filter(s=>s.text===old&&
+    (s.hash===rawHash||s.hash===encodedHash||s.name==='Entretien · '+block.name))){
+    await this.replaceSource(source.id,{version:source.version,content:current.length>=20?current:'Explication retirée : cette rubrique doit être documentée à nouveau.'});
+   }
+  }
+ }
 
  async importVatPortfolio(body:Row,realAllowed:()=>Promise<boolean>=async()=>false):Promise<PortfolioImportResult>{
   if(this.user.role!=='admin')fail('L’administration du cabinet doit confirmer l’import.',403);

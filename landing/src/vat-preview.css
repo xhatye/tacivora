@@ -1,0 +1,20 @@
+
+.pv-site .pv-vat-inspector .pv-vat-next {margin-top:12px; margin-bottom:12px;}
+.pv-vat-take {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin-top:12px;
+  padding:8px 12px;
+  text-align:left;
+  border:1px solid #b7cffc;
+  border-radius:8px;
+  background:#e6efff;
+  color:#1846a8;
+  font:inherit;
+  font-size:13px;
+  font-weight:650;
+  cursor:pointer;
+}
+.pv-vat-take[aria-pressed=true] {background:#e8f6ef;color:#18583e;border-color:#bbdfcc;}
+

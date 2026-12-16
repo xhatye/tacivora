@@ -1,0 +1,9 @@
+/* Product captures retain their natural ratio: no contain letterboxing or extra browser frame. */
+.pv-site .pv-scene-screen{min-width:0;border:0;background:transparent;border-radius:16px;overflow:hidden;line-height:0;padding:0;align-self:center}
+.pv-site .pv-scene-screen>img{display:block;width:100%;height:auto;max-height:none;object-fit:initial;border-radius:16px;margin:0}
+.pv-site .pv-scene{grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:40px}
+.pv-site .pv-scene-screen{margin:0 24px 0 0}
+
+@media(max-width:1100px){.pv-site .pv-scene{gap:24px;grid-template-columns:minmax(0,40fr) minmax(0,60fr)}.pv-site .pv-scene-screen{margin-right:0}}
+@media(max-width:800px){.pv-site .pv-scene{grid-template-columns:minmax(0,1fr);gap:24px}.pv-site .pv-scene-screen{width:100%;margin:0}}
+@media(max-width:480px){.pv-site .pv-scene-screen,.pv-site .pv-scene-screen>img{border-radius:12px}}

@@ -1,4 +1,3 @@
-import {publicCapabilities} from '../shared/public-capabilities.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,Minus,Plus} from 'lucide-react';
 import './faq-page.css';
@@ -18,7 +17,7 @@ const topics=[
   {id:'documents-recherche',title:'Documents et recherche',questions:[
     ['Qu’est-ce qu’un document de référence ?', 'C’est un document que votre collègue peut consulter pour vérifier une consigne. Cela peut être une procédure de collecte, une note de passation ou un compte rendu. Il se trouve dans l’onglet Documents de référence du dossier.'],
     ['Où importer un fichier Excel ?', 'Dans Importer, votre administrateur peut choisir « Importer un tableur TVA ». Le fichier doit contenir une ligne par dossier client. Un modèle Excel est disponible dans le formulaire.'],
-    ['Puis-je relier mes outils au chat ?', publicCapabilities.connectors],
+    ['Puis-je relier mes outils au chat ?', 'Vous pouvez joindre un document téléchargé depuis SharePoint ou OneDrive, un export Pennylane ou un e-mail Gmail au format .eml. Le BOFiP permet de rechercher des références TVA publiques. La connexion directe aux comptes Microsoft, Pennylane et Gmail est encore à venir.'],
     ['Que fait la recherche avec l’IA ?', 'Dans les essais fictifs activés, elle répond à une question en citant les fiches utilisées. Vous pouvez ouvrir chaque fiche depuis la réponse.'],
     ['Comment fonctionne la recherche sur un dossier réel ?', 'La recherche s’appuie sur les fiches validées accessibles à votre compte. Vous pouvez consulter le document cité et demander un complément si une information manque.'],
     ['Que permet Tacivora au-delà du chat ?', 'Vous pouvez attribuer des accès par dossier, faire valider les consignes, remonter à leurs sources et suivre les actions jusqu’à la reprise.'],

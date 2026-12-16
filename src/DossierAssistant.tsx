@@ -1,11 +1,9 @@
-import {dashboardModel} from './dashboard-model';
-import {operationalQueue} from './operational-queue';
 import {canUseDossierAi} from './feature-access';
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowUpRight,Check,ChevronRight,FileText,ListChecks,Globe,History,Pencil,Plus,X} from 'lucide-react';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
 import {Button,Heading,Modal,dateFr} from './ui';
-import type {Answer,Card,Citation,State,User,View} from './types';
-import {CABINET_SCOPE,compareCards,matchingPassages,type HomeQuestion,type SearchDocument} from './home-search';
+import type {Card,Citation,State,View} from './types';
+import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
 import SearchComposer,{type SearchComposerHandle} from './SearchComposer';
 import ChatActions from './ChatActions';
 import {INSTRUCTION_LIMIT} from './instruction';
@@ -15,17 +13,15 @@ import AgentPlanCard from './AgentPlanCard';
 import OntologyPlan,{askOntology} from './OntologyPlan';
 import {WorkspaceIcon} from './WorkspaceIcons';
 import ChatConnectorIcon from './ChatConnectorIcon';
-import {findTaxReferences} from './bofip-references';
-import {searchPublicWeb} from './public-web-search';
-import {chatHelpAnswer,resolveChatHelp} from './chat-product-help';
+import {chatHelpAnswer} from './chat-product-help';
 import {normalizeGuideText} from './public-guide';
-import {askPublicAi,type PublicAiAnswer} from './public-ai-client';
 import {api} from './api';
-import {chatDestination,chatPoint,chatWantsRevision,literalRevision,type ChatContextAnswer,type ChatContextRef,type ChatRevision} from './chat-workspace';
+import type {ChatContextRef} from './chat-workspace';
 import ChatHistoryList from './ChatHistoryList';
 import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import ChatAnswer from './ChatAnswer';
+import AiUsageMeter from './AiUsageMeter';
 import './sourced-search.css';
 
 type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
@@ -40,9 +36,6 @@ type Props={
   mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>;
   notify:(message:string,error?:boolean)=>void;
   onDraft?:(text:string,clientId?:string)=>void;
-  onRefresh?:()=>Promise<unknown>;
-  command?:{id:number;kind:'new'|'history'|'thread';scope?:string;threadId?:string};
-  onHistoryChange?:(items:{id:string;scope:string;title:string}[])=>void;
 };
 
 type Passage={name:string;id?:string;kind?:'source'|'card';excerpt:string};
@@ -54,13 +47,14 @@ function CitedText({card,citation}:{card:Card;citation:Citation}){
   return <p>{card.content.slice(0,start)}<mark>{quote}</mark>{card.content.slice(start+quote.length)}</p>;
 }
 
-export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,onRefresh,command,onHistoryChange}:Props){
+export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft}:Props){
   const storageKey=chatHistoryKey(data);
   const [threads,setThreads]=useState(()=>readChatThreads(storageKey));
   const history=visibleChatThreads(threads,data);
   const recentHistory=history.filter(thread=>!thread.archived);
-  const [selection,setSelection]=useState<{scope:string;id:string|null}>(()=>{
-    return {scope:homeQuestion?.clientId??initialClientId??CABINET_SCOPE,id:null};
+  const [selection,setSelection]=useState(()=>{
+    const last=recentHistory.find(thread=>!initialClientId||thread.scope===initialClientId);
+    return {scope:homeQuestion?.clientId??initialClientId??last?.scope??CABINET_SCOPE,id:homeQuestion?null:last?.id??null};
   });
   const [showHistory,setShowHistory]=useState(false);
   const [historyQuery,setHistoryQuery]=useState('');
@@ -76,7 +70,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
   const [revisionError,setRevisionError]=useState('');
   const [assistantError,setAssistantError]=useState('');
   const [dictating,setDictating]=useState(false);
-  const [livePassages,setLivePassages]=useState<Record<string,Passage[]>>({});
+  const [livePassages]=useState<Record<string,Passage[]>>({});
   const [citation,setCitation]=useState<Citation|null>(null);
   const [pointDraft,setPointDraft]=useState<{clientId:string;clientName:string;title:string;turnId?:string}|null>(null);
   const [savingPoint,setSavingPoint]=useState(false);
@@ -98,21 +92,9 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
   const useAi=demoAi||canUseDossierAi(data,client);
   const feedbackPrefix='tacivora:chat-feedback:'+JSON.stringify([data.tenant.id??data.tenant.name,data.user.id])+':';
   const emptyChat=!answers.length&&!pending;
-  const priority=useMemo(()=>{
-    if(!emptyChat)return;
-    const queue=operationalQueue(data,dashboardModel(data));
-    return queue.find(item=>item.clientId&&(cabinet||item.clientId===clientId));
-  },[emptyChat,data,cabinet,clientId]);
   const filteredHistory=history.filter(thread=>(showArchived||!thread.archived)&&
     (!historyFolder||(thread.folder??thread.scope)===historyFolder)&&
     normalizeGuideText(thread.title).includes(normalizeGuideText(historyQuery)));
-  const historySummary=JSON.stringify(recentHistory.slice(0,5).map(thread=>({id:thread.id,scope:thread.scope,title:thread.title})));
-  useEffect(()=>{onHistoryChange?.(JSON.parse(historySummary))},[historySummary,onHistoryChange]);
-  useEffect(()=>{
-    if(!command)return;
-    if(command.kind==='history'){setShowHistory(true);return}
-    selectThread(command.scope||CABINET_SCOPE,command.kind==='thread'?command.threadId||null:null);
-  },[command?.id]);
 
   useEffect(()=>{
     if(!homeQuestion||homeQuestion.clientId!==clientId||homeQuestion===received.current)return;
@@ -159,31 +141,28 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
     setPending(value);
   }
 
-  function saveContextTurn(threadId:string,value:string,answer:string,context:ChatContextRef[],
-    engine:'workspace'|'ai',references:ChatContextAnswer['references']=[],proposal?:RevisionDraft,
-    destination?:{view:View;label:string;clientId?:string},point?:{clientId:string;title:string}){
-    const id=crypto.randomUUID();
-    setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{
-      kind:'context',id,text:value,created:new Date().toISOString(),answer,context,references,engine,destination,point,
-      revision:proposal?'proposed':undefined,
-    }));
-    if(proposal)setProposals(current=>({...current,[id]:proposal}));
-    setSelection({scope:clientId,id:threadId});
-  }
-
   async function ask(request:HomeQuestion){
     const value=request.text.trim();
     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
     const threadId=selection.id??crypto.randomUUID();
-    setAssistantError('');setQuestion('');beginReply(value,'Préparation de la réponse');
+    setAssistantError('');
+    setQuestion('');
+    beginReply(value,'Préparation de la réponse');
     try{
-      const result=await askOntology(data,request,answers);
-      setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{kind:'context',id:crypto.randomUUID(),text:value,
-        created:new Date().toISOString(),answer:result.answer,engine:'ai',context:[],references:[],ontology:result}));
+      const result=await askOntology(request,answers);
+      setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{
+        kind:'context',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
+        answer:result.answer,engine:'ai',context:[],references:[],ontology:result,
+      }));
       setSelection({scope:clientId,id:threadId});
-    }catch(error){setQuestion(value);setAssistantError((error as Error).message)}
-    finally{setPending('')}
+    }catch(error){
+      setQuestion(value);
+      setAssistantError((error as Error).message);
+    }finally{
+      setPending('');
+    }
   }
+
   function sourceLink(cite:Citation,showDossier=false){
     const card=cards.find(item=>item.id===cite.cardId&&item.version===cite.version);
     if(!card)return null;
@@ -242,23 +221,48 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
       disabled={!!pending||dictating} onSelect={thread=>selectThread(thread.scope,thread.id)} onChange={manageThread}/>;
   }
 
-  return <div className={'page-enter dossier-assistant agent-home'+(emptyChat?' is-empty':'')}>
-    <Heading eyebrow="" title="Agent Tacivora" action={<div className="chat-history-mobile">
+  return <div className="page-enter dossier-assistant">
+    <Heading eyebrow="" title="Chat" action={<div className="chat-history-mobile">
       <Button variant="secondary" onClick={()=>setShowHistory(true)}><History size={16}/>Historique</Button>
       <button type="button" className="button secondary" disabled={!!pending||dictating}
         onClick={()=>selectThread(clientId,null)} aria-label="Nouveau chat" title="Nouveau chat"><Plus size={17} aria-hidden="true"/></button>
     </div>}/>
     <div className={'assistant-layout'+(previewCard?' has-citation-preview':'')}>
+      <div className="chat-context-column">
+        <nav className="chat-history" aria-label="Historique des chats">
+          <Button variant="secondary" disabled={!!pending||dictating} onClick={()=>selectThread(clientId,null)}><Plus size={16}/> Nouveau chat</Button>
+          <h2>Historique</h2>
+          {historyList(recentHistory.slice(0,4))}
+          {!recentHistory.length&&<p>Aucune conversation récente.</p>}
+          {!!history.length&&<button type="button" className="chat-history-more" onClick={()=>setShowHistory(true)}>Tout l’historique <ChevronRight size={14}/></button>}
+        </nav>
+        {client&&<aside className="assistant-context" aria-label="Fiches du dossier">
+          <p className="chat-context-name"><WorkspaceIcon clientId={client.id} size={16}/>{client.name}</p>
+          <div className="context-info">
+            <h3>Fiches validées</h3>
+            {cards.slice(0,4).map(card=><button type="button" className="context-source" key={card.id} onClick={()=>onCard(card)}>
+              <FileText size={16}/><span>{card.title}</span><ChevronRight size={14}/>
+            </button>)}
+            {!cards.length&&<p>Aucune fiche validée pour ce dossier.</p>}
+          </div>
+        </aside>}
+        <AiUsageMeter demo={data.demo} cabinet={data.tenant.name} refreshKey={answers.length+':'+pending+':'+dictating} onManage={()=>navigate('settings',undefined,'usage')}/>
+        <div className="workspace-glyph-region chat-context-blank">
+          <WorkspaceGlyphs className="workspace-glyph-fill"/>
+        </div>
+      </div>
       <section className="assistant-chat" aria-label="Conversation">
         <WorkspaceGlyphs className="chat-glyphs-left"/>
         <WorkspaceGlyphs className="chat-glyphs-right"/>
         <div className="chat-messages" ref={messages} aria-live="polite">
           {emptyChat&&
             <div className="chat-welcome">
-              <h2>{cabinet?'Sur quoi travaillons-nous, '+data.user.name.split(' ')[0]+' ?':client?.name}</h2>
-              {client&&<button type="button" className="ops-context" onClick={()=>navigate('clients',client.id)}>
-                <FileText size={15}/> Ouvrir le dossier
-              </button>}
+              <h2>{cabinet?'Sur quoi travaillons-nous ?':'Que souhaitez-vous préparer ?'}</h2>
+              <div className="chat-agent-starters">
+                {['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer.');composer.current?.focusDraft(false)}}>Préparer une reprise</button>}
+                <button type="button" onClick={()=>{setQuestion('Quelles pièces restent à vérifier'+(client?' pour '+client.name:'')+' ?');composer.current?.focusDraft(false)}}>Vérifier les pièces</button>
+                <button type="button" onClick={()=>{setQuestion('Résume les consignes des documents que je sélectionne.');composer.current?.focusDraft(false)}}>Croiser les documents</button>
+              </div>
             </div>
           }
           {answers.map((answer,index)=>{
@@ -284,7 +288,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
                   {answer.engine==='ai'&&available&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
                   {available&&!isCurrent&&!answer.revision&&<p className="answer-limit-note">Contexte antérieur à la version actuelle</p>}
                   <ChatAnswer text={answerText} sources={references.map(({ref,row})=>({index:answer.context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind),label:'title' in row?row.title:row.name,open:()=>{'title' in row?onCard(row):onSource?.(row.id)}}))}/>
-                  {answer.ontology&&<OntologyPlan result={answer.ontology} data={data} mutate={mutate}/>}{available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
+                  {answer.ontology&&<OntologyPlan result={answer.ontology} data={data} mutate={mutate}/>}
+                  {available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
                     onChange={agent=>setThreads(current=>updateAgentTurn(storageKey,current,answer.id,agent))}
                     onApply={async agent=>{
                       const result=await mutate('/clients/'+agent.clientId+'/agent-actions','POST',agent) as {campaignId:string;tasks:{id:string}[]};
@@ -437,19 +442,12 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
           pending={!!pending} initialWeb={composerRevision===0&&homeQuestion?.web}
           initialContext={composerRevision===0?homeQuestion?.documents:undefined}
-          voiceEnabled={!!data.ai?.enabled||!!data.demo} onVoiceChange={setDictating} navigate={navigate} onAsk={ask} onRefresh={onRefresh}/>
-        {emptyChat&&!dictating&&!!data.clients.length&&<div className="chat-agent-starters" aria-label="Suggestions de demandes">
-          {priority&&!question&&<button type="button" className="ops-priority-link" onClick={()=>navigate('dashboard',undefined,'operations')}>
-            <ListChecks size={17} aria-hidden="true"/>
-            <span><small>Pilotage · {priority.clientName}{priority.due?' · '+dateFr(priority.due):''}</small>{priority.title}</span>
-          </button>}
-          {['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer et les sources utiles.');composer.current?.focusDraft(false)}}><FileText size={17}/><span>Préparer la reprise d’un dossier</span></button>}
-          <button type="button" onClick={()=>{setQuestion('Quelles pièces restent à vérifier'+(client?' pour '+client.name:'')+' ?');composer.current?.focusDraft(false)}}><Check size={17}/><span>Retrouver les pièces à vérifier</span></button>
-          <button type="button" onClick={()=>{setQuestion('Résume les consignes des documents que je sélectionne et cite les passages utiles.');composer.current?.focusDraft(false)}}><FileText size={17}/><span>Résumer mes documents</span></button>
-        </div>}
-        {emptyChat&&!data.clients.length&&data.user.role==='admin'&&<div className="agent-first-step"><a href="/demarrer">Préparer mon premier dossier</a></div>}
-        {emptyChat&&!!data.clients.length&&<div className="agent-recent"><span>Dossiers récents</span>{data.clients.slice().sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,3).map(dossier=><button type="button" key={dossier.id} onClick={()=>navigate('clients',dossier.id)}><FileText size={15}/><span>{dossier.name}</span></button>)}</div>}
+          voiceEnabled={useAi||(cabinet&&data.demo)} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+        <p className="sourced-search-note">
+          {data.demo&&<span>Utilisez uniquement des données fictives dans cet espace.</span>}
+          <button className="text-button chat-usage-link" onClick={()=>navigate('settings',undefined,'usage')}>Usage et limites de l’IA</button>
+        </p>
       </section>
       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
         onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}>

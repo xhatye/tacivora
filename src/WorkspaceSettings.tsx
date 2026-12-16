@@ -5,21 +5,21 @@ import {ROLE_LABELS,type State} from './types';
 import type {AppearanceMode} from './WorkspaceAppearance';
 import {PUBLIC_CONTACT} from './public-information';
 import {WorkspaceIconPicker} from './WorkspaceIcons';
+import {resetLegacyWorkspaceStart} from './workspace-rollback-preferences';
 import './workspace-settings.css';
 
 type Mutation=(path:string,method:string,body:unknown,message:string)=>Promise<unknown>;
-const startViews={assistant:'Accueil · Agent',dashboard:'Pilotage',vat:'Reprise TVA',clients:'Dossiers'};
+const startViews={dashboard:'Accueil',vat:'Reprise TVA',clients:'Dossiers clients',assistant:'Chat'};
 type StartView=keyof typeof startViews;
-const startKey='tacivora:workspace-home:v2';
+const startKey='tacivora:workspace-home';
 
 export function getStartView():StartView{
   try{
+    resetLegacyWorkspaceStart(localStorage,startKey);
     const saved=localStorage.getItem(startKey);
     if(saved&&Object.hasOwn(startViews,saved))return saved as StartView;
-    const previous=localStorage.getItem('tacivora:workspace-home');
-    if(previous&&previous!=='dashboard'&&Object.hasOwn(startViews,previous))return previous as StartView;
   }catch{}
-  return 'assistant';
+  return 'dashboard';
 }
 
 export function CabinetIdentity({data,mutate}:{data:State;mutate:Mutation}){

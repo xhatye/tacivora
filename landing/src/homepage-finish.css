@@ -1,0 +1,48 @@
+/* Homepage art direction: a quieter type hierarchy and one shared spatial grid.
+   Kept separate so the approved application and public subpages are unaffected. */
+.pv-home.pv-site { --home-gutter:48px; --home-width:1328px }
+.pv-home .pv-container,.pv-home .vp-process { width:min(var(--home-width),calc(100% - var(--home-gutter)*2));max-width:none;margin-inline:auto }
+.pv-home .vp-process { padding-inline:0 }
+.pv-home.pv-site h2 { font-size:clamp(32px,3.2vw,48px);line-height:1.14 }
+.pv-home .pv-label { font-size:10px;letter-spacing:.16em;margin-bottom:24px;color:var(--pv-muted) }
+.pv-home .pv-intent-trigger { font-size:11px;margin-top:16px;color:#ffffffb8;border-bottom-color:#ffffff50 }
+.pv-home .pv-btn { min-height:48px;box-shadow:none;transition:background .2s,transform .2s }
+.pv-home .pv-intro { padding-top:88px;padding-bottom:40px }
+.pv-home.pv-site .pv-intro h2 { font-size:clamp(30px,2.6vw,40px) }
+.pv-home .vp-process { padding-top:40px;padding-bottom:96px }
+.pv-home .vp-heading { max-width:720px;margin-bottom:40px }
+.pv-home .vp-preview-grid { gap:16px;margin-bottom:32px }
+.pv-home .vp-preview-grid>button { border-radius:12px;box-shadow:none }
+.pv-home .vp-preview-grid>button.is-selected { border-color:#2f6bff;box-shadow:0 2px 12px #2f6bff0a }
+.pv-home .vp-preview-grid>button>span { font-size:14px;padding:16px 24px }
+.pv-home .vp-stage { border-radius:16px }
+.pv-home .vp-copy-frame>p { color:#e1e5ec }
+.pv-home .pv-feature { border-radius:12px;border-color:#20232912 }
+.pv-home .pv-feature h3 { font-size:20px }
+.pv-home .pv-feature:hover { box-shadow:0 12px 32px #20232908;transform:translateY(-2px) }
+.pv-home .pv-evidence { background:linear-gradient(145deg,#f0faff,#f0f1fc);border:1px solid #2023290a;border-radius:16px }
+.pv-home .pv-evidence article { box-shadow:0 8px 24px #20232905 }
+.pv-home .pv-difference .pv-label { color:#b9f3ff }
+.pv-home .pv-offer-gallery { border-radius:16px;background:#f5f6f8 }
+.pv-home .pv-trace,.pv-home .pv-offer { gap:80px }
+.pv-home .pv-faq summary { font-size:15px;line-height:1.6 }
+@media(max-width:1100px){
+ .pv-home.pv-site{--home-gutter:32px}
+ .pv-home .pv-trace,.pv-home .pv-offer{gap:40px}
+}
+@media(max-width:800px){
+ .pv-home.pv-site{--home-gutter:24px}
+ .pv-home .pv-trace,.pv-home .pv-offer{gap:40px}
+ .pv-home .vp-process{padding-bottom:64px}
+}
+@media(min-width:701px) and (max-width:900px){
+ .pv-home .vp-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px){
+ .pv-home.pv-site{--home-gutter:24px}
+ .pv-home .pv-intro{padding-top:56px;padding-bottom:24px}
+ .pv-home .vp-process{padding-top:32px}
+ .pv-home .vp-preview-grid>button>span{padding:12px;font-size:12px;gap:8px}
+ .pv-home.pv-site h2{font-size:32px}
+ .pv-home .pv-label{font-size:9px}
+}

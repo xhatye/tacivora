@@ -157,15 +157,8 @@ export default function ClientDossier({data, client, initialTab, backLabel, onBa
     </div>
 
     <div className="dossier-body" role="tabpanel" id={id+'-panel'} aria-labelledby={id+'-'+tab}>
-      {tab==='ontology'&&<Suspense fallback={<p className="op-skeleton" role="status">Chargement des relations…</p>}><DossierRelations data={data} clientId={client.id} onCard={onCard} onSource={onSource} onSteps={()=>openTab('checklist')} onSummary={()=>openTab('summary')} mutate={mutate}/></Suspense>}
+      {tab==='ontology'&&<Suspense fallback={<p role="status">Chargement des relations…</p>}><DossierRelations data={data} clientId={client.id} onCard={onCard} onSource={onSource} onSteps={()=>openTab('checklist')} onSummary={()=>openTab('summary')} mutate={mutate}/></Suspense>}
       {tab==='summary'&&<div className="dossier-overview">
-        <section className="ops-links" aria-label="Personnes et éléments liés au dossier">
-          <div><small>Responsable du dossier</small><strong>{data.members.find(m=>m.id===client.owner)?.name||client.owner||'À attribuer'}</strong></div>
-          <button onClick={()=>openTab('sources')}>Documents <strong>{data.sources.filter(s=>s.client===client.id&&!s.deleted).length}</strong></button>
-          <button onClick={()=>openTab('cards')}>Consignes validées <strong>{published.length}</strong></button>
-          <button onClick={()=>openTab('checklist')}>Actions restantes <strong>{tasks.length-completed}</strong></button>
-          <button onClick={()=>openTab('ontology')}>Voir les relations</button>
-        </section>
         <section className="dossier-surface dossier-priority" aria-labelledby={id+'-priority'}>
           <div className="dossier-section-heading">
             <h2 id={id+'-priority'}>À reprendre</h2>

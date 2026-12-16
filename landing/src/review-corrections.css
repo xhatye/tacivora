@@ -1,0 +1,6 @@
+.pv-site .pv-intro{padding-bottom:48px}.pv-site .vp-process{padding-top:48px}
+.pv-site .vp-fiction{width:100%;box-sizing:border-box;position:relative;text-align:center;margin:0;line-height:1.5;padding:16px 24px 24px}
+.button.ghost:hover:not(:disabled),.button.ghost:focus-visible{background:var(--wash);color:var(--ink)}
+
+
+@media(max-width:700px){.pv-site .pv-intro{padding-bottom:32px}.pv-site .vp-process{padding-top:32px}}

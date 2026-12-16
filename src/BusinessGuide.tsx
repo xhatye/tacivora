@@ -1,8 +1,7 @@
-import {BusinessIntake} from './PilotPage';
 import {auditGuides} from './business-guides';
 
 export function ChecklistOffer(){
- return <section className="rs-cta"><h2>Checklist de passation</h2><p>Un modèle CSV à ouvrir dans votre tableur pour suivre les dossiers, les sources et les prochaines actions.</p><BusinessIntake kind="checklist"/></section>;
+ return <section className="rs-cta"><h2>Checklist de passation</h2><p>Un modèle CSV à ouvrir dans votre tableur pour suivre les dossiers, les sources et les prochaines actions.</p><p data-checklist-intake-unavailable>La demande de checklist est désactivée dans cette version de vérification. Aucune adresse e-mail n’est recueillie ici.</p></section>;
 }
 
 export function BusinessGuide({guide}:{guide:typeof auditGuides[number]}){

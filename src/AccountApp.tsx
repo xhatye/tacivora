@@ -1,8 +1,7 @@
 import AuthScreen,{AUTH_APPEARANCE} from './AuthScreen';
-import CabinetOnboarding,{OnboardingResume} from './CabinetOnboarding';
 import WorkspaceBoot from './WorkspaceBoot';
 import Shell from './PublicShell';
-import {Suspense,useEffect,useState,type FormEvent,type ReactNode} from 'react';
+import {lazy,Suspense,useEffect,useState,type FormEvent,type ReactNode} from 'react';
 import {ClerkProvider,SignIn,SignUp,UserProfile,useAuth,useClerk,useUser} from '@clerk/react';
 import {frFR} from '@clerk/localizations';
 import {Check,CheckCheck,Copy,LockKeyhole,Plus,Users} from 'lucide-react';
@@ -17,6 +16,9 @@ import {PublicPage} from './PublicPages';
 import {findOffer,offerPath,offerReturnKey,offerSignupPath,type OfferId} from './commercial-offers';
 import BillingControls from './BillingControls';
 import './account.css';
+
+const CabinetOnboarding=lazy(()=>import('./CabinetOnboarding'));
+const OnboardingResume=lazy(()=>import('./CabinetOnboarding').then(({OnboardingResume})=>({default:OnboardingResume})));
 
 
 
@@ -41,27 +43,8 @@ export default function AccountApp(){
  if(!['/connexion','/inscription','/demarrer','/espace','/compte','/invitation'].some(p=>path===p||path.startsWith(p+'/')))return <LaunchLanding/>;
  const key=import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
  if(!key)return <Shell><div className="ac-narrow"><h1>La connexion est en cours d’activation.</h1><p>La démonstration reste accessible.</p><a className="button" href="/demo">Explorer la démo</a></div></Shell>;
- return <ClerkProvider publishableKey={key} localization={french} afterSignOutUrl="/" signInUrl="/connexion" signUpUrl="/inscription" signInFallbackRedirectUrl="/espace" signUpFallbackRedirectUrl="/espace" appearance={{variables:{colorPrimary:'#2F6BFF',fontFamily:'Mona Sans, sans-serif',borderRadius:'8px'},elements:{cardBox:{boxShadow:'0 16px 48px #24262b0a'},footerActionLink:{color:'#2F6BFF'}}}}><AccountAvailability/></ClerkProvider>
+ return <ClerkProvider publishableKey={key} localization={french} afterSignOutUrl="/" signInUrl="/connexion" signUpUrl="/inscription" signInFallbackRedirectUrl="/espace" signUpFallbackRedirectUrl="/espace" appearance={{variables:{colorPrimary:'#2F6BFF',fontFamily:'Mona Sans, sans-serif',borderRadius:'8px'},elements:{cardBox:{boxShadow:'0 16px 48px #24262b0a'},footerActionLink:{color:'#2F6BFF'}}}}><AuthenticatedRoutes/></ClerkProvider>
 }
-function AccountAvailability(){
- const {isLoaded}=useAuth();
- const [waiting,setWaiting]=useState(false);
- useEffect(()=>{
-   if(isLoaded)return;
-   const timer=window.setTimeout(()=>setWaiting(true),10000);
-   return ()=>window.clearTimeout(timer);
- },[isLoaded]);
- if(!isLoaded&&waiting)return <Shell>
-   <main className="ac-narrow ops-unavailable">
-     <h1>La connexion prend plus de temps que prévu.</h1>
-     <p role="status">Vérifiez votre connexion internet. Vous pouvez aussi explorer la démo sans compte.</p>
-     <Button onClick={()=>window.location.reload()}>Réessayer</Button>
-     <a href="/demo/">Explorer la démo</a>
-   </main>
- </Shell>;
- return <AuthenticatedRoutes/>;
-}
-
 function DemoLauncher(){
  const [state,setState]=useState<State|null>(null),[exerciseState,setExerciseState]=useState<State>(),[error,setError]=useState('');
  useEffect(()=>{
@@ -86,8 +69,6 @@ function AuthenticatedRoutes(){
  const path=window.location.pathname.replace(/\/+$/,'')||'/',invitationRoute=path==='/invitation';
  const authRoute=path.startsWith('/connexion')||path.startsWith('/inscription');
  const params=new URLSearchParams(window.location.search),requested=params.get('retour');
- const retiredPack=requested==='offre-pack'||(params.get('offre')==='pack'&&params.get('paiement')!=='confirme');
- useEffect(()=>{if(retiredPack)window.location.replace('/tarifs#offres')},[retiredPack]);
  const selectedOffer=path==='/espace'&&params.get('billing')==='offers'?findOffer(params.get('offre')):undefined;
  const linkedPlan=path==='/espace'&&params.get('vue')==='tva'?params.get('reprise'):null;
  const returnKey=linkedPlan&&/^[a-zA-Z0-9_-]{1,120}$/.test(linkedPlan)?'reprise-'+linkedPlan:path==='/espace'&&(params.get('billing')==='offers'||params.has('agreement'))?
@@ -131,7 +112,7 @@ function Workspace({onboarding,onExit,selected}:{onboarding:boolean;onExit:()=>v
  </main></PurchaseShell>;
  if(newCabinet||state&&(onboarding||guideOpen||state.tenant.onboardingStep&&state.tenant.onboardingStep<4)&&state.user.role==='admin')return <Suspense fallback={<Loading/>}><CabinetOnboarding state={state} onRefresh={refresh}/></Suspense>;
  if(!state)return <div className="boot"><Brand/><Loading/></div>;
- return <><App key={state.tenant.id||state.user.id} initialState={state} onExit={onExit}/><OnboardingResume state={state}/></>;
+ return <><App key={state.tenant.id||state.user.id} initialState={state} onExit={onExit}/><Suspense fallback={null}><OnboardingResume state={state}/></Suspense></>;
 }
 function PurchaseShell({children}:{children:ReactNode}){
  return <div className="pv-site pv-subpage purchase-shell">

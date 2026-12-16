@@ -1,0 +1,1 @@
+export function Brand({compact=false}:{compact?:boolean}){return <div className="brand"><img src="/brand/tacivora-symbol.svg" alt="" width="40" height="40"/>{!compact&&<span>tacivora<span className="brand-period">.</span></span>}</div>}

@@ -27,6 +27,7 @@ import CardRichContent from './CardRichContent';
 import {plainCardDocument,richCardText,type RichCardNode} from '../shared/card-content.mjs';
 import AdaptiveQuestions from './AdaptiveQuestions';
 import {interviewText} from './handover-logic';
+import {INTERVIEW_ANSWER_LIMIT,withConfirmation} from './interview-answer';
 import './handover.css';
 import Dashboard from './WorkbenchHome';
 import Clients from './DossierViews';
@@ -50,10 +51,6 @@ import './home-chat-overview.css';
 import './interview-workspace.css';
 import './workspace-status.css';
 import './product-workspace.css';
-import './agent-workspace.css';
-import './dust-home.css';
-import './operations-system.css';
-import './operations-workspace.css';
 import {WorkspaceAppearance,useWorkspaceAppearance} from "./WorkspaceAppearance";
 import {lazy,Suspense,useState,useEffect,useLayoutEffect,useCallback,useMemo,useRef,type FormEvent} from 'react';
 import {House,Repeat2,FolderClosed,BookText,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Search,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
@@ -65,7 +62,7 @@ import {Brand,Avatar,Badge,Button,Empty,Modal,Heading,Progress,Loading,SectionTi
 import {BLOCKS,ROLE_LABELS,type State,type View,type Client,type Campaign,type Card,type Source,type Interview,type User} from './types';
 
 type Nav=(view:View,client?:string,tab?:string,planId?:string)=>void;
-const NAV_ITEMS=[{key:'assistant',label:'Accueil',icon:House},{key:'dashboard',label:'Pilotage',icon:Activity},{key:'clients',label:'Dossiers',icon:FolderClosed},{key:'campaigns',label:'Passations',icon:Repeat2},{key:'knowledge',label:'Consignes',icon:LibraryBig},{key:'vat',label:'Reprise TVA',icon:CalendarCheck2},{key:'matrix',label:'Matrice',icon:Grid3X3},{key:'imports',label:'Importer',icon:ArrowDownToLine},{key:'review',label:'À valider',icon:ListChecks}] as const;
+const NAV_ITEMS=[{key:'dashboard',label:'Accueil',icon:House},{key:'campaigns',label:'Passations',icon:Repeat2},{key:'vat',label:'Reprise TVA',icon:CalendarCheck2},{key:'assistant',label:'Chat',icon:Sparkle},{key:'matrix',label:'Matrice',icon:Grid3X3},{key:'clients',label:'Dossiers clients',icon:FolderClosed},{key:'imports',label:'Importer',icon:ArrowDownToLine},{key:'knowledge',label:'Bibliothèque de fiches',icon:LibraryBig},{key:'review',label:'À valider',icon:ListChecks}] as const;
 const CardRichEditor=lazy(()=>import('./CardRichEditor'));
 const canWrite=(u:User)=>u.role!=='reader';
 const canValidate=(u:User)=>u.role==='admin'||u.role==='manager';
@@ -79,11 +76,6 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
     return plan?{...initialVatView,campaign:plan.campaignId,selected:plan.client||'',owner:'all'}:initialVatView;
   });
   const [sideChat,setSideChat]=useState(false);
-  const [chatCommand,setChatCommand]=useState<{id:number;kind:'new'|'history'|'thread';scope?:string;threadId?:string}>();
-  const [chatHistory,setChatHistory]=useState<{id:string;scope:string;title:string}[]>([]);
-  const chatSerial=useRef(0);
-  function openConversation(kind:'new'|'history'|'thread',scope?:string,threadId?:string){if(view!=='assistant')navigate('assistant');setChatCommand({id:++chatSerial.current,kind,scope,threadId})}
-
   const [fromVat,setFromVat]=useState(false);
   const [openVatImport,setOpenVatImport]=useState(false);
   const [homeQuestion,setHomeQuestion]=useState<HomeQuestion|null>(null);
@@ -165,7 +157,6 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
   useEffect(()=>{if(!initialState||initialState.demo)return;const update=()=>{if(document.visibilityState==='visible')loadState().then(setState).catch(e=>{if([401,403].includes(e.status))onExit?.();else notify('Le partage n’a pas pu être actualisé. Réessayez.',true)})};const timer=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update)}},[initialState,onExit,notify]);
   const navigate:Nav=useCallback((v,c,tab,planId)=>{
     const destination=v==='campaigns'&&tab==='vat'?'vat':v;
-    if(destination==='assistant')setChatCommand(undefined);
     if(planId){
       const plan=state?.handoverPlans?.find(item=>item.id===planId);
       if(plan)setVatView(previous=>({...previous,campaign:plan.campaignId,selected:plan.client||'',filter:'all',query:'',owner:'all'}));
@@ -187,14 +178,14 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
   function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null)}
   const noteClient=dictationEntry?(state.clients.find(c=>c.id==='client-atelier')||state.clients[0]):selectedClient;
-  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench agent-workspace dust-workspace" data-theme={appearance.theme} data-view={view} data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
+  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
     {mobileNav&&<button className="sidebar-scrim" tabIndex={-1} aria-label="Fermer la navigation" onClick={()=>setMobileNav(false)}/>}
     <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')}>
       <button ref={closeNavButton} className="icon-button sidebar-close" onClick={()=>setMobileNav(false)} aria-label="Fermer le menu"><X size={16}/></button>
-      <div className="agent-sidebar-heading"><a href="#assistant" className="brand-link" onClick={e=>{e.preventDefault();navigate('assistant')}} aria-label="Tacivora, accueil"><Brand/></a><button type="button" className="agent-sidebar-fold" aria-label="Masquer la navigation" onClick={toggleSidebar}><Menu size={17}/></button></div><div className="agent-sidebar-shortcuts"><button type="button" onClick={()=>openConversation('new')}><Plus size={17}/><span>Nouvelle conversation</span></button><button type="button" onClick={()=>setModal('search')}><Search size={17}/><span>Rechercher</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl'} K</kbd></button></div>
-      <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?'Espace de démonstration':'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
+      <a href="#dashboard" className="brand-link" onClick={e=>{e.preventDefault();navigate('dashboard')}} aria-label="Tacivora, accueil"><Brand/></a>
+      <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?<a className="demo-pricing" href="/tarifs#offres">Voir les offres</a>:'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
       <nav aria-label="Navigation principale">
-        {[{label:'Cabinet',items:NAV_ITEMS.filter(i=>['clients','campaigns','knowledge','dashboard'].includes(i.key))}].map(group=>
+        {[{label:'Pilotage',items:NAV_ITEMS.filter(i=>['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))},{label:'Dossiers et consignes',items:NAV_ITEMS.filter(i=>!['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))}].map(group=>
           <div className="desk-nav-group" key={group.label}>
             <span className="nav-caption">{group.label}</span>
             {group.items.filter(item=>(item.key!=='review'||canValidate(state.user))&&(item.key!=='imports'||canWrite(state.user))).map(item=>
@@ -204,20 +195,17 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
                 {item.key==='review'&&pending>0&&<span className="nav-count">{pending}</span>}
               </button>)}
           </div>)}
-        <details className="agent-nav-tools"><summary>Outils</summary><div>{NAV_ITEMS.filter(i=>['vat','matrix','imports','review'].includes(i.key)).filter(item=>(item.key!=='review'||canValidate(state.user))&&(item.key!=='imports'||canWrite(state.user))).map(item=><button type="button" key={item.key} onClick={()=>navigate(item.key)} aria-current={view===item.key?'page':undefined} className={'nav-item'+(view===item.key?' active':'')}><item.icon size={18}/><span>{item.label}</span>{item.key==='review'&&pending>0&&<span className="nav-count">{pending}</span>}</button>)}</div></details>
       </nav>
-      <div className="agent-sidebar-history"><button type="button" onClick={()=>openConversation('history')}>Conversations</button>{chatHistory.map(item=><button type="button" key={item.id} title={item.title} onClick={()=>openConversation('thread',item.scope,item.id)}>{item.title}</button>)}</div>
       <div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>
-      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div>{view==='assistant'&&<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/>}<button className="nav-item" onClick={()=>setTourRequest(n=>n+1)}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button><a className="workspace-help" href="/aide"><BookText size={18} strokeWidth={1.65} aria-hidden="true"/><span>Guide de passation</span></a>
+      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div><button className="nav-item" onClick={()=>setTourRequest(n=>n+1)}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button><a className="workspace-help" href="/aide"><BookText size={18} strokeWidth={1.65} aria-hidden="true"/><span>Guide de passation</span></a>
       <button className={'nav-item'+(view==='settings'?' active':'')} onClick={()=>navigate('settings')} aria-current={view==='settings'?'page':undefined}><Settings2 size={18} strokeWidth={1.65} aria-hidden="true"/><span>Paramètres du cabinet</span></button>
       <button className="profile" onClick={()=>setModal('profiles')}><Avatar user={state.user}/><span><strong>{state.user.name}</strong><small>{ROLE_LABELS[state.user.role]}</small></span><ChevronDown size={16}/></button></div>
     </aside>
     <div className="workspace-main" data-side-chat={sideChat&&view!=='assistant'||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
-      {view!=='assistant'&&<div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><span>{state.tenant.name}</span><ChevronRight className="desk-breadcrumb-chevron" size={14}/><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <button className="search-trigger" aria-label="Rechercher dans votre cabinet" aria-keyshortcuts="Control+K Meta+K" onClick={()=>setModal('search')}><Search size={16}/><span>Rechercher dans votre cabinet</span><kbd aria-hidden="true">Ctrl / <span>⌘</span><strong>K</strong></kbd></button><span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>}
+      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><span>{state.tenant.name}</span><ChevronRight className="desk-breadcrumb-chevron" size={14}/><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <button className="search-trigger" aria-label="Rechercher dans votre cabinet" aria-keyshortcuts="Control+K Meta+K" onClick={()=>setModal('search')}><Search size={16}/><span>Rechercher dans votre cabinet</span><kbd aria-hidden="true">Ctrl / <span>⌘</span><strong>K</strong></kbd></button><span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
-      {view==='assistant'&&<div className="agent-corner-tools"><button ref={menuButton} type="button" className="icon-button" aria-label={sidebarHidden?'Afficher la navigation':'Ouvrir la navigation'} aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden||mobileNav} onClick={()=>matchMedia('(max-width:900px)').matches?setMobileNav(true):toggleSidebar()}><Menu size={19}/></button></div>}
-      <main id="main-content" ref={main}>
+      <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
         {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onSource={source} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
           {view==='dashboard'&&<Dashboard key={state.user.id+':'+clientTab} initialTab={clientTab} data={state}
             onAsk={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} onSource={source}
@@ -236,16 +224,16 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
           {view==='matrix'&&<MatrixWorkspace data={state} onSource={source} onCard={setSelectedCard} onImport={()=>navigate('imports')}/>}
           {view==='clients'&&<Clients data={state} navigate={navigate} onCreate={()=>setModal('client')}/>}
           {(view==='knowledge'||view==='review')&&<Knowledge key={view} data={state} review={view==='review'} onCard={setSelectedCard} onSource={source} navigate={navigate}/>}
-          {view==='assistant'&&<DossierAssistant key={state.user.id+':'+(clientId||'assistant')} initialClientId={clientId||undefined} homeQuestion={homeQuestion} command={chatCommand} onHistoryChange={setChatHistory} onRefresh={refresh} data={state} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
+          {view==='assistant'&&<DossierAssistant key={state.user.id+':'+(clientId||'assistant')} initialClientId={clientId||undefined} homeQuestion={homeQuestion} data={state} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
             onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>}
           {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)}/>}
           {view==='settings'&&(state.demo?<SettingsView key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>:<CloudSettings key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>)}
         </>}
-        <footer className="workspace-footer"><span><LockKeyhole size={12}/>{state.demo?`Données fictives · ${hostedDemo?'sauvegardées sur cet appareil':'serveur local de démonstration'}`:'Données partagées · accès contrôlés par le serveur'}</span><span>Tacivora <span className="footer-dot">✦</span> Suivi des passations</span></footer>
+        <footer className="workspace-footer"><span><LockKeyhole size={12}/>{state.demo?`Données fictives · ${hostedDemo?(state.demoTemporary?'temporaires, perdues au rechargement':'sauvegardées sur cet appareil'):'serveur local de démonstration'}`:'Données partagées · accès contrôlés par le serveur'}</span><span>Tacivora <span className="footer-dot">✦</span> Suivi des passations</span></footer>
       </main>
       {view!=='assistant'&&<div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>}
     </div>
-    {sideChat&&view!=='assistant'&&<aside className="workspace-side-chat" aria-label="Chat latéral"><header><strong>Chat</strong><button aria-label="Fermer le chat latéral" onClick={()=>setSideChat(false)}><X size={18}/></button></header><DossierAssistant key={'side:'+state.user.id+':'+(clientId||'cabinet')} data={state} initialClientId={clientId||undefined} onRefresh={refresh} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}/></aside>}
+    {sideChat&&view!=='assistant'&&<aside className="workspace-side-chat" aria-label="Chat latéral"><header><strong>Chat</strong><button aria-label="Fermer le chat latéral" onClick={()=>setSideChat(false)}><X size={18}/></button></header><DossierAssistant key={'side:'+state.user.id+':'+(clientId||'cabinet')} data={state} initialClientId={clientId||undefined} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}/></aside>}
     <GuidedTour key={state.user.id+state.user.role+(state.tenant.id||state.tenant.name)} data={state} request={tourRequest} navigate={navigate} mode={appearance.mode} chooseMode={appearance.chooseMode}/>
     {toast&&<div role={toast.error?'alert':'status'} className={'toast'+(toast.error?' error':'')} aria-live="polite">{toast.error?<AlertCircle size={20}/>:<CheckCircle2 size={20}/>}<span>{toast.text}</span><button onClick={()=>setToast(null)} aria-label="Fermer"><X size={16}/></button></div>}
     {modal==='campaign'&&<CampaignModal data={state} onClose={()=>setModal(null)} mutate={mutate}/>}
@@ -355,18 +343,29 @@ function InterviewModal({data,client,mutate,onClose,notify,initialCategory='cont
   async function structure(){if(structuring)return;setStructuring(true);try{await save();const r=await mutate('/clients/'+client.id+'/generate','POST',{engine:canUseDossierAi(data,client)?'ai':'documentary'},'Brouillons prêts à relire.');notify(`${r.cards.length} fiches structurées. La validation humaine reste nécessaire.`);onClose()}catch(e){setError((e as Error).message)}finally{setStructuring(false)}}
   const complete=BLOCKS.filter(b=>interviewText({answers,followupAnswers},b.key).trim().length>=30).length;
   const category=BLOCKS[step].key;
-  function updateAnswer(value:string){dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[category]:value}))}
-  const actions=<div className="interview-footer"><span className="save-status" role="status">{saving?<LoaderCircle className="spin" size={13}/>:<CheckCheck size={13}/>} {saved}</span><div className="modal-actions"><Button variant="secondary" onClick={()=>updateAnswer('À confirmer avec le chef de mission.')}>À confirmer</Button>{step<5?<Button onClick={()=>{save().catch(()=>{});setStep(step+1)}}>Continuer</Button>:<Button disabled={saving||structuring} onClick={structure}>{structuring?<LoaderCircle className="spin" size={15}/>:<Sparkles size={15}/>} {structuring?'Préparation…':'Structurer les brouillons'}</Button>}</div></div>;
+  const [confirmationWarning,setConfirmationWarning]=useState<string|null>(null);
+  function updateAnswer(value:string){setConfirmationWarning(null);dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[category]:value}))}
+  function markForConfirmation(){
+    const current=answers[category]||'';
+    const next=withConfirmation(current);
+    if(next===null){
+      setConfirmationWarning(category);
+      return;
+    }
+    if(next!==current)updateAnswer(next);
+  }
+  const actions=<div className="interview-footer"><span className="save-status" role="status">{saving?<LoaderCircle className="spin" size={13}/>:<CheckCheck size={13}/>} {saved}</span><div className="modal-actions"><Button variant="secondary" onClick={markForConfirmation}>À confirmer</Button>{step<5?<Button onClick={()=>{save().catch(()=>{});setStep(step+1)}}>Continuer</Button>:<Button disabled={saving||structuring} onClick={structure}>{structuring?<LoaderCircle className="spin" size={15}/>:<Sparkles size={15}/>} {structuring?'Préparation…':'Structurer les brouillons'}</Button>}</div></div>;
   return <Modal title="Compléter l’entretien de passation" subtitle={client.name} onClose={close} wide className="interview-dialog" footer={actions}>
     <div className="interview-toolbar"><label className="ww-template">Mission<select value={template} onChange={e=>{dirty.current=true;setSaved('Modifications en cours');setTemplate(e.target.value as TemplateId)}}>{Object.entries(INTERVIEW_TEMPLATES).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}</select></label><Progress value={Math.round(complete/6*100)} label={complete+' bloc'+(complete===1?'':'s')+' documenté'+(complete===1?'':'s')+' sur 6'}/></div>
     <nav className="interview-steps" aria-label="Blocs de l’entretien">{BLOCKS.map((block,index)=><button type="button" key={block.key} onClick={()=>setStep(index)} aria-current={step===index?'step':undefined} className={step===index?'active':''}><span>{interviewText({answers,followupAnswers},block.key).trim().length>=30?<Check size={13}/>:String(index+1).padStart(2,'0')}</span>{block.name}</button>)}</nav>
     <div className="interview-layout">
       <section className="interview-question" aria-labelledby="interview-question-title"><span className="eyebrow">{BLOCKS[step].name}</span><h3 id="interview-question-title">{INTERVIEW_TEMPLATES[template].questions[step]}</h3><p>Indiquez les repères utiles, les exceptions et les contacts.</p>
-        <DictationField key={'answer-'+category} clientId={client.id} value={answers[category]||''} maxLength={10000} rows={7} voiceEnabled={canDictate(data,client)} onValueChange={updateAnswer} aria-label={INTERVIEW_TEMPLATES[template].questions[step]} placeholder="Ce qu’il faut savoir pour reprendre ce dossier…"/>
+        <DictationField key={'answer-'+category} clientId={client.id} value={answers[category]||''} maxLength={INTERVIEW_ANSWER_LIMIT} rows={7} voiceEnabled={canDictate(data,client)} onValueChange={updateAnswer} aria-label={INTERVIEW_TEMPLATES[template].questions[step]} placeholder="Ce qu’il faut savoir pour reprendre ce dossier…"/>
         <div className="interview-tip"><LockKeyhole size={13}/><span>Consignes professionnelles uniquement · Aucun mot de passe.</span></div>
       </section>
       <AdaptiveQuestions key={'details-'+category} answers={answers} details={followupAnswers} category={category} clientId={client.id} voiceEnabled={canDictate(data,client)} onChange={(id,value)=>{dirty.current=true;setSaved('Modifications en cours');setFollowupAnswers(old=>({...old,[id]:value}))}} onAppend={(target,value)=>{dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[target]:[old[target],value].filter(Boolean).join('\n\n')}))}} onAI={canUseDossierAi(data,client)?async()=>{await save();const r=await api('/clients/'+client.id+'/followup-ai','POST',{engine:'ai'});return r.questions}:undefined}/>
     </div>
+    {confirmationWarning===category&&<p role="alert" className="form-error">Pas assez de place pour ajouter la mention « À confirmer ». Votre réponse reste inchangée.</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
   </Modal>
 }
@@ -423,3 +422,7 @@ function SettingsView({data,mutate,notify,initialTab}:{data:State;mutate:Mutatio
     {selectedMember&&<MemberAccessDialog member={selectedMember} data={data} mutate={mutate} onClose={()=>setSelectedMember(null)}/>}
   </div>
 }
+
+
+
+

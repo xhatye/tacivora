@@ -1,28 +1,11 @@
-import {handoverPack} from '../shared/business-offers.mjs';
-import {PUBLIC_SUPPORT_EMAIL} from '../shared/public-capabilities.mjs';
+import {PUBLIC_CONTACT} from './public-information';
 import {offers,offerSignupPath} from './commercial-offers';
 
 const euros=(amount:number)=>new Intl.NumberFormat('fr-FR').format(amount/100)+' €';
-const contact=(offer:string)=>'mailto:'+PUBLIC_SUPPORT_EMAIL+'?subject='+encodeURIComponent('Tacivora — '+offer);
+const contact=(offer:string)=>'mailto:'+PUBLIC_CONTACT+'?subject='+encodeURIComponent('Tacivora — '+offer);
 
-export default function AuditPricingOffers({annual=false,pack=false}:{annual?:boolean;pack?:boolean}){
+export default function AuditPricingOffers({annual=false}:{annual?:boolean}){
  return <section id="offres" className="audit-pricing" data-audit-pricing aria-label="Offres Tacivora">
-  {pack&&<article className="audit-rate audit-rate-pack">
-   <div>
-    <h2>Pack passation</h2>
-    <p className="audit-rate-price"><strong>{euros(handoverPack.amount)}</strong> <span>HT · paiement unique</span></p>
-    <p>Pour organiser une reprise ponctuelle.</p>
-   </div>
-   <div>
-    <ul className="audit-rate-limits">
-     <li>1 passation</li>
-     <li>{handoverPack.clients} dossiers clients</li>
-    <li>{handoverPack.days} jours d’accès</li>
-    </ul>
-    <p className="audit-rate-note">490 € crédités sur les prochaines factures si vous souscrivez dans les {handoverPack.subscriptionCreditDays} jours.</p>
-    <a className="audit-rate-action" href={offerSignupPath('pack')}>Choisir le Pack passation</a>
-   </div>
-  </article>}
   {offers.map(offer=><article className={'audit-rate audit-rate-'+offer.id} key={offer.id}>
    <h2>{offer.title}</h2>
    <p className="audit-rate-price"><strong>{euros(offer.price*100)}</strong> <span>HT / mois</span></p>

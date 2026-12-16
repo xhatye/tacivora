@@ -1,4 +1,3 @@
-import {publicCapabilities} from '../shared/public-capabilities.mjs';
 import {ArrowRight,Plus} from 'lucide-react';
 import {useEffect,useState} from 'react';
 import {hostedApiRequest} from './hosted-api';
@@ -9,24 +8,24 @@ import './pricing-page.css';
 import './audit-pricing.css';
 
 export default function PricingPage() {
-  const [availability,setAvailability]=useState({annual:false,pack:false});
+  const [annualAvailable,setAnnualAvailable]=useState(false);
   useEffect(()=>{
     const {url,...options}=hostedApiRequest('/public/billing-offers');
     const controller=new AbortController();
     void fetch(url,{...options,signal:controller.signal})
       .then(response=>response.ok?response.json():null)
-      .then(value=>{if(value)setAvailability({annual:value.annual===true,pack:value.pack===true})})
+      .then(value=>{if(value)setAnnualAvailable(value.annual===true)})
       .catch(()=>{});
     return ()=>controller.abort();
   },[]);
   return <main className="ac-public pricing-page">
     <header className="pricing-intro">
       <h1>Tarifs de Tacivora</h1>
-      <p>Choisissez selon le nombre de dossiers et les personnes qui en assurent la reprise.</p>
+      <p>Formules pour les cabinets comptables.</p>
     </header>
 
-    <AuditPricingOffers {...availability}/>
-    <AuditPricingComparison annual={availability.annual}/>
+    <AuditPricingOffers annual={annualAvailable}/>
+    <AuditPricingComparison annual={annualAvailable}/>
 
     <section className="pricing-faq" id="faq-tarifs" aria-labelledby="pricing-faq-title">
       <div><h2 id="pricing-faq-title">Questions fréquentes</h2><a href="/contact">Nous contacter <ArrowRight size={15} aria-hidden="true"/></a></div>
@@ -34,7 +33,7 @@ export default function PricingPage() {
         <details><summary>Quand serai-je débité ? <Plus size={18} aria-hidden="true"/></summary><p>Vous réglez la première période à la souscription. L’abonnement se renouvelle à la fréquence choisie.</p></details>
         <details><summary>Le tarif est-il par utilisateur ? <Plus size={18} aria-hidden="true"/></summary><p>Le tarif s’applique à l’ensemble du cabinet, dans les limites de l’offre choisie.</p></details>
         <details><summary>Comment résilier ou retrouver mes factures ? <Plus size={18} aria-hidden="true"/></summary><p>Dans les paramètres de votre cabinet, ouvrez « Abonnement & factures ». Vous pouvez consulter vos factures et résilier pour la fin de la période payée.</p></details>
-        <details><summary>Quand puis-je créer des dossiers clients ? <Plus size={18} aria-hidden="true"/></summary><p>{publicCapabilities.realAccess} <a href="/pilote#preparer">Demander un pilote accompagné</a>.</p></details>
+        <details><summary>Quand puis-je créer des dossiers clients ? <Plus size={18} aria-hidden="true"/></summary><p>Après confirmation du premier paiement, un représentant habilité accepte l’<a href="/accord-traitement">accord de traitement des données</a> dans les paramètres. Votre cabinet peut alors créer des dossiers réels en mode documentaire.</p></details>
       </div>
     </section>
 
