@@ -43,7 +43,7 @@ test('ontology persists each exact assignee when two members share a name',async
   const {store} = fixture();
   const {run,snapshot} = await propose(store,[point('Facture fournisseur','alex-2'),point('Note de crédit','alex-1')]);
   assert.deepEqual(store.list('points',user.tenant),[]);
-  const {objects} = await applyOntologyRun(store,user,run.id,snapshot);
+  const {objects} = await applyOntologyRun(store,user,run.id,snapshot,{persistPointLinks:true});
   const graph = await ontologySnapshot(store,user);
   for (const [i,ownerId] of ['alex-2','alex-1'].entries()) {
     const {id} = objects[i];

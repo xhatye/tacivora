@@ -31,7 +31,9 @@ export function registerOntologyRoutes(app,{tenantWork,access,reserve,model=inte
   const run=await store.get(req.params.id,'ontology-runs',user.tenant);
   if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
   const state=await access(store,user);const graph=await snapshot(store,user,run.scope,state);
-  return applyOntologyRun(store,user,run.id,graph);
+  // Turning this off stops new point links; it does not hide or erase links already saved.
+  const persistPointLinks=process.env.TACIVORA_AI_POINT_LINK_WRITES==='true';
+  return applyOntologyRun(store,user,run.id,graph,{persistPointLinks});
  })));
  app.get('/api/ontology/runs/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   const run=await store.get(req.params.id,'ontology-runs',user.tenant);if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
