@@ -3,7 +3,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {captureSnapshot,sealSnapshot,openSnapshot,rehearseSnapshot} from './backup.mjs';
 import {database} from './cloud-store.mjs';
 import {freshProof} from './pilot-readiness.mjs';
-import {cleanExpiredCounters} from './retention.mjs';
+import {cleanExpiredCounters,cleanExpiredConnectionStates,cleanBusinessAuditData} from './retention.mjs';
 
 const prefix='tacivora-backups/';
 const storage=()=>createBackupStorage();
@@ -42,6 +42,8 @@ export async function runOffsiteBackup(){
    if(expired.length)await storage().remove(expired.map(b=>b.pathname));
    // No business content is purged; failed maintenance makes the backup status fail closed.
    await cleanExpiredCounters(pool);
+   await cleanExpiredConnectionStates(pool);
+   await cleanBusinessAuditData(pool);
    return state;
   }catch(e){await storage().writeJson(prefix+'status.json',{state:'failed',attemptedAt:startedAt},{overwrite:true}).catch(()=>{});console.error('TACIVORA_BACKUP_FAILED');throw e}
  }finally{await lock.query("select pg_advisory_unlock(hashtextextended('tacivora-offsite-backup',0))").catch(()=>{});lock.release()}

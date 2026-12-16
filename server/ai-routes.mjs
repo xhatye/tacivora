@@ -1,3 +1,5 @@
+import {modelAccess} from './chat-models.mjs';
+import {cabinetLimits} from './ai-usage.mjs';
 import {realFeatureState,requireDossierFeatures} from './feature-access.mjs';
 import {validateAudio,validateTranscript} from './voice-input.mjs';
 import {interviewText} from './generated/handover-logic.mjs';
@@ -7,7 +9,8 @@ import {activeAiModels,isAiModel,PROMPT_VERSION,hash,boundContext,validateDraft,
 import {organizeWithModel} from './instruction-ai.mjs';
 import {answerWithContext,contextRefs} from './context-chat.mjs';
 import {planAgent} from './agent-planner.mjs';
-import {CABINET_AI_DAILY,CABINET_AI_WEEKLY,CABINET_AI_MONTHLY,aiPeriods} from './ai-usage.mjs';
+import {registerOntologyRoutes} from './ontology-routes.mjs';
+import {aiPeriods} from './ai-usage.mjs';
 import {INSTRUCTION_LIMIT} from './generated/instruction.mjs';
 
 import {aiProcessor,usesDirectGemini,directGeminiReady} from './gemini-provider.mjs';
@@ -18,11 +21,13 @@ export async function aiState(store,user,realCabinetAllowed){
  const trial=await store.get('ai-trial:'+user.id,'ai-trial-settings',user.tenant);
  const cabinetEnabled=aiAvailable()&&settings?.enabled===true&&(settings.processor??'vercel-google')===aiProcessor();
  const trialEnabled=aiAvailable()&&trial?.enabled===true&&trial.processor===aiProcessor()&&trial.actorId===user.id&&settings?.pausedAll!==true;
- return {available:aiAvailable(),enabled:cabinetEnabled||trialEnabled,cabinetEnabled,trialEnabled,
+ const limits=await cabinetLimits(store,user.tenant);
+ const chatModels=realFeatures.enabled&&cabinetEnabled?await modelAccess(store,user):[];
+ return {chatModels,available:aiAvailable(),enabled:cabinetEnabled||trialEnabled,cabinetEnabled,trialEnabled,
   model:isAiModel(settings?.model)?settings.model:activeAiModels()[0].id,models:activeAiModels(),
   mode:realFeatures.enabled&&cabinetEnabled?'cabinet':'fictional-only',realDataEnabled:realFeatures.enabled&&cabinetEnabled,
   realDataEligible:realFeatures.eligible,realFeaturesPolicyHash:realFeatures.policyHash,realFeaturesVersion:realFeatures.version,
-  zeroRetention:false,dailyLimit:CABINET_AI_DAILY,monthlyGlobalLimit:CABINET_AI_MONTHLY};
+  zeroRetention:false,dailyLimit:limits.daily,monthlyGlobalLimit:limits.monthly};
 }
 async function requireEnabled(store,user,realCabinetAllowed,dossier){const state=await aiState(store,user,realCabinetAllowed);if(!state.enabled||dossier?.dataScope==='real'&&!state.cabinetEnabled)fail('Activez l’IA dans les paramètres du cabinet, ou choisissez la recherche documentaire.',503);return state}
 
@@ -40,15 +45,25 @@ async function context(store,user,client,purpose){
  return boundContext(sources.filter(s=>!s.deleted&&(purpose!=='draft'||s.type!=='instruction')&&(s.type!=='interview'||currentHashes.has(s.hash))).map(s=>({id:s.id,title:s.name,text:s.text,version:s.version})).sort((a,b)=>a.id.localeCompare(b.id)));
 }
 // Shared across tenants, independent of cabinet deletion. Never stores prompts or identities.
-async function reserve(db,tenant,namespace){
+async function reserve(db,tenant,namespace,store,option){
+ const quota=await cabinetLimits(store,tenant);
  await db.query("select pg_advisory_xact_lock(hashtextextended('tacivora-ai-budget',0))");
  const at=new Date(),month=at.toISOString().slice(0,7),{day,week}=aiPeriods(at);
- const limits=[[hash(namespace+':ai-month:'+month),CABINET_AI_MONTHLY],[hash(namespace+':ai-day:'+tenant+day),CABINET_AI_DAILY],
-  [hash(namespace+':ai-week:'+tenant+week),CABINET_AI_WEEKLY]];
- for(const [key,max] of limits){const r=(await db.query('select count from tacivora_private.rate_limits where key=$1',[key])).rows[0];if(r?.count>=max)fail('Le quota IA du cabinet est atteint. Le mode documentaire reste disponible.',429)}
+ const limits=[[hash(namespace+':ai-month:'+quota.prefix+month),quota.monthly],[hash(namespace+':ai-day:'+tenant+day),quota.daily],
+  [hash(namespace+':ai-week:'+tenant+week),quota.weekly]];
+ if(option)limits.push([hash(namespace+':chat:'+tenant+':'+option.id+':'+month),option.limit,option.label]);
+ for(const [key,max,label] of limits){const r=(await db.query('select count from tacivora_private.rate_limits where key=$1',[key])).rows[0];if(r?.count>=max)fail(label?'Le quota mensuel de '+label+' est atteint. Choisissez un autre modèle.':'Le quota IA du cabinet est atteint. Le mode documentaire reste disponible.',429)}
  for(const [key] of limits)await db.query("insert into tacivora_private.rate_limits(key,count,expires) values($1,1,now()+interval '40 days') on conflict(key) do update set count=tacivora_private.rate_limits.count+1",[key]);
 }
 export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instructionModel=organizeWithModel,contextModel=answerWithContext,agentModel=planAgent,budgetNamespace='production',realCabinetAllowed}){
+ registerOntologyRoutes(app,{tenantWork,reserve:(db,tenant,store,option)=>reserve(db,tenant,budgetNamespace,store,option),access:async(store,user,dossier,authorized)=>{
+  const state=authorized??await requireEnabled(store,user,realCabinetAllowed);
+  if(dossier){
+   if(dossier.dataScope!=='fictional'&&!state.realDataEnabled)return false;
+   await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
+   if(dossier.dataScope==='real'&&!state.cabinetEnabled)return false;
+  }return dossier?true:state;
+ }});
  app.post('/api/ai/trial',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   requireRole(user,['admin','manager','contributor']);
   if(req.body.processorAcknowledged!==true||!aiAvailable())fail('Confirmez les informations de traitement pour activer vos essais IA.',409);
@@ -86,7 +101,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   };
   const prepared=await tenantWork(req.accountId,async(db,store,user)=>{
    const context=await getContext(store,user);
-   await reserve(db,user.tenant,budgetNamespace);
+   await reserve(db,user.tenant,budgetNamespace,store);
    return context;
   });
   let result;
@@ -111,7 +126,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   };
   const modelId=await tenantWork(req.accountId,async(db,store,user)=>{
    const id=await getModel(store,user);
-   await reserve(db,user.tenant,budgetNamespace);
+   await reserve(db,user.tenant,budgetNamespace,store);
    return id;
   });
   let result;
@@ -143,7 +158,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
    if(previous?.status==='completed'&&purpose==='followup'&&previous.result)return{cached:previous.result};
    if(previous)fail('Cette demande IA a déjà été préparée ou est en cours. Actualisez et consultez les éléments du dossier.',409);
    if(purpose==='draft'&&(await store.list('cards',user.tenant)).some(c=>c.inputHash===fingerprint&&!c.invalidated))fail('Ces sources ont déjà été préparées avec l’IA. Relisez les brouillons existants.',409);
-   await reserve(db,user.tenant,budgetNamespace);
+   await reserve(db,user.tenant,budgetNamespace,store);
    const run=await store.put('ai-runs',user.tenant,req.params.id,{purpose,fingerprint,status:'pending',model:modelId,prompt:PROMPT_VERSION,authorId:user.id,reservedUsd:0.02});
    return {items,run};
   });

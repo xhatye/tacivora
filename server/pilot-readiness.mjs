@@ -1,4 +1,5 @@
 import {timingSafeEqual} from 'node:crypto';
+import {activePack} from './billing-pack.mjs';
 
 export function monitorAuthorized(header,secret=process.env.TACIVORA_MONITOR_SECRET){
  if(!secret||secret.length<32)return false;
@@ -19,7 +20,7 @@ export function readiness({env=process.env,backup={},operations={},agreement,act
  const launch=operations.documentaryLaunch;
  const standardLaunch=env.TACIVORA_DOCUMENTARY_LAUNCH==='true';
  const launchMatches=Boolean(standardLaunch&&provider&&launch?.provider===provider&&launch.origin===env.APP_ORIGIN&&activeAgreementHash&&launch.agreementHash===activeAgreementHash);
- const paid=env.STRIPE_MODE==='live'&&billing?.mode==='live'&&billing.status==='active'&&billing.paidAccess===true&&['essentiel','equipe'].includes(billing.plan);
+ const paid=env.STRIPE_MODE==='live'&&billing?.mode==='live'&&((billing.status==='active'&&billing.paidAccess===true&&['essentiel','equipe'].includes(billing.plan))||activePack(billing,'live',now));
  const checks=[
   {id:'domain',label:'Domaine personnel configuré',ready:domain,action:'Raccorder le domaine au site et définir son origine dans l’API.'},
   {id:'auth',label:'Clerk de production configuré',ready:env.CLERK_SECRET_KEY?.startsWith('sk_live_')===true&&env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?.startsWith('pk_live_')===true,action:'Configurer les clés de production, puis vérifier inscription et récupération.'},
