@@ -163,7 +163,7 @@ export async function saveOntologyRun(store,user,snapshot,input,result){
   fingerprint:await digest(snapshot),scope:input.scope,input,result});
 }
 
-export async function applyOntologyRun(store,user,id,snapshot){
+export async function applyOntologyRun(store,user,id,snapshot,{persistPointLinks=false}={}){
  const run=await store.get(id,'ontology-runs',user.tenant);
  if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
  if(run.status==='applied')return run.applied;
@@ -190,12 +190,14 @@ export async function applyOntologyRun(store,user,id,snapshot){
    const assignee=projectedAssignee(snapshot.objects,a.ownerId,a.clientId);
    // Store versions rather than excerpts, including the exact stored version of any imported document.
    const proofRefs=[];
-   for(const ref of pointProofRefs(evidence)){
-    const source=await store.get(ref.id,ref.kind==='card'?'cards':'sources',user.tenant);
-    if(currentPointProof(source,ref,user.tenant,a.clientId))proofRefs.push(ref);
+   if(persistPointLinks===true){
+    for(const ref of pointProofRefs(evidence)){
+     const source=await store.get(ref.id,ref.kind==='card'?'cards':'sources',user.tenant);
+     if(currentPointProof(source,ref,user.tenant,a.clientId))proofRefs.push(ref);
+    }
    }
    row=await store.put('points',user.tenant,a.clientId,{title:a.title,owner:assignee?.name??'À attribuer',
-    ...(assignee?{ownerId:assignee.id}:{}),due:a.due,status:'open',engine:'ai',ontologyRunId:run.id,authorId:user.id,
+    ...(persistPointLinks===true&&assignee?{ownerId:assignee.id}:{}),due:a.due,status:'open',engine:'ai',ontologyRunId:run.id,authorId:user.id,
     ...(proofRefs.length?{proofRefs}:{})});
   }
   else if(a.type==='update_task'||a.type==='close_point'){
