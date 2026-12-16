@@ -1,0 +1,1 @@
+function p(d,r,c){const t=new Map(r.map(e=>[e.id,e])),a=new Map(c.filter(e=>!e.deleted).map(e=>[e.id,e]));return d.map(e=>{if(!e.evidence)return e;const i=e.evidence,n=(i.kind==="card"?t:a).get(i.id);return n&&n.client===e.client&&n.version===i.version&&(i.kind!=="card"||n.status==="published"&&!n.invalidated)?e:{...e,evidence:void 0}})}export{p as v};
