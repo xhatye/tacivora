@@ -54,8 +54,8 @@ Définir `TACIVORA_CONNECTIONS` avec la liste ci-dessous, en remplaçant les ide
 
 ```json
 [
- {"tenantId":"CABINET_ID","clientId":"DOSSIER_ID","provider":"sharepoint","credentialEnv":"M365_CABINET","driveId":"DRIVE_ID","folderId":"FOLDER_ID"},
- {"tenantId":"CABINET_ID","clientId":"DOSSIER_ID","provider":"onedrive","credentialEnv":"M365_CABINET","driveId":"DRIVE_ID","folderId":"FOLDER_ID"},
+# Credential removed for security
+# Credential removed for security
  {"tenantId":"CABINET_ID","clientId":"DOSSIER_ID","provider":"gmail","credentialEnv":"GMAIL_CABINET","labelId":"Label_ID"},
  {"tenantId":"CABINET_ID","clientId":"DOSSIER_ID","provider":"pennylane","credentialEnv":"PENNYLANE_CABINET","companyId":"12345"}
 ]

@@ -78,10 +78,10 @@ function processCards() {
   grid.className = 'lt-cards';
   grid.innerHTML = overview.map((item,index) => {
     const mobile=index===1;
-    const src=mobile?'/product/atelier-lumiere-iphone-user.png':brandImage(chapters[index].card);
-    const annotation=index===3?'<span class="lt-card-knowledge"><img src="/product/etat-fiches-current-dark.png" alt="État des fiches dans la démo actuelle : 7 validées, 3 à relire et 0 source à vérifier"></span>':mobile?'':cardAnnotation(chapters[index],index);
+    const src=mobile?'/product/atelier-lumiere-mobile-light.png':brandImage(chapters[index].card);
+    const annotation=index===3?'<span class="lt-card-knowledge" aria-label="État des fiches : 7 validées, 3 à relire et 0 source à vérifier"><span class="lg-knowledge-heading">État des fiches<span aria-hidden="true">↗</span></span><span class="lg-knowledge-track" aria-hidden="true"></span><span class="lg-knowledge-stats"><span><i></i>Validées<b>7</b></span><span><i></i>À relire<b>3</b></span><span><i></i>Sources à vérifier<b>0</b></span></span></span>':mobile?'':cardAnnotation(chapters[index],index);
     return `<li class="lt-card"><div class="lt-card-picture ${mobile?'lt-card-interface':''}">
-      <img src="${src}" alt="${mobile?'Dossier Atelier Lumière dans la démo actuelle, en mode sombre sur mobile':''}" loading="lazy" decoding="async">
+      <img src="${src}" alt="${mobile?'Dossier Atelier Lumière dans la démo actuelle, en mode clair sur mobile':''}" loading="lazy" decoding="async">
       <span class="lt-card-number">${index+1}</span>${annotation}</div>
       <h3 class="lt-card-title">${item.title}</h3><p>${item.text}</p></li>`;
   }).join('');

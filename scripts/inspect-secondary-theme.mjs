@@ -1,0 +1,8 @@
+import {chromium} from 'playwright';
+import {mkdir,writeFile} from 'node:fs/promises';
+const out='artifacts/secondary-theme-before';await mkdir(out,{recursive:true});
+const b=await chromium.launch({executablePath:'capture/test-browser/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe'}),results=[];
+try{const c=await b.newContext({viewport:{width:1440,height:1000}});await c.addInitScript(()=>localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false})));const p=await c.newPage();
+for(const name of ['tarifs','securite','pilote','faq']){await p.goto('https://www.tacivora.com/'+name);await p.locator('.pv-site').waitFor();await p.evaluate(()=>document.fonts.ready);await p.waitForTimeout(600);
+ const info=await p.evaluate(()=>({root:[...document.querySelector('#root').children].map(e=>[e.tagName,e.className]),main:document.querySelector('main')?.className,sections:[...document.querySelector('main').children].map(e=>({tag:e.tagName,cls:e.className,text:e.innerText?.slice(0,200)})),headings:[...document.querySelectorAll('h1,h2,h3')].map(e=>[e.tagName,e.className,e.innerText]),controls:[...document.querySelectorAll('main button,main input,main select,main details')].map(e=>[e.tagName,e.className,e.getAttribute('aria-label')||e.innerText?.slice(0,65)]),launcher:document.querySelector('.tg-launcher')?.outerHTML,links:[...document.querySelectorAll('head link[rel*=icon]')].map(e=>e.outerHTML)}));results.push({name,...info});await p.screenshot({path:out+'/'+name+'.png'});
+}await writeFile(out+'/inventory.json',JSON.stringify(results,null,2));console.log(JSON.stringify(results));}finally{await b.close()}

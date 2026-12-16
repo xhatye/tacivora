@@ -1,0 +1,11 @@
+id;scenario;vraisemblance_proposee;impact_propose;score_initial;traitement_propose;preuve_locale;preuve_restante;proprietaire;statut
+R01;Accès entre cabinets;3;5;15;Contrôles serveur et exercice cloud multi-comptes;tests/security.test.mjs;Test API cloud dans une base isolée;À désigner;Ouvert
+R02;Compromission d'un compte privilégié;3;5;15;MFA et revue des accès et récupération;Contrôles applicatifs de rôles;Preuves des comptes cloud et postes;À désigner;Ouvert
+R03;Copies inutilisables ou clé perdue;3;5;15;Copie privée chiffrée et exercice de récupération;tests/backup.test.mjs;Copie distante et exercice récent complet;À désigner;Ouvert
+R04;Traitement IA ou transfert non encadré;3;5;15;Revue du DPA et flux et autorisations;shared/real-features-policy.json;Documents applicables aux comptes et garanties de transfert;À désigner;Ouvert
+R05;Effacement incomplet ou réapparition après restauration;3;4;12;Suivi des demandes sur base et comptes et copies;Route de suppression du cabinet;Exercice complet et registre de réapplication des effacements;À désigner;Ouvert
+R06;Information obsolète sur les prestataires;4;3;12;Registre actualisé et propriétaire de revue;Revue du 4 décembre;Validation des services actifs et cohérence des textes publiés;À désigner;Ouvert
+R07;Faille de dépendance ou changement non maîtrisé;3;4;12;Revue des changements et dépendances et corrections;Tests ciblés locaux;Analyse des dépendances et exercice du retour arrière;À désigner;Ouvert
+R08;Indisponibilité ou alerte non reçue;3;4;12;Moniteur extérieur et test de réception et suppléant;server/pilot-readiness.mjs;Preuve d'alerte reçue et continuité opérationnelle;À désigner;Ouvert
+R09;Portée excessive d'un connecteur;3;4;12;Permissions minimales et filtre et révocation;Annexe des outils réels;Exercice OAuth et déconnexion fournisseur;À désigner;Ouvert
+R10;Allégation de certification sans preuve;2;4;8;Validation des communications et vérification du certificat;Aucune certification établie par cette revue;Certificat valide ou retrait de l'allégation;À désigner;Ouvert

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {cp,mkdir,readFile,writeFile,readdir} from 'node:fs/promises';
+import {resolve,join,relative} from 'node:path';
+const base=resolve('artifacts/landing-steps-preview/site'),out=resolve('artifacts/landing-sources-preview/site');
+await mkdir(out,{recursive:true});await cp(base,out,{recursive:true});
+for(const name of ['landing-sources.js','landing-sources.css'])await cp(join('public',name),join(out,name));
+await cp('public/brand/auth-blue-proposal.webp',join(out,'brand/auth-blue-proposal.webp'));
+let html=await readFile(join(base,'index.html'),'utf8');assert.ok(html.includes('/landing-steps.js?v=steps-1'));
+html=html.replace('/landing-steps.js?v=steps-1','/landing-sources.js?v=sources-1').replace('</head>','<link rel="stylesheet" href="/landing-sources.css?v=sources-1"></head>');await writeFile(join(out,'index.html'),html);
+let preserved=0;async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const f=join(dir,e.name);if(e.isDirectory()){await walk(f);continue}const rel=relative(base,f);if(rel==='index.html')continue;assert.ok((await readFile(f)).equals(await readFile(join(out,rel))),rel);preserved++}}await walk(base);
+await writeFile('artifacts/landing-sources-preview/preservation.json',JSON.stringify({baseline:base,preservedBaselineFiles:preserved,changed:['index.html'],added:['landing-sources.js','landing-sources.css','brand/auth-blue-proposal.webp'],authUnchanged:true,aiTerminologyUnchanged:true,previewOnly:true},null,2));console.log(JSON.stringify({out,preservedBaselineFiles:preserved}));

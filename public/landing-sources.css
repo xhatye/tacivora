@@ -1,0 +1,96 @@
+/* Source evidence: use the available width, preserve the animated connector wall. */
+.pv-home.lc-refined .pv-header[data-pv-scroll-header] .pv-nav{background:#efefef;border-color:transparent}
+.pv-home.lc-refined .pv-header[data-pv-scroll-header]::before{background:linear-gradient(#efefef,transparent)}
+.pv-home.lc-refined .lc-layout{display:grid;grid-template-columns:minmax(0,.66fr) minmax(0,1.34fr);gap:36px;align-items:center;margin-top:30px}
+.pv-home.lc-refined .lc-sources{min-width:0;align-self:center}
+.pv-home.lc-refined .lc-sources-caption{font-size:17px;line-height:1.55;color:#24272c;margin:0 0 24px;max-width:28ch}
+.pv-home.lc-refined .lc-sources .lv-source-wall{margin:0}
+.pv-home.lc-refined .lc-sources .lv-wall-label{color:#586271;font-size:10px;letter-spacing:1.3px}
+.pv-home.lc-refined .lc-sources .lv-demo-link{background:transparent;color:#0047ff;padding:0;border:0;border-radius:0;font-size:13px;font-weight:550;margin-top:24px;min-height:36px;justify-content:flex-start;text-decoration:underline;text-underline-offset:4px}
+.pv-home.lc-refined .lc-demo{min-width:0}
+.pv-home.lc-refined .lc-demo .lv-scene-copy{display:none!important}
+.pv-home.lc-refined .lc-demo .lv-stage{display:block;padding:0;min-height:0;border:0;background:transparent}
+.pv-home.lc-refined .lc-demo .lv-tabs{display:flex;gap:22px;align-items:stretch;margin:0 0 16px;padding:0;border-bottom:1px solid #e0e3e8;flex-wrap:nowrap}
+.pv-home.lc-refined .lc-demo .lv-tabs>button{background:transparent;color:#586271;border:0!important;border-radius:0;box-shadow:none;padding:10px 0 12px;min-height:42px;font-size:13px;line-height:1.35;position:relative;overflow:visible}
+.pv-home.lc-refined .lc-demo .lv-tabs>button[aria-selected=true]{background:transparent;color:#0047ff}
+.pv-home.lc-refined .lc-demo .lv-tabs>button[aria-selected=true]::after{content:'';position:absolute;bottom:-1px;left:0;right:0;height:2px;background:#0047ff;border-radius:2px}
+.pv-home.lc-refined .lc-demo .lv-tabs>button:hover{color:#0047ff;background:transparent}
+.pv-home.lc-refined .lc-demo .lv-tabs>button:focus-visible{outline:2px solid #0047ff;outline-offset:4px}
+.pv-home.lc-refined .lc-demo .lv-evidence-canvas{padding:24px;background:#f3f3f1;border-radius:18px;min-height:0;box-shadow:none}
+.pv-home.lc-refined .lc-demo .lv-evidence-canvas>header,.pv-home.lc-refined .lc-demo .lv-evidence-canvas>header>span{color:#586271;font-size:11px}
+.pv-home.lc-refined .lc-demo .lv-evidence-question{background:transparent;border:0;border-radius:0;padding:0;margin:20px 0}
+.pv-home.lc-refined .lc-demo .lv-evidence-question>span{font-size:9px;color:#586271;letter-spacing:1.1px}
+.pv-home.lc-refined .lc-demo .lv-evidence-question h4{font-size:clamp(21px,1.8vw,28px);line-height:1.2;letter-spacing:-.035em;color:#24272c;margin-top:10px;max-width:none}
+.pv-home.lc-refined .lc-demo .lv-demo-answer{min-height:0;color:#24272c}
+.pv-home.lc-refined .lc-demo .lv-demo-answer>p{font-size:13px;line-height:1.65;color:#586271;margin-top:16px;max-width:none}
+.pv-home.lc-refined .lc-demo .lv-evidence-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;width:100%}
+.pv-home.lc-refined .lc-demo .lv-evidence{display:flex;align-items:center;gap:12px;width:auto;min-width:0;margin:0;padding:16px;background:#fff;border:1px solid #e1e4e9;border-radius:12px;box-shadow:none}
+.pv-home.lc-refined .lc-demo .lv-evidence>div{min-width:0}
+.pv-home.lc-refined .lc-demo .lv-evidence img{width:24px;height:24px;flex:none}
+.pv-home.lc-refined .lc-demo .lv-evidence small{font-size:9px;line-height:1.5;color:#586271;letter-spacing:.6px}
+.pv-home.lc-refined .lc-demo .lv-evidence p{font-size:13px;line-height:1.5;color:#24272c;margin-top:7px}
+.pv-home.lc-refined .lc-demo .lv-source-button{display:flex;align-items:center;gap:12px;width:100%;max-width:none;margin:20px 0 0;padding:14px 16px;min-height:0;border:1px solid #e1e4e9;border-radius:12px;background:#fff;color:#24272c;text-align:left;box-shadow:none}
+.pv-home.lc-refined .lc-demo .lv-source-button>svg{width:18px;height:18px;flex:none}
+.pv-home.lc-refined .lc-demo .lv-source-button>span:first-of-type{flex:1;min-width:0}
+.pv-home.lc-refined .lc-demo .lv-source-button strong{font-size:12px;font-weight:550;color:#24272c;line-height:1.5}
+.pv-home.lc-refined .lc-demo .lv-source-button small{font-size:10px;color:#586271;line-height:1.5;display:block;margin-top:3px}
+.pv-home.lc-refined .lc-demo .lv-source-open{margin-left:auto;font-size:12px;color:#0047ff;flex:none}
+/* Date cards and the uncertainty notice share a row instead of leaving half empty. */
+.pv-home.lc-refined .lc-demo .lv-demo-answer:has(.lv-date-comparison){display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:14px;align-items:stretch}
+.pv-home.lc-refined .lc-demo .lv-date-comparison{display:grid;grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);align-items:stretch;gap:8px;margin:0;width:100%;max-width:none}
+.pv-home.lc-refined .lc-demo .lv-date-comparison>div{width:auto;min-width:0;padding:16px 12px;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px 8px;align-content:center;background:#fff;border:1px solid #e1e4e9;border-radius:12px}
+.pv-home.lc-refined .lc-demo .lv-date-comparison img{width:24px;height:24px;object-fit:contain;grid-row:1/3;align-self:center;margin:0}
+.pv-home.lc-refined .lc-demo .lv-date-comparison small{font-size:10px;color:#586271;line-height:1.4;margin:0}
+.pv-home.lc-refined .lc-demo .lv-date-comparison strong{font-size:21px;line-height:1.1;color:#24272c;font-weight:500;letter-spacing:-.035em;white-space:nowrap}
+.pv-home.lc-refined .lc-demo .lv-date-comparison>span{color:#0047ff;font-size:16px;display:grid;place-items:center}
+.pv-home.lc-refined .lc-demo .lv-evidence-alert{padding:14px;background:#e8efff;border:0;border-radius:12px;margin:0;align-self:stretch}
+.pv-home.lc-refined .lc-demo .lv-evidence-alert>span{display:inline-block;background:transparent;color:#0047ff;font-size:10px;border:0;padding:0;margin:0 0 8px;font-weight:600}
+.pv-home.lc-refined .lc-demo .lv-evidence-alert p{font-size:12px;line-height:1.55;color:#344b79;margin:0}
+.pv-home.lc-refined .lc-demo .lv-demo-answer:has(.lv-date-comparison)>p{grid-column:1/-1;margin:0}
+/* Readable source excerpts occupy both columns, including the expanded context. */
+.pv-home.lc-refined .lc-demo .lv-demo-answer:has(>.lv-reading),.pv-home.lc-refined .lc-demo .lv-source-excerpt:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
+.pv-home.lc-refined .lc-demo .lv-source-excerpt{margin-top:16px;padding:0;border:0;background:transparent}
+.pv-home.lc-refined .lc-demo .lv-source-excerpt>span{grid-column:1/-1;color:#586271;font-size:9px;letter-spacing:1px}
+.pv-home.lc-refined .lc-demo .lv-reading{width:auto;max-width:none;min-width:0;margin:0;padding:18px;background:#fff;border:1px solid #e1e4e9;border-radius:12px;box-shadow:none;color:#24272c}
+.pv-home.lc-refined .lc-demo .lv-reading>header{display:flex;gap:10px;align-items:center;color:#24272c;font-size:12px;line-height:1.4;margin-bottom:14px}
+.pv-home.lc-refined .lc-demo .lv-reading>header>span{color:#24272c}
+.pv-home.lc-refined .lc-demo .lv-reading>header small{display:block;color:#586271;font-size:10px;line-height:1.5;margin-top:4px}
+.pv-home.lc-refined .lc-demo .lv-reading>header img{width:24px;height:24px;flex:none;object-fit:contain}
+.pv-home.lc-refined .lc-demo .lv-reading blockquote{margin:0;color:#586271;font-size:13px;line-height:1.65;padding:0;border:0}
+.pv-home.lc-refined .lc-demo .lv-reading mark{background:#e2ebff;color:#18326c;padding:1px 2px}
+/* Reuse the provider logo assets from the scrolling connector wall. */
+.pv-home.lc-refined .lc-ai-tools{display:flex;flex-wrap:wrap;gap:10px 16px;margin:0 0 16px}
+.pv-home.lc-refined .lc-ai-tools>span{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:500;line-height:1.4;color:#24272c}
+.pv-home.lc-refined .lc-ai-tools img{width:22px;height:22px;object-fit:contain;flex:none}
+.pv-home.lc-refined .lc-ai-summary{display:block}
+/* QR quiet space stays inside the image. Remove only the surrounding UI borders. */
+.pv-home.lc-refined .pv-footer .lt-footer-utilities{align-items:flex-start!important}
+.pv-home.lc-refined .pv-footer .lt-footer-mobile{border:0;background:transparent;box-shadow:none;padding:0;margin:0!important;gap:8px}
+.pv-home.lc-refined .pv-footer .lt-footer-mobile img{padding:0!important;border:0!important;border-radius:0!important;background:transparent;box-shadow:none;box-sizing:border-box}
+.pv-home.lc-refined .pv-footer .lt-footer-mobile>span{border:0;background:transparent;box-shadow:none;padding:0;min-height:0;border-radius:0;width:114px;font-size:11px;line-height:1.4;color:#586271;justify-content:flex-start}
+.pv-home.lc-refined .pv-footer .lt-footer-utilities .lt-footer-guide{margin-top:26px!important;align-self:flex-start}
+@media(max-width:1100px){
+ .pv-home.lc-refined .lc-layout{grid-template-columns:minmax(0,1fr);gap:26px}
+ .pv-home.lc-refined .lc-sources-caption{font-size:16px;margin-bottom:16px;max-width:none}
+ .pv-home.lc-refined .lc-sources .lv-demo-link{margin-top:12px}
+}
+@media(max-width:600px){
+ .pv-home.lc-refined .lc-layout{margin-top:22px;gap:22px}
+ .pv-home.lc-refined .lc-demo .lv-tabs{gap:16px;margin-bottom:14px}
+ .pv-home.lc-refined .lc-demo .lv-tabs>button{font-size:12px}
+ .pv-home.lc-refined .lc-demo .lv-evidence-canvas{padding:18px}
+ .pv-home.lc-refined .lc-demo .lv-evidence-question{margin:18px 0}
+ .pv-home.lc-refined .lc-demo .lv-evidence-question h4{font-size:23px}
+ .pv-home.lc-refined .lc-demo .lv-evidence-stack,.pv-home.lc-refined .lc-demo .lv-demo-answer:has(>.lv-reading),.pv-home.lc-refined .lc-demo .lv-source-excerpt:not([hidden]){grid-template-columns:minmax(0,1fr)}
+ .pv-home.lc-refined .lc-demo .lv-demo-answer:has(.lv-date-comparison){grid-template-columns:minmax(0,1fr);gap:12px}
+ .pv-home.lc-refined .lc-demo .lv-date-comparison{grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);gap:8px}
+ .pv-home.lc-refined .lc-demo .lv-date-comparison>div{display:flex;flex-direction:column;align-items:flex-start;padding:14px;gap:8px}
+ .pv-home.lc-refined .lc-demo .lv-date-comparison strong{font-size:23px}
+ .pv-home.lc-refined .lc-demo .lv-source-button{padding:14px 12px;gap:8px}
+ .pv-home.lc-refined .lc-demo .lv-source-button strong{font-size:11px}
+ .pv-home.lc-refined .lc-demo .lv-source-button small{font-size:9px}
+ .pv-home.lc-refined .lc-demo .lv-source-open{font-size:11px}
+ .pv-home.lc-refined .lc-ai-tools{gap:10px 12px}
+ .pv-home.lc-refined .lc-ai-tools>span{font-size:12px}
+ .pv-home.lc-refined .lc-ai-tools img{width:20px;height:20px}
+}

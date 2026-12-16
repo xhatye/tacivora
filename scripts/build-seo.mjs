@@ -9,9 +9,9 @@ const origin='https://www.tacivora.com',dir=path.resolve(process.env.TACIVORA_BU
 const temporary=path.join(dir,'.seo-render.mjs');
 await build({entryPoints:['src/seo-entry.tsx'],outfile:temporary,bundle:true,platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},jsx:'automatic',define:{'import.meta.env.VITE_TACIVORA_EDGE_URL':JSON.stringify(process.env.VITE_TACIVORA_EDGE_URL||'')}});
 try{
- const {renderPublic,guides}=await import(pathToFileURL(temporary).href);
+ const {renderPublic,guides,auditGuides}=await import(pathToFileURL(temporary).href);
  const pages=[
-  {path:'/',title:'Tacivora — Logiciel de passation pour cabinets comptables',description:'Logiciel de passation pour cabinets comptables : documentez les dossiers, faites valider les fiches et recherchez les consignes avec leurs sources. Démo sans compte.'},
+  {path:'/',title:'Tacivora — Suivi des dossiers et passations en cabinet comptable',description:'Reliez les consignes, les justificatifs et les responsables de chaque dossier. Préparez la relève en cabinet comptable et explorez la démo sans compte.'},
   {path:'/tarifs',title:'Tarifs du logiciel de passation comptable | Tacivora',description:'Comparez les abonnements Tacivora à 149 € et 299 € par mois et par cabinet. Retrouvez les utilisateurs, passations et dossiers inclus.'},
   {path:'/securite',title:'Sécurité et accès aux dossiers du cabinet | Tacivora',description:'Comprenez les protections de Tacivora : comptes vérifiés, accès par dossier, validation humaine, sources et export des données du cabinet.'},
   {path:'/aide',title:'Centre d’aide Tacivora | Passations, reprise TVA et accès',description:'Trouvez les étapes pour préparer une passation, reprendre un portefeuille TVA, inviter vos collègues et gérer l’accès aux dossiers dans Tacivora.'},
@@ -19,6 +19,7 @@ try{
   {path:'/contact',title:'Contact et assistance | Tacivora',description:'Contactez Tacivora pour découvrir le logiciel de passation, préparer un essai en équipe ou poser une question sur vos données.'},
   {path:'/pilote',title:'Préparer un essai en équipe au cabinet | Tacivora',description:'Préparez un essai Tacivora de 14 jours sur des dossiers fictifs : une passation, jusqu’à trois dossiers et un bilan avec votre équipe.'},
   {path:'/ressources',title:'Guides de passation en cabinet comptable | Tacivora',description:'Guides pratiques et checklist pour transmettre un dossier comptable, préparer une absence et accompagner la reprise par un nouveau collaborateur.'},
+  ...auditGuides.map(g=>({path:'/ressources/'+g.slug,title:g.title+' | Tacivora',description:g.intro,guide:g})),
   ...guides.map(g=>({path:'/ressources/'+g.slug,title:g.title+' | Tacivora',description:g.description,guide:g})),
   {path:'/confidentialite',title:'Confidentialité et traitement des données | Tacivora',description:'Les informations relatives aux données, aux prestataires et au stockage de Tacivora.',noindex:true},
   {path:'/accord-traitement',title:'Accord de traitement des données du cabinet | Tacivora',description:'Périmètre documentaire, confidentialité, prestataires et acceptation de l’accord de traitement Tacivora.',noindex:true},

@@ -1,0 +1,17 @@
+# Intérêts légitimes — examen de nécessité et de mise en balance
+
+4 décembre 2026. Responsable : exploitant de Tacivora. Périmètre des finalités propres ; le cabinet détermine séparément les bases légales des dossiers traités pour lui. Réexamen avant changement de finalité ou de données. Le fondement contractuel reste utilisé lorsque la personne est elle-même partie au contrat ; il n'est pas transposé à tous les salariés du client.
+
+| Finalité | Intérêt et nécessité | Attentes et risques | Garanties / conclusion pour le périmètre décrit |
+| --- | --- | --- | --- |
+| Fournir un espace aux utilisateurs salariés du cabinet | Permettre l'accès demandé par l'organisation, attribuer les rôles et protéger chaque dossier. Identifiant, e-mail professionnel et appartenance sont nécessaires ; pas de profil social ou de suivi commercial | La personne peut raisonnablement attendre un compte professionnel pour collaborer, mais pas une surveillance de sa performance | Information dans la notice, accès limités, retrait des habilitations au départ, droits et opposition examinés. L'intérêt est proportionné pour l'accès professionnel limité ; réexaminer toute surveillance ou donnée supplémentaire |
+| Sécuriser le service | Prévenir les abus, accès non autorisés et double traitement ; comptes, événements et compteurs minimaux nécessaires | Un refus d'accès ou une empreinte technique affecte l'utilisateur ; ne pas assimiler empreinte hachée à donnée anonyme | Contrôles bornés, compteurs expirés purgés, journal limité à 180 jours via nettoyage, pas de contenu des prompts dans les logs, pas de profil publicitaire. Les protections anti-abus de Clerk requièrent des métadonnées de connexion et navigateur ; ne pas leur donner une finalité marketing |
+| Répondre aux questions générales | Informer sur Tacivora et répondre à une sollicitation ; texte de la demande et moyen de réponse nécessaires | L'utilisateur attend une réponse mais peut saisir des données excessives, notamment dans le chat | Contact explicite et information sur le chat, pas d'accès aux cabinets, contexte limité, pas de compte public de conversation, pas de réutilisation marketing. Courriels clos revus et supprimés selon la politique ; droit d'opposition examiné |
+
+La sécurité et la réponse aux demandes ne nécessitent ni pixels publicitaires ni analyse comportementale facultative. Le contrôle navigateur du 4 décembre sur accueil, démonstration, connexion, inscription et notice n'a identifié aucun hôte parmi les traceurs facultatifs recherchés. Ce contrôle ne prouve pas l'absence de tout traitement chez les fournisseurs ; leurs finalités propres sont décrites par leurs notices.
+
+Les personnes peuvent contacter `contact@tacivora.com` et exercer leurs droits selon leur situation. Une opposition n'est pas rejetée automatiquement : apprécier les motifs et les conséquences, rechercher une solution moins intrusive et motiver la décision selon l'article 21. Les droits ne sont pas payants par défaut.
+
+Limite : cette analyse doit être confrontée aux usages réels lors de l'ouverture des premiers cabinets et aux réclamations reçues. Aucun intérêt légitime de prospection, vente de données ou profilage n'est créé par ce document.
+
+Sources : [RGPD — article 6](https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2), [RGPD — article 21](https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre3).

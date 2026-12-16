@@ -23,3 +23,11 @@ artifacts/supabase-edge/
 artifacts/cloudflare-release/
 artifacts/cloudflare-cache-*/
 artifacts/gemini-relay-deploy/
+
+.wrangler/
+.dev.vars
+.dev.vars.*
+artifacts/
+commercial/
+.agents/
+.codex/

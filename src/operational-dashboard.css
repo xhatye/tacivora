@@ -1,0 +1,47 @@
+.ops-board {display:grid;gap:var(--op-5);min-width:0;color:var(--op-ink);font-size:var(--op-sm);line-height:1.45;container-type:inline-size}
+.ops-board .ops-head,.ops-board .ops-layout header {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ops-board .ops-head {justify-content:space-between}
+.ops-board .ops-head h1 {margin:0;font-size:var(--op-title);letter-spacing:-.04em;font-weight:600;line-height:1.2;color:inherit}
+.ops-board .ops-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(232px,28%);align-items:start;gap:24px}
+.ops-board .ops-layout h2 {margin:0 auto 0 0;font-size:16px;font-weight:600;line-height:1.4;letter-spacing:-.02em;color:inherit}
+.ops-layout h2 span {font-weight:500;color:var(--op-muted);font-variant-numeric:tabular-nums;margin-left:6px}
+.ops-board :is(.ops-ledger,.ops-dates,.ops-side section,.ops-calendar) {min-width:0;background:var(--op-paper);border:1px solid var(--op-line);border-radius:var(--op-radius)}
+.ops-board .ops-ledger header {padding:16px 18px;gap:8px}
+.ops-ledger .ops-search {position:relative;display:flex;align-items:center;flex:1 1 165px;max-width:230px;margin:0}
+.ops-search svg {position:absolute;left:10px;color:var(--op-muted)}
+.app-shell .ops-ledger :is(input,select) {border:1px solid var(--op-line);color:var(--op-ink);background:var(--op-paper);padding:8px 10px;min-height:38px;height:auto;font-size:13px;border-radius:6px;min-width:0;box-shadow:none}
+.app-shell .ops-ledger select {width:auto;max-width:170px}
+.app-shell .ops-ledger input {width:100%;padding-left:32px}
+.ops-board .ops-ledger ul,.ops-board .ops-ledger li {margin:0;padding:0;list-style:none}
+.ops-board .ops-ledger :is(.ops-row,.ops-labels) {width:100%;display:grid;grid-template-columns:minmax(0,1fr) 22% 105px;align-items:center;gap:16px;background:none;border:0;border-top:1px solid var(--op-line);border-radius:0;text-align:left;white-space:normal;color:var(--op-muted);padding:15px 18px;font-size:13px;line-height:1.45;overflow-wrap:anywhere;letter-spacing:normal}
+.ops-board .ops-ledger .ops-labels {font-size:12px;font-weight:540;padding-block:9px;background:var(--op-base)}
+.ops-ledger :is(.ops-row,.ops-labels)>span:last-child {text-align:right;font-variant-numeric:tabular-nums}
+.ops-board .ops-layout strong {display:block;color:var(--op-ink);font-size:14px;font-weight:580;line-height:1.45;margin-block:2px}
+.ops-row small {display:block;font-size:12px;font-weight:540;color:var(--op-accent)}
+.ops-row>span:last-child small {color:inherit}
+.ops-board .ops-layout [data-risk=true] {color:var(--op-risk)}
+.ops-board .ops-layout button {cursor:pointer}
+.ops-board .ops-layout button:hover {background-color:var(--op-tint)}
+.ops-board .ops-side {display:grid;gap:16px;min-width:0}
+.ops-board .ops-side section {padding:16px 18px 4px;overflow-wrap:anywhere}
+.ops-board .ops-side section>button,.ops-board .ops-side section>div,.ops-board .ops-side p {display:grid;text-align:left;color:var(--op-muted);background:none;width:100%;gap:3px;padding:13px 0;margin:0;font-size:13px;line-height:1.45;white-space:normal;border:none;border-top:1px solid var(--op-line);border-radius:0;overflow-wrap:anywhere}
+.ops-board .ops-side section>:first-child {margin-bottom:12px}
+.ops-board :is(.ops-more,.ops-empty button,.ops-side header button) {background:none;border:0;padding:4px;color:var(--op-accent);font-size:13px;font-weight:570}
+.ops-board .ops-empty {text-align:center;padding:48px 16px}
+.ops-board .ops-more {width:100%;padding:14px;border-top:1px solid var(--op-line)}
+.ops-board .ops-calendar,.ops-board .ops-dates summary {padding:14px 18px;color:var(--op-accent);font-weight:550;cursor:pointer}
+.ops-board .ops-dates[open] {padding-bottom:16px}
+@container(max-width:835px){
+ .ops-board .ops-layout {grid-template-columns:minmax(0,1fr)}
+ .ops-board .ops-side {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ops-board .ops-calendar {grid-column:1/-1}
+}
+@container(max-width:590px){
+ .ops-board .ops-side {grid-template-columns:minmax(0,1fr)}
+ .ops-board .ops-ledger .ops-labels {display:none}
+ .ops-board .ops-ledger .ops-row {grid-template-columns:1fr auto;gap:8px;padding:16px}
+ .ops-board .ops-row>span:first-child {grid-column:1/-1}
+ .ops-board .ops-ledger h2 {width:100%;margin-bottom:6px}
+ .ops-board .ops-ledger .ops-search,.app-shell .ops-ledger select {width:100%;max-width:none;flex-basis:100%}
+ .app-shell .ops-ledger :is(input,select) {font-size:16px;min-height:44px}
+}

@@ -1,3 +1,5 @@
+import {knowledgeMetrics} from './business-metrics.mjs';
+import {registerBusinessAudit} from './business-audit.mjs';
 import {registerRealFeatures} from './feature-access.mjs';
 import {visibleTaskEvidence} from '../shared/task-evidence.mjs';
 import {cardBody} from '../shared/card-content.mjs';
@@ -18,10 +20,11 @@ import {answerFromSources} from './documentary.mjs';
 import {BLOCKS} from './seed.mjs';
 import {registerAiRoutes,aiState} from './ai-routes.mjs';
 import {registerPublicAi} from './public-ai.mjs';
-import {cabinetAiUsage,publicAiUsage} from './ai-usage.mjs';
+import {cabinetAiUsage,publicAiUsage,reservePublicAi} from './ai-usage.mjs';
 import {cronAuthorized,runOffsiteBackup,backupStatus,operationsStatus} from './offsite-backup.mjs';
 import {monitorAuthorized,readiness} from './pilot-readiness.mjs';
 import {maintainTenant} from './retention.mjs';
+import {exportCabinetRecords} from './privacy-export.mjs';
 
 export const digest=value=>createHash('sha256').update(value).digest('hex');
 const origin=()=>process.env.APP_ORIGIN||'https://tacivora.vercel.app';
@@ -59,7 +62,10 @@ async function cabinetAccess(store,tenant){
 }
 export function createCloudApp({authenticate,resolveIdentity=identity,sendInvitation,verifyRecentAuthentication=recentAuthentication,aiModel,aiBudgetNamespace}={}){
  const app=express();app.disable('x-powered-by');
- const billing=createBilling({tenantWork});billing.registerWebhook(app);
+ const billing=createBilling({tenantWork,packAccessReady:async()=>{
+  if(process.env.TACIVORA_DOCUMENTARY_LAUNCH!=='true')return false;
+  return (await cabinetReadiness()).access==='subscription-required';
+ }});billing.registerWebhook(app);
  app.use((req,res,next)=>{res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'});if(!['GET','HEAD'].includes(req.method)){const allowed=[origin(),...(process.env.NODE_ENV!=='production'?['http://localhost:5173','http://127.0.0.1:5173']:[])];if(!req.headers.origin||!allowed.includes(req.headers.origin))return res.status(403).json({error:'Origine non autorisée.'})}next()});
  app.use(express.json({limit:'2mb'}));
  app.get('/api/internal/backup',async(req,res)=>{if(!cronAuthorized(req.headers.authorization))return res.status(401).json({error:'Accès non autorisé.'});try{res.json(await runOffsiteBackup())}catch{res.status(503).json({error:'Sauvegarde non aboutie ; intervention nécessaire.'})}});
@@ -72,20 +78,29 @@ export function createCloudApp({authenticate,resolveIdentity=identity,sendInvita
    const [backup,operations]=await Promise.all([backupStatus(),operationsStatus()]);
    const report=readiness({backup,operations,activeAgreementHash:AGREEMENT_HASH});
    const ok=report.checks.find(check=>check.id==='backup').ready;
-   res.status(ok?200:503).json({ok,service:'available',backup:ok?'recent':'needs-attention',documentaryIntake:report.access==='subscription-required'?'open':'closed'});
+   res.status(ok?200:503).json({ok,service:'available',backup:ok?'recent':'needs-attention',documentaryIntake:report.access==='subscription-required'?'open':'closed',launch:{packEnabled:process.env.TACIVORA_PASSATION_PACK==='true',packPriceConfigured:Boolean(process.env.STRIPE_PRICE_PACK_PASSATION),documentaryEnabled:process.env.TACIVORA_DOCUMENTARY_LAUNCH==='true',pending:report.checks.filter(c=>!c.ready&&!['contracts','payment','approval'].includes(c.id)).map(c=>c.id)}});
   }catch{res.status(503).json({ok:false,service:'needs-attention'})}
  });
  app.post('/api/invitations/preview',async(req,res)=>{await limited('invite-preview:'+(req.headers['x-forwarded-for']||req.socket.remoteAddress),30);const token=text(req.body.token,100);const row=(await database().query('select i.*,t.name as cabinet from tacivora_private.invitations i join tacivora_private.tenants t on t.id=i.tenant where token_hash=$1',[digest(token)])).rows[0];activeInvite(row);res.json({cabinet:row.cabinet,role:row.role,expires:row.expires,emailHint:row.email.replace(/^(.).+(@.*)$/,'$1…$2')})});
- registerPublicAi(app,{limited});
+ registerBusinessAudit(app,{database,transaction,limited});
+ billing.registerPublicOffers(app);
+ registerPublicAi(app,{limited,reserveQuota:(ip,scope)=>reservePublicAi(database(),ip,scope)});
  app.get('/api/public/ai-usage',async(req,res)=>{
   const ip=req.headers['x-tacivora-client-ip']||req.socket.remoteAddress||'unknown';
-  res.set('Cache-Control','no-store').json(await publicAiUsage(database(),ip));
+  const scope=req.query.scope??'dossier';if(!['dossier','general','voice'].includes(scope))fail('Périmètre IA inconnu.');
+  res.set('Cache-Control','no-store').json(await publicAiUsage(database(),ip,new Date(),scope));
  });
  app.use('/api',async(req,res,next)=>{let userId;try{if(authenticate)userId=await authenticate(req);else{const request=new Request(origin()+req.originalUrl,{method:req.method,headers:new Headers(Object.entries(req.headers).filter(([,v])=>typeof v==='string'))});const result=await clerk().authenticateRequest(request,{authorizedParties:[origin(),...(process.env.NODE_ENV!=='production'?['http://localhost:5173','http://127.0.0.1:5173']:[])]});const auth=result.toAuth();userId=auth?.userId;req.accountSessionId=auth?.sessionId}}catch{return res.status(401).json({error:'Votre session est invalide ou a expiré. Reconnectez-vous.'})}if(!userId)return res.status(401).json({error:'Connectez-vous pour accéder à votre cabinet.'});req.accountId=userId;if(req.method!=='GET')await limited('write:'+userId,120);next()});
  app.get('/api/ai/usage',async(req,res)=>{
-  const usage=await tenantWork(req.accountId,(db,_store,user)=>cabinetAiUsage(db,user.tenant,aiBudgetNamespace));
+  const usage=await tenantWork(req.accountId,(db,store,user)=>cabinetAiUsage(db,user.tenant,aiBudgetNamespace,new Date(),store));
   res.set('Cache-Control','no-store').json(usage);
  });
+ app.get('/api/business/knowledge',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{
+  requireRole(user,['admin']);
+  const tenant=(await db.query('select created from tacivora_private.tenants where id=$1',[user.tenant])).rows[0];
+  const [cards,campaigns,clients]=await Promise.all(['cards','campaigns','clients'].map(kind=>store.list(kind,user.tenant)));
+  return knowledgeMetrics({tenant,cards,campaigns,clients});
+ })));
  billing.registerRoutes(app);
  registerPilotReview(app,{tenantWork});
  registerDataAgreement(app,{tenantWork});
@@ -153,7 +168,7 @@ export function createCloudApp({authenticate,resolveIdentity=identity,sendInvita
  app.post('/api/clients/:id/points',async(req,res)=>res.status(201).json(await tenantWork(req.accountId,async(db,store,user)=>{await checkAccess(store,user,req.params.id);return store.put('points',user.tenant,req.params.id,{title:text(req.body.title,500),owner:text(req.body.owner||'À attribuer',100),due:req.body.due||null,status:'open'})})));
  app.patch('/api/points/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin','manager','contributor']);const point=await checkAccess(store,user,req.params.id,'points');return store.update(point,req.body.version,{...payload(point),status:req.body.status==='closed'?'closed':'open'})})));
  app.get('/api/clients/:id/export',async(req,res)=>{const result=await tenantWork(req.accountId,async(db,store,user)=>{const client=await checkAccess(store,user,req.params.id);const cards=(await store.list('cards',user.tenant)).filter(c=>c.client===client.id&&c.status==='published'&&!c.invalidated).map(({history,inputHash,...safe})=>safe),tasks=(await store.list('tasks',user.tenant)).filter(c=>c.client===client.id),points=(await store.list('points',user.tenant)).filter(c=>c.client===client.id);await store.audit(user,'Dossier exporté',client.name);return {product:'Tacivora',exportedAt:new Date().toISOString(),client:client.name,cards,tasks,points}});const format=req.query.format||'md';if(format==='json')return res.json(result);if(format==='pdf'){const{PDFDocument,StandardFonts}=await import('pdf-lib');const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);let page=doc.addPage(),y=790;const write=(value,size=11)=>{for(const line of String(value).replace(/[^\x20-\x7e\xa0-\xff\n]/g,' ').match(/.{1,85}(?:\s|$)|.{1,85}/g)||[]){if(y<48){page=doc.addPage();y=790}page.drawText(line.trim(),{x:48,y,size,font});y-=size+8}};write(result.client,20);for(const c of result.cards){write(c.title,14);write(c.content);write('Sources : '+c.sourceIds.join(', '),8)}res.type('application/pdf');return res.send(Buffer.from(await doc.save()))}res.type('text/markdown').send(`# ${result.client}\n\n${result.cards.map(c=>`## ${c.title}\n\n${c.content}\n\nSources : ${c.sourceIds.join(', ')}`).join('\n\n')}\n\n## Actions\n${result.tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}`)});
- app.get('/api/cabinet/export',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);const cabinet=(await db.query('select id,name,description,onboarding_step,created from tacivora_private.tenants where id=$1',[user.tenant])).rows[0],members=(await db.query('select * from tacivora_private.members where tenant=$1 order by created',[user.tenant])).rows.map(publicMember),records=(await db.query('select id,kind,tenant,client,version,payload,created,updated from tacivora_private.records where tenant=$1 order by created,id',[user.tenant])).rows,invitations=(await db.query('select * from tacivora_private.invitations where tenant=$1',[user.tenant])).rows.map(inviteSafe);await store.audit(user,'Cabinet exporté','Export complet');return {format:'tacivora-cabinet-v1',exportedAt:new Date().toISOString(),cabinet,members,records,invitations}})));
+ app.get('/api/cabinet/export',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);const cabinet=(await db.query('select id,name,description,onboarding_step,created from tacivora_private.tenants where id=$1',[user.tenant])).rows[0],members=(await db.query('select * from tacivora_private.members where tenant=$1 order by created',[user.tenant])).rows.map(publicMember),records=exportCabinetRecords((await db.query('select id,kind,tenant,client,version,payload,created,updated from tacivora_private.records where tenant=$1 order by created,id',[user.tenant])).rows),invitations=(await db.query('select * from tacivora_private.invitations where tenant=$1',[user.tenant])).rows.map(inviteSafe);await store.audit(user,'Cabinet exporté','Export complet');return {format:'tacivora-cabinet-v1',exportedAt:new Date().toISOString(),cabinet,members,records,invitations}})));
  app.delete('/api/cabinet',async(req,res)=>{if(req.body.acknowledged!==true)fail('Confirmez explicitement l’effacement de cet espace.');const result=await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);await billing.ensureDeletable(store,user);const tenant=(await db.query('select id,name from tacivora_private.tenants where id=$1',[user.tenant])).rows[0];if(req.body.cabinetName!==tenant.name)fail('Le nom du cabinet ne correspond pas.');if(!await verifyRecentAuthentication(req))fail('Déconnectez-vous puis reconnectez-vous avant cet effacement. Une connexion de moins de dix minutes est nécessaire.',403);await db.query('delete from tacivora_private.records where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.invitations where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.members where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.tenants where id=$1',[user.tenant]);return {ok:true,accountDeleted:false,scope:'active_cabinet_database'}});res.json(result)});
  app.use('/api',(req,res)=>res.status(404).json({error:'Route introuvable.'}));
  app.use((error,req,res,next)=>{if(res.headersSent)return next(error);if(error.code==='23505')return res.status(409).json({error:'Ce compte ou ce contenu existe déjà.'});res.status(error.status||500).json({error:error.status?error.message:'Le service ne peut pas traiter cette demande. Réessayez dans quelques instants.',...(error.status===429&&error.retryAt?{retryAt:error.retryAt}:{})})});

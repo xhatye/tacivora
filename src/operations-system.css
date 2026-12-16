@@ -1,0 +1,57 @@
+/* Tacivora — shared primitives. Themes inherit through dialogs and panels. */
+:root {
+ --op-paper:#fff; --op-base:#f6f8fb; --op-ink:#121e33; --op-muted:#53637a;
+ --op-line:#dce2ea; --op-accent:#124fe2; --op-tint:#edf3ff;
+ --op-good:#137058; --op-risk:#a43822; --op-wait:#8a580a;
+ --op-xs:12px; --op-sm:14px; --op-body:16px; --op-title:clamp(23px,2.1vw,32px);
+ --op-1:4px; --op-2:8px; --op-3:12px; --op-4:16px; --op-5:24px; --op-6:32px;
+ --op-radius:8px; --op-wide:min(1248px,calc(100% - clamp(40px,10vw,144px)));
+ --op-lift:0 12px 40px rgb(22 38 62 / .10),0 2px 6px rgb(22 38 62 / .04);
+ --op-transition:160ms cubic-bezier(.2,.6,.35,1);
+}
+[data-theme=dark] {
+ --op-base:#191a1c; --op-paper:#212225; --op-ink:#f3f5f8; --op-muted:#b6bcc6;
+ --op-line:#393c42; --op-accent:#92b6ff; --op-tint:#243552;
+ --op-good:#78d5ba; --op-risk:#ff9b86; --op-wait:#f5c276;
+}
+.tv-site.pv-site, .tv-site :is(.tv-header,.tv-footer) {
+ --tv-blue:var(--op-accent); --tv-ink:var(--op-ink); --tv-muted:var(--op-muted);
+ --tv-paper:var(--op-base); --tv-rule:var(--op-line); --tv-ice:var(--op-tint);
+}
+.tv-site .tv-wrap {width:var(--op-wide)}
+.tv-site .tv-header {background:var(--op-paper);backdrop-filter:none}
+.tv-site .tv-header .tv-button-small {min-height:40px;padding:8px 14px}
+.tv-site .tv-dropdown,.tv-site .tv-mobile-menu {box-shadow:var(--op-lift);border-radius:var(--op-radius)}
+.tv-site .tv-footer {border-top:1px solid var(--op-line);background:var(--op-base)}
+.tv-site .tv-footer .tv-footer-grid nav h2 {font-size:15px;font-weight:630;line-height:1.35;letter-spacing:-.015em;margin-bottom:6px;color:var(--op-ink)}
+.tv-site .tv-footer .tv-footer-grid nav a {font-size:14px;line-height:1.5;color:var(--op-muted)}
+.tv-site .tv-footer .tv-footer-grid nav a:hover {color:var(--op-accent);text-decoration:underline;text-underline-offset:3px}
+.tv-site.tv-subpage .tv-public-content {background:var(--op-paper);color:var(--op-ink)}
+.tv-site.tv-subpage .tv-public-content h1 {font-size:clamp(34px,4.2vw,62px);letter-spacing:-.05em;line-height:1.07;text-wrap:balance}
+.tv-site.tv-subpage .tv-public-content h2 {text-wrap:balance}
+.tv-site.tv-subpage .tv-public-content :where(table,article,aside,details){border-radius:var(--op-radius)}
+.tv-site.tv-subpage .tv-public-content :where(th,td){font-variant-numeric:tabular-nums}
+.tv-site.tv-subpage .tv-public-content :where(p,li){text-wrap:pretty}
+.tv-site .help-center .help-demo :is(h2,p) {color:var(--op-ink)}
+.tv-site.tv-subpage:is([data-public-page=tarifs],[data-public-page=faq],[data-public-page=pilote],[data-public-page=securite]) .tv-public-content {background:var(--op-base)}
+.tv-site.tv-subpage .tv-public-content :is(.public-faq,.pricing-page,.pw-pilot,.security-page) {background:var(--op-base)}
+.tv-site.tv-subpage .pricing-page .pricing-intro {max-width:680px}
+.tv-site.tv-subpage .pricing-page .audit-rate {border-radius:var(--op-radius)}
+.tv-site .public-faq .public-faq-heading {border-bottom:1px solid var(--op-line);padding-bottom:32px}
+:is(.app-shell,.tv-site,.ac-shell,.tc-dialog) :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible {
+ outline:2px solid var(--op-accent);outline-offset:3px
+}
+:where(.app-shell,.tv-site,.ac-shell) :where(button,a,summary,input,textarea,select){
+ transition:color var(--op-transition),background-color var(--op-transition),border-color var(--op-transition),box-shadow var(--op-transition)
+}
+:where(.app-shell,.tv-site,.ac-shell) :where(button:disabled){cursor:not-allowed}
+:is(.app-shell,.tv-site) :where(input,textarea,select,.button,.panel,.toast,[role=dialog],[role=menu],.dropdown-menu){border-radius:var(--op-radius)}
+.app-shell :where([role=dialog],.dropdown-menu,.toast,[role=tooltip]){box-shadow:var(--op-lift)}
+.tv-site .ops-unavailable {display:grid;gap:24px;justify-items:start;padding-block:64px}
+.tv-site .ops-unavailable a {color:var(--op-accent)}
+.op-skeleton {height:112px;background:var(--op-base);border:1px solid var(--op-line);padding:24px;border-radius:var(--op-radius);color:var(--op-muted)}
+.op-skeleton::after {content:"";display:block;margin-top:12px;height:8px;width:62%;background:var(--op-line);box-shadow:0 16px var(--op-line)}
+@media(max-width:700px){:root{--op-wide:calc(100% - 40px)}}
+@media(prefers-reduced-motion:reduce){
+ :is(.tv-site,.app-shell,.ac-shell) * {transition-duration:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
+}

@@ -1,0 +1,134 @@
+/* Agent-first workspace. Neutral surfaces; color belongs to actions and statuses. */
+@font-face{font-family:'Mona Sans';src:url('/fonts/MonaSansVF.woff2') format('woff2');font-weight:200 900;font-display:swap}
+.app-shell.sw-workspace.tc-workbench.agent-workspace{
+ --ui-background:#fafaf9;--ui-surface:#fff;--ui-quiet:#f3f3f2;--ui-hover:#eaeae8;
+ --ui-border:#dededb;--ui-rule:#e9e9e6;--ui-field-border:#d2d2cf;
+ --ui-text:#252524;--ui-secondary:#535350;--ui-muted:#686864;
+ --ui-nav:#f3f3f2;--ui-nav-field:#fff;--ui-nav-border:#dededb;--ui-nav-hover:#eaeae8;
+ --ui-accent:#172cc0;--ui-fill:#172cc0;--ui-fill-hover:#12249e;--ui-accent-bg:#eceefa;--ui-shadow:none;--workspace-grain:none;
+ font-family:'Mona Sans',sans-serif;background:var(--ui-background);color:var(--ui-text);
+}
+.app-shell.sw-workspace.tc-workbench.agent-workspace[data-theme=dark]{
+ --ui-background:#191919;--ui-surface:#222;--ui-quiet:#262626;--ui-hover:#303030;
+ --ui-border:#383838;--ui-rule:#303030;--ui-field-border:#484848;
+ --ui-text:#ededeb;--ui-secondary:#c7c7c2;--ui-muted:#aaa9a4;
+ --ui-nav:#202020;--ui-nav-field:#262626;--ui-nav-border:#383838;--ui-nav-hover:#303030;
+ --ui-accent:#a5b1ff;--ui-fill:#334cdb;--ui-fill-hover:#4059e8;--ui-accent-bg:#2b3045;
+}
+.app-shell.sw-workspace.tc-workbench.agent-workspace :is(.workspace-glyphs,.workspace-glyph-region,.home-search-pattern){display:none!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-plan:before{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace :is(.workspace-main,.workspace-content,.home-search,.assistant-chat,.assistant-layout){background-image:none!important;box-shadow:none!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace :is(.workspace-main,.workspace-content){background:var(--ui-background)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace :is(.sidebar,.topbar){background:var(--ui-nav)!important;background-image:none!important;color:var(--ui-text)!important;box-shadow:none!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar{border-right:1px solid var(--ui-border);padding:24px 16px 16px;width:232px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar :is(.brand,.brand-link,.workspace-switch,.profile,.nav-item,.workspace-help){color:var(--ui-text)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-switch{background:transparent!important;border:0!important;padding:24px 8px;box-shadow:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-switch>svg,.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-switch .workspace-icon{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-switch>div>span{color:var(--ui-muted)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .nav-item{min-height:40px;padding:10px 12px;border:0!important;border-radius:8px;gap:12px;background:transparent!important;font-size:14px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .nav-item:hover,.app-shell.sw-workspace.tc-workbench.agent-workspace .nav-item.active{background:var(--ui-hover)!important;color:var(--ui-text)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .nav-item .product-icon{background:transparent!important;box-shadow:none!important;color:var(--ui-secondary)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .nav-caption,.app-shell.sw-workspace.tc-workbench.agent-workspace .tw-scope,.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar-lower>.nav-item:first-of-type,.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-help{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .desk-nav-group{gap:4px;padding:0;margin:0}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar-lower{margin-top:auto;padding-top:24px;gap:8px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar-lower .profile{background:transparent;border-top:1px solid var(--ui-border);border-radius:0;padding:16px 8px 0;margin-top:8px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar-lower .profile small{color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools{margin-top:24px;color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools>summary{padding:10px 12px;cursor:pointer;font-size:13px;list-style:none;border-radius:8px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools>summary:hover{background:var(--ui-hover)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools>summary::marker{content:''}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools[open]>summary{color:var(--ui-text)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-nav-tools>div{display:grid;gap:4px;margin-top:4px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar{min-height:64px;padding:12px 32px;border-bottom:1px solid var(--ui-rule)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .breadcrumbs{min-width:0;gap:16px;color:var(--ui-secondary)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .breadcrumbs>span,.app-shell.sw-workspace.tc-workbench.agent-workspace .breadcrumbs>.desk-breadcrumb-chevron{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar .desktop-sidebar-toggle{width:32px;padding:6px;min-width:32px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .desktop-sidebar-toggle>span{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar-actions{gap:8px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar .search-trigger{width:32px;min-width:32px;padding:7px;border:0;background:transparent}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar .search-trigger :is(span,kbd){display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar .tw-refresh{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace[data-view=assistant] .topbar-actions>.icon-button:first-child{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-footer{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-content{padding:32px;min-width:0}
+.app-shell.sw-workspace.tc-workbench.agent-workspace[data-view=assistant] .workspace-content{padding:24px 32px 16px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home{width:100%;max-width:1160px;margin:0 auto;min-height:calc(100dvh - 112px);height:auto}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home>.page-heading{margin:0 0 16px;align-items:center;min-height:36px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home>.page-heading h1{font-size:14px;font-weight:550;letter-spacing:0;color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-history-mobile{display:flex;gap:8px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-history-mobile .button{font-size:12px;min-height:32px;padding:6px 10px;background:transparent;border-color:var(--ui-border);color:var(--ui-secondary)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .assistant-layout{display:grid;grid-template-columns:minmax(0,1fr);height:auto;min-height:0;flex:1;background:transparent;border:0;gap:24px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-context-column{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .assistant-chat{display:flex;flex-direction:column;border:0;background:transparent;overflow:visible;min-width:0;min-height:calc(100dvh - 184px)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-messages{padding:16px 0 32px;flex:1;overflow:visible;scrollbar-gutter:auto;width:100%;max-width:800px;margin-inline:auto}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-blank-space{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home.is-empty .assistant-chat{justify-content:center;padding-bottom:48px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home.is-empty .chat-messages{flex:none;height:auto!important;min-height:max-content;max-height:none;overflow:visible;padding:0;margin:0 auto 32px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home.is-empty .chat-welcome{padding:0;text-align:center}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-greeting{margin:0 0 12px;font-size:14px;color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-welcome h2{font-size:clamp(25px,3vw,36px);line-height:1.25;font-weight:500;letter-spacing:-.04em;margin:0;text-wrap:balance;color:var(--ui-text)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-composer{width:100%;max-width:800px;margin:0 auto;padding:0;background:transparent;border:0;position:relative;bottom:auto}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-composer{background:var(--ui-surface)!important;background-image:none!important;border:1px solid var(--ui-field-border)!important;border-radius:20px!important;padding:20px!important;box-shadow:0 2px 6px #00000004!important;min-height:148px;height:auto;gap:16px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-composer:focus-within{border-color:var(--ui-muted)!important;outline:2px solid color-mix(in srgb,var(--ui-accent) 15%,transparent);outline-offset:2px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-composer-field textarea{font-size:16px!important;line-height:1.6!important;padding:0!important;min-height:56px!important;background:transparent!important;color:var(--ui-text)!important;resize:none;border:0;box-shadow:none;outline:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-composer-start,.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-actions{display:flex;align-items:center;gap:4px;min-width:0}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-actions{margin-left:auto}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home :is(.search-composer-tool,.search-sources-trigger,.search-dictate,.search-scope-trigger){height:32px;min-width:32px;padding:7px;background:transparent!important;border:0!important;border-radius:8px;color:var(--ui-muted)!important;box-shadow:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home :is(.search-composer-tool,.search-sources-trigger,.search-dictate,.search-scope-trigger):hover{background:var(--ui-quiet)!important;color:var(--ui-text)!important}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-sources-trigger{display:flex;gap:6px;font-size:12px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .composer-connectors,.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home button[aria-label="Options de recherche"]{display:none}
+.agent-usage-details{display:flex;align-items:center;justify-content:space-between;gap:16px;border-top:1px solid var(--ui-border);padding-top:12px}
+.agent-usage-details .chat-usage-meter{margin:0;padding:0;border:0;background:transparent}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-scope-name{max-width:128px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:12px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-scope-trigger{max-width:170px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-send{height:32px;width:32px;min-width:32px;border-radius:50%;background:var(--ui-fill);border:0;color:#fff;padding:6px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-usage-meter{margin:0;padding:0;background:transparent;border:0;display:flex;flex:0 0 auto}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-usage-trigger{width:32px;height:32px;padding:5px;color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-usage-trigger svg{width:22px;height:22px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-agent-starters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:20px auto 0;max-width:800px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-agent-starters>button{padding:8px 12px;min-height:34px;background:transparent;border:1px solid var(--ui-border);border-radius:9px;color:var(--ui-secondary);font-size:12px;line-height:1.4;white-space:normal}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-agent-starters>button:hover{background:var(--ui-quiet);color:var(--ui-text)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-recent{display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;margin:40px auto 0;font-size:12px;color:var(--ui-muted);max-width:800px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-recent>button{display:flex;gap:6px;align-items:center;background:transparent;border:0;color:var(--ui-secondary);padding:6px;max-width:200px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-recent>button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .sourced-search-note{font-size:11px;line-height:1.5;justify-content:center;margin:16px 0 0;gap:8px;color:var(--ui-muted)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-usage-link{display:none}
+.agent-context-details{display:grid;gap:12px;padding:16px;font-size:13px;color:var(--ui-text)}
+.agent-context-details p{margin:0;line-height:1.5;color:var(--ui-muted)}
+.agent-context-details>span{display:flex;gap:8px;align-items:start;overflow-wrap:anywhere}
+.agent-first-step{text-align:center;margin-top:24px}.agent-first-step>a{font-size:13px;color:var(--ui-accent);text-underline-offset:4px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .assistant-layout.has-citation-preview{grid-template-columns:minmax(0,1fr) minmax(280px,360px)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .citation-preview{position:sticky;top:24px;align-self:start;max-height:calc(100dvh - 112px);overflow:auto;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:12px;padding:24px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-result-arrow,.app-shell.sw-workspace.tc-workbench.agent-workspace .context-source>svg:last-child{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-side-chat .agent-home{height:100%;min-height:0;padding:16px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-side-chat .agent-home .assistant-chat{min-height:0;padding-bottom:16px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-side-chat .agent-home .chat-welcome h2{font-size:24px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-side-chat .agent-home .search-scope-name,.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-side-chat .agent-home .agent-recent{display:none}
+.app-shell.sw-workspace.tc-workbench.agent-workspace :focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+@media(min-width:901px){.app-shell.sw-workspace.tc-workbench.agent-workspace{grid-template-columns:232px minmax(0,1fr)}.app-shell.sw-workspace.tc-workbench.agent-workspace[data-sidebar-hidden=true]{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .sidebar{width:min(300px,85vw)}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .topbar{padding:12px 20px}.app-shell.sw-workspace.tc-workbench.agent-workspace .workspace-content{padding:24px 20px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace[data-view=assistant] .workspace-content{padding:20px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-composer{padding:16px!important}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .assistant-layout.has-citation-preview{grid-template-columns:minmax(0,1fr)}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .citation-preview{position:relative;top:0;max-height:none}
+}
+@media(max-width:540px){
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .topbar{padding:10px 16px}.app-shell.sw-workspace.tc-workbench.agent-workspace .topbar-actions{gap:4px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .topbar-actions .demo-chip{display:none}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace[data-view=assistant] .workspace-content{padding:16px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home>.page-heading{margin-bottom:24px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home>.page-heading h1{font-size:12px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home.is-empty .assistant-chat{min-height:calc(100svh - 176px);padding-bottom:32px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-composer{padding:16px!important;border-radius:16px!important}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-sources-trigger>span,.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-scope-name{display:none}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-controls{gap:0;flex-wrap:nowrap}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .search-composer-start,.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .home-search-actions{gap:0}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-agent-starters{gap:8px;margin-top:16px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .chat-agent-starters>button{font-size:11px;padding:8px 10px}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-recent{margin-top:32px;gap:8px 12px}.app-shell.sw-workspace.tc-workbench.agent-workspace .agent-recent>span{flex-basis:100%;text-align:center}
+ .app-shell.sw-workspace.tc-workbench.agent-workspace .agent-home .sourced-search-note{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){.app-shell.sw-workspace.tc-workbench.agent-workspace .page-enter{animation:none}}

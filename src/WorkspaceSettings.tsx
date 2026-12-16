@@ -8,13 +8,18 @@ import {WorkspaceIconPicker} from './WorkspaceIcons';
 import './workspace-settings.css';
 
 type Mutation=(path:string,method:string,body:unknown,message:string)=>Promise<unknown>;
-const startViews={dashboard:'Accueil',vat:'Reprise TVA',clients:'Dossiers clients',assistant:'Chat'};
+const startViews={assistant:'Accueil · Agent',dashboard:'Pilotage',vat:'Reprise TVA',clients:'Dossiers'};
 type StartView=keyof typeof startViews;
-const startKey='tacivora:workspace-home';
+const startKey='tacivora:workspace-home:v2';
 
 export function getStartView():StartView{
-  try{const saved=localStorage.getItem(startKey);if(saved&&Object.hasOwn(startViews,saved))return saved as StartView}catch{}
-  return 'dashboard';
+  try{
+    const saved=localStorage.getItem(startKey);
+    if(saved&&Object.hasOwn(startViews,saved))return saved as StartView;
+    const previous=localStorage.getItem('tacivora:workspace-home');
+    if(previous&&previous!=='dashboard'&&Object.hasOwn(startViews,previous))return previous as StartView;
+  }catch{}
+  return 'assistant';
 }
 
 export function CabinetIdentity({data,mutate}:{data:State;mutate:Mutation}){

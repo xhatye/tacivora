@@ -1,5 +1,7 @@
 # Conservation et effacement
 
+Actualisation du 4 décembre 2026 : les autorisations OAuth temporaires expirées depuis plus d'un jour sont désormais nettoyables dans les paramètres et nettoyées après une sauvegarde vérifiée. Une expiration mal formée utilise une grâce d'un jour depuis la création. Les jetons des connexions actives ne sont pas concernés et ne figurent plus dans l'export du cabinet. Les données métier ne sont pas supprimées par ce nettoyage. Voir `docs/conformite/2026-12-04/MISE_EN_OEUVRE_RGPD.md` pour les tests et la publication ; les autres règles ci-dessous conservent leurs limites.
+
 4 novembre 2026. Distinguer les durées appliquées par le code, les actions manuelles et les durées proposées à valider. Aucune durée d’archive comptable légale n’est transposée automatiquement à un outil de passation.
 
 | Catégorie | Règle actuelle | Exécution / limite |

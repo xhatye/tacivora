@@ -1,6 +1,8 @@
+import {dashboardModel} from './dashboard-model';
+import {operationalQueue} from './operational-queue';
 import {canUseDossierAi} from './feature-access';
-import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowUpRight,Check,ChevronRight,FileText,ListChecks,Globe,History,Pencil,Plus,X} from 'lucide-react';
 import {Button,Heading,Modal,dateFr} from './ui';
 import type {Answer,Card,Citation,State,User,View} from './types';
 import {CABINET_SCOPE,compareCards,matchingPassages,type HomeQuestion,type SearchDocument} from './home-search';
@@ -10,7 +12,7 @@ import {INSTRUCTION_LIMIT} from './instruction';
 import {WorkspaceGlyphs} from './WorkspaceGlyphs';
 import {appendChatTurn,changeChatThread,chatHistoryKey,helpInConversation,markChatActionSaved,readChatThreads,updateAgentTurn,visibleChatThreads,type ChatSettings,type HistoryChat,type SearchTurn} from './chat-history';
 import AgentPlanCard from './AgentPlanCard';
-import {agentDossier,agentIntent,agentOwner,type AgentAnswer,type AgentDraft} from './agent-workflow';
+import OntologyPlan,{askOntology} from './OntologyPlan';
 import {WorkspaceIcon} from './WorkspaceIcons';
 import ChatConnectorIcon from './ChatConnectorIcon';
 import {findTaxReferences} from './bofip-references';
@@ -24,7 +26,6 @@ import ChatHistoryList from './ChatHistoryList';
 import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import ChatAnswer from './ChatAnswer';
-import AiUsageMeter from './AiUsageMeter';
 import './sourced-search.css';
 
 type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
@@ -39,6 +40,9 @@ type Props={
   mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>;
   notify:(message:string,error?:boolean)=>void;
   onDraft?:(text:string,clientId?:string)=>void;
+  onRefresh?:()=>Promise<unknown>;
+  command?:{id:number;kind:'new'|'history'|'thread';scope?:string;threadId?:string};
+  onHistoryChange?:(items:{id:string;scope:string;title:string}[])=>void;
 };
 
 type Passage={name:string;id?:string;kind?:'source'|'card';excerpt:string};
@@ -50,14 +54,13 @@ function CitedText({card,citation}:{card:Card;citation:Citation}){
   return <p>{card.content.slice(0,start)}<mark>{quote}</mark>{card.content.slice(start+quote.length)}</p>;
 }
 
-export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft}:Props){
+export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,onRefresh,command,onHistoryChange}:Props){
   const storageKey=chatHistoryKey(data);
   const [threads,setThreads]=useState(()=>readChatThreads(storageKey));
   const history=visibleChatThreads(threads,data);
   const recentHistory=history.filter(thread=>!thread.archived);
-  const [selection,setSelection]=useState(()=>{
-    const last=recentHistory.find(thread=>!initialClientId||thread.scope===initialClientId);
-    return {scope:homeQuestion?.clientId??initialClientId??last?.scope??CABINET_SCOPE,id:homeQuestion?null:last?.id??null};
+  const [selection,setSelection]=useState<{scope:string;id:string|null}>(()=>{
+    return {scope:homeQuestion?.clientId??initialClientId??CABINET_SCOPE,id:null};
   });
   const [showHistory,setShowHistory]=useState(false);
   const [historyQuery,setHistoryQuery]=useState('');
@@ -95,9 +98,21 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
   const useAi=demoAi||canUseDossierAi(data,client);
   const feedbackPrefix='tacivora:chat-feedback:'+JSON.stringify([data.tenant.id??data.tenant.name,data.user.id])+':';
   const emptyChat=!answers.length&&!pending;
+  const priority=useMemo(()=>{
+    if(!emptyChat)return;
+    const queue=operationalQueue(data,dashboardModel(data));
+    return queue.find(item=>item.clientId&&(cabinet||item.clientId===clientId));
+  },[emptyChat,data,cabinet,clientId]);
   const filteredHistory=history.filter(thread=>(showArchived||!thread.archived)&&
     (!historyFolder||(thread.folder??thread.scope)===historyFolder)&&
     normalizeGuideText(thread.title).includes(normalizeGuideText(historyQuery)));
+  const historySummary=JSON.stringify(recentHistory.slice(0,5).map(thread=>({id:thread.id,scope:thread.scope,title:thread.title})));
+  useEffect(()=>{onHistoryChange?.(JSON.parse(historySummary))},[historySummary,onHistoryChange]);
+  useEffect(()=>{
+    if(!command)return;
+    if(command.kind==='history'){setShowHistory(true);return}
+    selectThread(command.scope||CABINET_SCOPE,command.kind==='thread'?command.threadId||null:null);
+  },[command?.id]);
 
   useEffect(()=>{
     if(!homeQuestion||homeQuestion.clientId!==clientId||homeQuestion===received.current)return;
@@ -160,300 +175,15 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
     const value=request.text.trim();
     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
     const threadId=selection.id??crypto.randomUUID();
-    const intent=agentIntent(value);
-    if(intent){
-      setAssistantError('');
-      const previous=[...answers].reverse().find(turn=>'kind' in turn&&turn.kind==='context'&&turn.agent);
-      const prior=previous&&'kind' in previous&&previous.kind==='context'?previous.agent:undefined;
-      const dossier=agentDossier(data,request,prior);
-      if(!['admin','manager'].includes(data.user.role)){
-        setAssistantError('Un responsable doit créer la reprise et attribuer les tâches.');return;
-      }
-      if(!dossier){setAssistantError('Choisissez un dossier dans le chat ou indiquez son nom dans votre demande.');return;}
-      if(intent==='add'&&!prior?.saved&&!data.campaigns.some(c=>c.clientIds.includes(dossier.id)&&['collecte','revue'].includes(c.status))){
-        setAssistantError('Créez d’abord la reprise, puis ajoutez ses tâches dans la conversation.');return;
-      }
-      if(request.documents.some(doc=>!doc.id||!doc.kind||!doc.version)){
-        setAssistantError('Ajoutez ces documents au dossier, puis sélectionnez-les avec @ pour conserver les sources des tâches.');return;
-      }
-      beginReply(value,'Lecture des sources et préparation des tâches');
-      try{
-        const members=data.user.role==='manager'?await api<User[]>('/clients/'+dossier.id+'/agent-participants'):data.members;
-        let docs:SearchDocument[]=request.documents;
-        if(!docs.length){
-          docs=[...data.cards.filter(c=>c.client===dossier.id&&c.status==='published'&&!c.invalidated)
-            .map(c=>({id:c.id,kind:'card' as const,version:c.version,clientId:dossier.id,name:c.title,text:c.content})),
-          ...data.sources.filter(s=>s.client===dossier.id&&!s.deleted)
-            .map(s=>({id:s.id,kind:'source' as const,version:s.version,clientId:dossier.id,name:s.name,text:s.text??''}))]
-            .filter(doc=>!data.demo||data.demoAiContext?.includes(doc.kind+':'+doc.id+':'+doc.version)).slice(0,4);
-        }
-        if(!docs.length)throw Error('Ajoutez une consigne ou un document au dossier pour préparer ses tâches.');
-        if(docs.some(doc=>doc.clientId!==dossier.id))throw Error('Sélectionnez les sources d’un seul dossier pour cette reprise.');
-        const context=docs.map(doc=>({id:doc.id!,kind:doc.kind!,version:doc.version!}));
-        const body={question:value,context,plan:true};
-        const result=data.demo?await askPublicAi<AgentAnswer>('demo-context-chat',{...body,persona:data.user.id},AbortSignal.timeout(30000)):
-          await api<AgentAnswer>('/chat/context','POST',body);
-        if(!Array.isArray(result.tasks)||!result.tasks.length||result.tasks.length>8||result.tasks.some(task=>
-          !task?.title||!task.evidence||!context.some(ref=>ref.id===task.evidence.id&&ref.kind===task.evidence.kind&&ref.version===task.evidence.version)))throw Error('La préparation n’a pas produit de tâches avec des sources vérifiables.');
-        const samePrior=prior?.clientId===dossier.id?prior:undefined;
-        const campaignId=intent==='add'?samePrior?.saved?.campaignId??data.campaigns.find(c=>c.clientIds.includes(dossier.id)&&['collecte','revue'].includes(c.status))?.id:undefined;
-        const agent:AgentDraft={requestId:crypto.randomUUID(),clientId:dossier.id,summary:result.summary,tasks:result.tasks,
-          ownerId:agentOwner({...data,members},dossier.id,value)||samePrior?.ownerId||'',create:intent==='create',campaignId};
-        const turnId=crypto.randomUUID();
-        setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{kind:'context',id:turnId,text:value,
-          created:new Date().toISOString(),answer:result.summary,engine:'ai',context,references:[],agent}));
-        setQuestion('');setSelection({scope:clientId,id:threadId});
-      }catch(error){setQuestion(value);setAssistantError((error as Error).message)}
-      finally{setPending('')}
-      return;
-    }
-    const point=chatPoint(value);
-    if(point){
-      const documentClients=new Set(request.documents.flatMap(doc=>doc.clientId?[doc.clientId]:[]));
-      const dossier=client??(documentClients.size===1?clients.get([...documentClients][0]):undefined);
-      const allowed=data.user.role!=='reader';
-      setQuestion('');
-      setAssistantError('');
-      saveContextTurn(threadId,value,!allowed?'Votre rôle ne permet pas d’ajouter un point à clarifier.':
-        dossier?'Vérifiez ce point avant de l’ajouter au suivi.':'Choisissez un dossier ou mentionnez un de ses documents avec @.',
-        [],'workspace',[],undefined,undefined,allowed&&dossier?{clientId:dossier.id,title:point}:undefined);
-      return;
-    }
-    const destination=!request.documents.length&&!request.web&&!request.publicTax?chatDestination(value):undefined;
-    const visibleDocument=data.sources.find(source=>source.client&&clients.has(source.client)&&(cabinet||source.client===clientId)&&
-      !source.deleted&&normalizeGuideText(source.name).length>3&&normalizeGuideText(value).includes(normalizeGuideText(source.name)));
-    const wantsRevision=chatWantsRevision(value)&&(request.documents.some(doc=>doc.kind==='source')||
-      Boolean(visibleDocument)||/\b(?:document|source|texte du document)\b/.test(normalizeGuideText(value)));
-    if(destination&&(destination.view!=='settings'||data.user.role==='admin')){
-      setQuestion('');
-      setAssistantError('');
-      saveContextTurn(threadId,value,'Ouvrez cette page pour continuer.',[],'workspace',[],undefined,destination);
-      return;
-    }
-    let docs=request.documents;
-    if(wantsRevision&&!docs.length&&visibleDocument){
-      beginReply(value,'Ouverture du document');
-      try{
-        const source=await api<typeof visibleDocument>('/sources/'+visibleDocument.id);
-        if(source.text)docs=[{id:source.id,version:source.version,kind:'source',clientId:source.client??undefined,name:source.name,text:source.text}];
-      }catch(error){
-        setAssistantError((error as Error).message);
-        setPending('');
-        setQuestion(value);
-        return;
-      }
-    }
-    const context:ChatContextRef[]=docs.flatMap(doc=>doc.id&&doc.version&&doc.kind?[{id:doc.id,version:doc.version,kind:doc.kind}]:[]);
-    const usesContextAi=context.length>0&&context.length===docs.length&&docs.every(doc=>
-      doc.clientId&&(data.demo?data.demoAiContext?.includes(doc.kind+':'+doc.id+':'+doc.version)
-        :canUseDossierAi(data,clients.get(doc.clientId))));
-    if(wantsRevision||usesContextAi&&!request.publicTax&&!request.web){
-      setQuestion('');
-      setAssistantError('');
-      const target=docs.length===1&&docs[0].kind==='source'?docs[0]:undefined;
-      const source=target&&data.sources.find(item=>item.id===target.id&&!item.deleted&&item.version===target.version);
-      const mayEdit=source&&(['admin','manager'].includes(data.user.role)||data.user.role==='contributor'&&source.authorId===data.user.id);
-      try{
-        if(wantsRevision&&(!target||!source||!mayEdit)){
-          saveContextTurn(threadId,value,!target?'Mentionnez un seul document avec @ pour proposer une modification.':
-            !source?'Ce document a changé. Ajoutez-le à nouveau avec @.':'Votre rôle ne permet pas de modifier ce document.',context,'workspace');
-          return;
-        }
-        const literal=wantsRevision&&target?literalRevision(value,target):undefined;
-        let generated:ChatContextAnswer|undefined;
-        if(!literal&&usesContextAi){
-          beginReply(value,wantsRevision?'Préparation de la modification':'Lecture du contexte et préparation de la réponse');
-          const body={question:value,context,edit:wantsRevision};
-          generated=data.demo
-            ?await askPublicAi<ChatContextAnswer>('demo-context-chat',{...body,persona:data.user.id},AbortSignal.timeout(25000))
-            :await api<ChatContextAnswer>('/chat/context','POST',body);
-        }
-        const revision:ChatRevision|undefined=literal??generated?.revision;
-        const offset=target&&revision?target.text.indexOf(revision.before):-1;
-        const valid=revision&&target&&revision.id===target.id&&revision.version===target.version&&
-          revision.before&&offset>=0&&offset===target.text.lastIndexOf(revision.before);
-        const proposal=target&&wantsRevision&&mayEdit&&valid&&revision?{
-          name:target.name,id:revision.id,version:revision.version,before:revision.before,
-          content:target.text.slice(0,offset)+revision.after+target.text.slice(offset+revision.before.length),
-        }:undefined;
-        const answer=proposal?'Relisez la modification proposée avant de l’enregistrer.':wantsRevision
-          ?usesContextAi?'La demande n’a pas produit de modification vérifiable. Précisez le passage ou le changement attendu.':
-            'Pour proposer un changement dans ce document, indiquez « Remplace “texte exact” par “nouveau texte” ».'
-          :generated?.answer??'Ajoutez un document ou une fiche à votre question.';
-        saveContextTurn(threadId,value,answer,context,generated&&(!wantsRevision||proposal)?'ai':'workspace',generated?.references,proposal);
-      }catch(error){
-        setQuestion(value);
-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'?'Le modèle met trop de temps à répondre. Réessayez.':(error as Error).message);
-      }finally{setPending('')}
-      return;
-    }
-    const hasExtraSources=request.documents.length>0||request.publicTax||request.web;
-    const dossierNames=cabinet?new Map(data.clients.map(item=>[item.id,item.name])):undefined;
-    const ranked=compareCards(value,cards,dossierNames);
-    const leadDossier=cards.find(card=>card.id===ranked[0]?.cardId)?.client;
-    const spansDossiers=cabinet&&ranked.some(cite=>cards.find(card=>card.id===cite.cardId)?.client!==leadDossier);
-    const activeTurn=answers.at(-1);
-    const priorDossierAnswer=activeTurn&&('kind' in activeTurn
-      ?activeTurn.kind==='search'?activeTurn.grounded:undefined
-      :activeTurn);
-    const normalized=normalizeGuideText(value);
-    const contextualDemo=Boolean(data.demo&&priorDossierAnswer?.citations.length&&priorDossierAnswer.client&&
-      (!leadDossier||leadDossier===priorDossierAnswer.client)&&
-      /^(?:et\b|donne\b|explique\b|reformule\b|resume\b|simplifie\b|peux tu\b|tu peux\b|pourquoi\b|comment ca\b|c est a dire\b|je (?:ne )?comprends?\b)/.test(normalized));
-    const namedDossier=cabinet?data.clients.find(item=>(' '+normalized+' ').includes(' '+normalizeGuideText(item.name)+' '))?.id:clientId;
-    const demoDossier=namedDossier??(contextualDemo?priorDossierAnswer?.client:leadDossier);
-    const demoGrounded=Boolean(data.demo&&demoDossier&&data.demoAiClients?.includes(demoDossier));
-    const help=hasExtraSources?undefined:resolveChatHelp(value,conversations.at(-1));
-    const mentionsDossier=Boolean(cabinet&&namedDossier)||
-      /\b(?:justificatifs?|factures?|pieces? manquantes?|echeances?|(?:ce|du|mon|quel) dossier)\b/.test(normalized);
-    const publicFollowup=activeTurn&&'kind' in activeTurn&&activeTurn.kind==='assistant'&&
-      (data.demo&&!mentionsDossier||/^(?:ok(?: je vois)?|d accord|merci|compris|c est clair)$/.test(normalized));
-    const demoProductQuestion=data.demo&&!mentionsDossier&&/\b(?:tacivora|tasivora)\b/.test(normalized);
-    const usePublicAssistant=!hasExtraSources&&(help||publicFollowup||demoProductQuestion||data.demo&&!demoGrounded&&!ranked.length);
-    if(usePublicAssistant&&value.length>600){
-      setQuestion(value);
-      setAssistantError('Raccourcissez votre question à 600 caractères.');
-      return;
-    }
-    setQuestion('');
-    setAssistantError('');
-    if(usePublicAssistant){
-      beginReply(value,'Préparation de la réponse');
-      try{
-        const history:{question:string;answer:string}[]=[];
-        for(let index=answers.length-1;index>=0&&history.length<3;index--){
-          const turn=answers[index];
-          const previous=conversations[index];
-          if(data.demo&&!previous&&'kind' in turn&&turn.kind==='search'&&!turn.cards.length&&!turn.documentMatches
-            &&!turn.webReferences?.length&&!turn.taxReferences?.length&&!turn.grounded)continue;
-          if(!('kind' in turn)||turn.kind!=='assistant'){
-            if(!previous)break;
-          }
-          if(!data.demo&&!previous)break;
-          const paragraphs='kind' in turn&&turn.kind==='assistant'?turn.response.paragraphs:
-            previous?chatHelpAnswer(previous).paragraphs:[];
-          if(!paragraphs.length)break;
-          history.unshift({
-            question:('kind' in turn?turn.text:turn.question).slice(0,600),
-            answer:paragraphs.join(' ').slice(0,1800),
-          });
-        }
-        const response=await askPublicAi<PublicAiAnswer>('assistant',{question:value,history,structured:true},AbortSignal.timeout(25000));
-        if(!Array.isArray(response.paragraphs)||!response.paragraphs.length||!response.paragraphs.every(p=>typeof p==='string'&&p.trim())){
-          throw new Error('Le modèle n’a pas renvoyé de réponse lisible.');
-        }
-        const links=(Array.isArray(response.links)?response.links:[]).filter(link=>
-          typeof link?.label==='string'&&typeof link?.href==='string'&&/^\/(?:[a-z][a-z0-9-]*|#[a-z][a-z0-9-]*)$/.test(link.href));
-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{
-          kind:'assistant',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
-          response:{engine:'ai',paragraphs:response.paragraphs,links},helpContext:help??conversations.at(-1),
-        }));
-        setSelection({scope:clientId,id:threadId});
-      }catch(error){
-        setQuestion(value);
-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'
-          ?'L’IA met trop de temps à répondre. Ta question est prête à être renvoyée.'
-          :error instanceof TypeError?'Le service IA est momentanément inaccessible. Réessaie dans quelques instants.'
-          :(error as Error).message);
-      }finally{setPending('')}
-      return;
-    }
-    if(!hasExtraSources&&demoGrounded&&demoDossier){
-      beginReply(value,'Lecture des fiches et préparation de la réponse');
-      try{
-        const priorContext=contextualDemo&&priorDossierAnswer?.client===demoDossier
-          ?(activeTurn&&'kind' in activeTurn?activeTurn.text:priorDossierAnswer.question)+'\n'+priorDossierAnswer.answer
-          :'';
-        const prompt=priorContext&&value.length<720
-          ?'Échange précédent : '+priorContext.slice(0,1000-value.length-34)+'\nRelance : '+value
-          :value;
-        const answer=await mutate('/clients/'+demoDossier+'/questions','POST',{question:prompt,engine:'ai',requireAi:true}) as Answer;
-        const otherDossierPassages=spansDossiers&&!namedDossier&&!priorContext
-          ?ranked.filter(cite=>cards.find(card=>card.id===cite.cardId)?.client!==demoDossier)
-            .map(({cardId,version})=>({cardId,version}))
-          :[];
-        const turn=prompt===value&&!otherDossierPassages.length
-          ?{kind:'saved' as const,id:answer.id}
-          :{kind:'search' as const,id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
-            cards:otherDossierPassages,documentMatches:false,answerId:answer.id};
-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,turn));
-        setSelection({scope:clientId,id:threadId});
-      }catch(error){
-        setQuestion(value);
-        setAssistantError(error instanceof Error&&error.name==='TimeoutError'
-          ?'L’IA met trop de temps à répondre. Ta question est prête à être renvoyée.'
-          :error instanceof TypeError?'Le service IA est momentanément inaccessible. Réessaie dans quelques instants.'
-          :(error as Error).message);
-      }finally{setPending('')}
-      return;
-    }
-    const cabinetAllowsAi=data.demo
-      ?!!leadDossier&&data.demoAiClients?.includes(leadDossier)
-      :data.clients.length>0&&data.clients.every(item=>canUseDossierAi(data,item));
-    const aiCandidate=cabinet?cabinetAllowsAi?leadDossier:undefined:useAi&&cards.length?clientId:undefined;
-    if(cabinet&&aiCandidate&&!hasExtraSources&&!spansDossiers){
-      beginReply(value,'Lecture des fiches et préparation de la réponse');
-      try{
-        const answer=await mutate('/clients/'+aiCandidate+'/questions','POST',{question:value,engine:'ai'}) as Answer;
-        setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:answer.id}));
-        setSelection({scope:clientId,id:threadId});
-        return;
-      }catch{
-        // The cabinet search can still return passages from its accessible cards.
-      }finally{
-        setPending('');
-      }
-    }
-    if(cabinet||hasExtraSources){
-      const passages=matchingPassages(value,request.documents,3).map(({document,excerpt})=>({name:document.name,id:document.id,kind:document.kind,excerpt}));
-      if(!passages.length&&request.documents.length)passages.push(...request.documents.slice(0,3).map(document=>({
-        name:document.name,id:document.id,kind:document.kind,excerpt:document.text.slice(0,420),
-      })));
-      const citations=ranked;
-      let external:Pick<SearchTurn,'taxReferences'|'webReferences'|'webUnavailable'>={};
-      let answerId:string|undefined;
-      if(hasExtraSources||spansDossiers&&aiCandidate){
-        beginReply(value,'Consultation des sources');
-        const [tax,web,model]=await Promise.allSettled([
-          request.publicTax?findTaxReferences(value):undefined,
-          request.web?searchPublicWeb(value):undefined,
-          aiCandidate&&ranked.length?mutate('/clients/'+aiCandidate+'/questions','POST',{question:value,engine:'ai'}) as Promise<Answer>:undefined,
-        ]);
-        if(tax.status==='rejected')notify('Les références BOFiP n’ont pas pu être chargées.',true);
-        external={taxReferences:tax.status==='fulfilled'?tax.value:[],webReferences:web.status==='fulfilled'?web.value:[],
-          webUnavailable:web.status==='rejected'};
-        if(model.status==='fulfilled')answerId=model.value?.id;
-        setPending('');
-      }
-      const result:SearchTurn={
-        kind:'search',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
-        cards:citations.map(({cardId,version})=>({cardId,version})),documentMatches:passages.length>0,answerId,...external,
-      };
-      if(passages.length)setLivePassages(current=>({...current,[result.id]:passages}));
-      setThreads(appendChatTurn(storageKey,threads,threadId,clientId,result));
-      setSelection({scope:clientId,id:threadId});
-      return;
-    }
-    beginReply(value,useAi?'Lecture des fiches et préparation de la réponse':'Consultation des fiches');
+    setAssistantError('');setQuestion('');beginReply(value,'Préparation de la réponse');
     try{
-      const answer=await mutate('/clients/'+clientId+'/questions','POST',{question:value,engine:useAi?'ai':'documentary'}) as Answer;
-      setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:answer.id}));
+      const result=await askOntology(data,request,answers);
+      setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{kind:'context',id:crypto.randomUUID(),text:value,
+        created:new Date().toISOString(),answer:result.answer,engine:'ai',context:[],references:[],ontology:result}));
       setSelection({scope:clientId,id:threadId});
-    }catch(error){
-      const status=(error as {status?:number})?.status;
-      if(useAi&&(status===429||status===503||status===502)){
-        try{
-          const fallback=await mutate('/clients/'+clientId+'/questions','POST',{question:value,engine:'documentary'}) as Answer;
-          setThreads(appendChatTurn(storageKey,threads,threadId,clientId,{kind:'saved',id:fallback.id}));
-          setSelection({scope:clientId,id:threadId});
-          notify('IA momentanément indisponible. Les fiches validées restent consultables.');
-        }catch{setQuestion(value)}
-      }else setQuestion(value);
-    }finally{
-      setPending('');
-    }
+    }catch(error){setQuestion(value);setAssistantError((error as Error).message)}
+    finally{setPending('')}
   }
-
   function sourceLink(cite:Citation,showDossier=false){
     const card=cards.find(item=>item.id===cite.cardId&&item.version===cite.version);
     if(!card)return null;
@@ -512,48 +242,23 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
       disabled={!!pending||dictating} onSelect={thread=>selectThread(thread.scope,thread.id)} onChange={manageThread}/>;
   }
 
-  return <div className="page-enter dossier-assistant">
-    <Heading eyebrow="" title="Chat" action={<div className="chat-history-mobile">
+  return <div className={'page-enter dossier-assistant agent-home'+(emptyChat?' is-empty':'')}>
+    <Heading eyebrow="" title="Agent Tacivora" action={<div className="chat-history-mobile">
       <Button variant="secondary" onClick={()=>setShowHistory(true)}><History size={16}/>Historique</Button>
       <button type="button" className="button secondary" disabled={!!pending||dictating}
         onClick={()=>selectThread(clientId,null)} aria-label="Nouveau chat" title="Nouveau chat"><Plus size={17} aria-hidden="true"/></button>
     </div>}/>
     <div className={'assistant-layout'+(previewCard?' has-citation-preview':'')}>
-      <div className="chat-context-column">
-        <nav className="chat-history" aria-label="Historique des chats">
-          <Button variant="secondary" disabled={!!pending||dictating} onClick={()=>selectThread(clientId,null)}><Plus size={16}/> Nouveau chat</Button>
-          <h2>Historique</h2>
-          {historyList(recentHistory.slice(0,4))}
-          {!recentHistory.length&&<p>Aucune conversation récente.</p>}
-          {!!history.length&&<button type="button" className="chat-history-more" onClick={()=>setShowHistory(true)}>Tout l’historique <ChevronRight size={14}/></button>}
-        </nav>
-        {client&&<aside className="assistant-context" aria-label="Fiches du dossier">
-          <p className="chat-context-name"><WorkspaceIcon clientId={client.id} size={16}/>{client.name}</p>
-          <div className="context-info">
-            <h3>Fiches validées</h3>
-            {cards.slice(0,4).map(card=><button type="button" className="context-source" key={card.id} onClick={()=>onCard(card)}>
-              <FileText size={16}/><span>{card.title}</span><ChevronRight size={14}/>
-            </button>)}
-            {!cards.length&&<p>Aucune fiche validée pour ce dossier.</p>}
-          </div>
-        </aside>}
-        <AiUsageMeter demo={data.demo} cabinet={data.tenant.name} refreshKey={answers.length+':'+pending+':'+dictating} onManage={()=>navigate('settings',undefined,'usage')}/>
-        <div className="workspace-glyph-region chat-context-blank">
-          <WorkspaceGlyphs className="workspace-glyph-fill"/>
-        </div>
-      </div>
       <section className="assistant-chat" aria-label="Conversation">
         <WorkspaceGlyphs className="chat-glyphs-left"/>
         <WorkspaceGlyphs className="chat-glyphs-right"/>
         <div className="chat-messages" ref={messages} aria-live="polite">
           {emptyChat&&
             <div className="chat-welcome">
-              <h2>{cabinet?'Sur quoi travaillons-nous ?':'Que souhaitez-vous préparer ?'}</h2>
-              <div className="chat-agent-starters">
-                {['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer.');composer.current?.focusDraft(false)}}>Préparer une reprise</button>}
-                <button type="button" onClick={()=>{setQuestion('Quelles pièces restent à vérifier'+(client?' pour '+client.name:'')+' ?');composer.current?.focusDraft(false)}}>Vérifier les pièces</button>
-                <button type="button" onClick={()=>{setQuestion('Résume les consignes des documents que je sélectionne.');composer.current?.focusDraft(false)}}>Croiser les documents</button>
-              </div>
+              <h2>{cabinet?'Sur quoi travaillons-nous, '+data.user.name.split(' ')[0]+' ?':client?.name}</h2>
+              {client&&<button type="button" className="ops-context" onClick={()=>navigate('clients',client.id)}>
+                <FileText size={15}/> Ouvrir le dossier
+              </button>}
             </div>
           }
           {answers.map((answer,index)=>{
@@ -579,7 +284,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
                   {answer.engine==='ai'&&available&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
                   {available&&!isCurrent&&!answer.revision&&<p className="answer-limit-note">Contexte antérieur à la version actuelle</p>}
                   <ChatAnswer text={answerText} sources={references.map(({ref,row})=>({index:answer.context.findIndex(item=>item.id===ref.id&&item.kind===ref.kind),label:'title' in row?row.title:row.name,open:()=>{'title' in row?onCard(row):onSource?.(row.id)}}))}/>
-                  {available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
+                  {answer.ontology&&<OntologyPlan result={answer.ontology} data={data} mutate={mutate}/>}{available&&answer.agent&&clients.has(answer.agent.clientId)&&<AgentPlanCard draft={answer.agent} data={data} current={isCurrent}
                     onChange={agent=>setThreads(current=>updateAgentTurn(storageKey,current,answer.id,agent))}
                     onApply={async agent=>{
                       const result=await mutate('/clients/'+agent.clientId+'/agent-actions','POST',agent) as {campaignId:string;tasks:{id:string}[]};
@@ -732,12 +437,19 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
           pending={!!pending} initialWeb={composerRevision===0&&homeQuestion?.web}
           initialContext={composerRevision===0?homeQuestion?.documents:undefined}
-          voiceEnabled={useAi||(cabinet&&data.demo)} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
+          voiceEnabled={!!data.ai?.enabled||!!data.demo} onVoiceChange={setDictating} navigate={navigate} onAsk={ask} onRefresh={onRefresh}/>
+        {emptyChat&&!dictating&&!!data.clients.length&&<div className="chat-agent-starters" aria-label="Suggestions de demandes">
+          {priority&&!question&&<button type="button" className="ops-priority-link" onClick={()=>navigate('dashboard',undefined,'operations')}>
+            <ListChecks size={17} aria-hidden="true"/>
+            <span><small>Pilotage · {priority.clientName}{priority.due?' · '+dateFr(priority.due):''}</small>{priority.title}</span>
+          </button>}
+          {['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer et les sources utiles.');composer.current?.focusDraft(false)}}><FileText size={17}/><span>Préparer la reprise d’un dossier</span></button>}
+          <button type="button" onClick={()=>{setQuestion('Quelles pièces restent à vérifier'+(client?' pour '+client.name:'')+' ?');composer.current?.focusDraft(false)}}><Check size={17}/><span>Retrouver les pièces à vérifier</span></button>
+          <button type="button" onClick={()=>{setQuestion('Résume les consignes des documents que je sélectionne et cite les passages utiles.');composer.current?.focusDraft(false)}}><FileText size={17}/><span>Résumer mes documents</span></button>
+        </div>}
+        {emptyChat&&!data.clients.length&&data.user.role==='admin'&&<div className="agent-first-step"><a href="/demarrer">Préparer mon premier dossier</a></div>}
+        {emptyChat&&!!data.clients.length&&<div className="agent-recent"><span>Dossiers récents</span>{data.clients.slice().sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,3).map(dossier=><button type="button" key={dossier.id} onClick={()=>navigate('clients',dossier.id)}><FileText size={15}/><span>{dossier.name}</span></button>)}</div>}
         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
-        <p className="sourced-search-note">
-          {data.demo&&<span>Utilisez uniquement des données fictives dans cet espace.</span>}
-          <button className="text-button chat-usage-link" onClick={()=>navigate('settings',undefined,'usage')}>Usage et limites de l’IA</button>
-        </p>
       </section>
       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
         onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();closePreview()}}}>

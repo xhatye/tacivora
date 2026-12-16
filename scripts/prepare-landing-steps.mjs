@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {cp,mkdir,readFile,writeFile,readdir} from 'node:fs/promises';
+import {resolve,join,relative} from 'node:path';
+const base=resolve('artifacts/pricing-distinction-release/site'),out=resolve('artifacts/landing-steps-preview/site');
+await mkdir(out,{recursive:true});await cp(base,out,{recursive:true});
+for(const name of ['landing-steps.js','landing-steps.css'])await cp(join('public',name),join(out,name));
+let html=await readFile(join(base,'index.html'),'utf8');assert.ok(html.includes('/landing-tour.js?v=grain-1'));
+html=html.replace('/landing-tour.js?v=grain-1','/landing-steps.js?v=steps-1').replace('</head>','<link rel="stylesheet" href="/landing-steps.css?v=steps-1"></head>');
+html=html.replace(/<meta\b[^>]*name=["']robots["'][^>]*>/gi,'').replace('</head>','<meta name="robots" content="noindex,nofollow"></head>');await writeFile(join(out,'index.html'),html);
+let preserved=0;async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const f=join(dir,e.name);if(e.isDirectory()){await walk(f);continue}const rel=relative(base,f);if(rel==='index.html')continue;assert.ok((await readFile(f)).equals(await readFile(join(out,rel))),rel);preserved++}}await walk(base);
+await writeFile('artifacts/landing-steps-preview/preservation.json',JSON.stringify({baseline:base,preservedBaselineFiles:preserved,changed:['index.html'],added:['landing-steps.js','landing-steps.css'],allOriginalImagesAndAnimationsPreserved:true,previewOnly:true},null,2));console.log(JSON.stringify({out,preservedBaselineFiles:preserved}));

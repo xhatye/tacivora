@@ -6,6 +6,7 @@ import {resolveChatHelp,type ChatHelp} from './chat-product-help';
 import type {PublicAiAnswer} from './public-ai-client';
 import type {ChatContextAnswer,ChatContextRef} from './chat-workspace';
 import type {AgentDraft} from './agent-workflow';
+import type {OntologyAnswer} from './OntologyPlan';
 
 type SavedAnswer = Pick<Answer,'id'> & {kind:'saved'};
 export type SearchTurn = {
@@ -25,7 +26,7 @@ type HelpTurn={kind:'help';id:string;text:string;created:string}&ChatHelp;
 type AssistantTurn={kind:'assistant';id:string;text:string;created:string;response:PublicAiAnswer;helpContext?:ChatHelp};
 type ContextTurn={kind:'context';id:string;text:string;created:string;answer:string;engine:'ai'|'workspace';
   context:ChatContextRef[];references:ChatContextAnswer['references'];destination?:{view:View;label:string;clientId?:string};
-  point?:{clientId:string;title:string};revision?:'proposed'|'saved';agent?:AgentDraft};
+  point?:{clientId:string;title:string};revision?:'proposed'|'saved';agent?:AgentDraft;ontology?:OntologyAnswer};
 type VisibleSearchTurn=SearchTurn&{grounded?:Answer};
 export type VisibleChatTurn=Answer|VisibleSearchTurn|HelpTurn|AssistantTurn|ContextTurn;
 type Turn = SavedAnswer | SearchTurn | HelpTurn | AssistantTurn | ContextTurn;

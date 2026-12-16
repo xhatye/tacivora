@@ -1,0 +1,13 @@
+import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+const baseline=resolve('artifacts/blue-landing-release/site');
+const output=resolve('artifacts/reference-landing-release/site');
+if(baseline===output)throw Error('Output must differ from baseline');
+await mkdir(output,{recursive:true});await cp(baseline,output,{recursive:true});
+for(const name of ['landing-reference.js','landing-reference.css','landing-tour.js','landing-matrix.js','landing-value.js'])await cp(join('public',name),join(output,name));
+await cp('public/brand/tacivora-mark-blue.svg',join(output,'brand/tacivora-mark-blue.svg'));
+const file=join(output,'index.html');let html=await readFile(file,'utf8');
+html=html.replace(/<link[^>]*href="\/landing-reference\.css[^\"]*"[^>]*>/g,'');
+html=html.replace('</head>','<link rel="stylesheet" href="/landing-reference.css?v=reference-1"></head>');
+html=html.replace('/landing-tour.js?v=product-suite-1','/landing-tour.js?v=reference-1');
+await writeFile(file,html);console.log('Prepared reference landing from the current complete release.');

@@ -35,7 +35,8 @@ export default function AiUsageMeter({demo,cabinet,refreshKey,onManage}:{demo:bo
   return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)};
  },[open,usage,error,loading]);
  const windows=usage?.windows.filter(item=>item.kind==='daily'||item.kind==='weekly').sort((a,b)=>a.kind==='daily'?-1:b.kind==='daily'?1:0);
- const ratio=windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
+ const extraBlock=usage?.blockedBy?.find(item=>item.kind==='shared'||item.kind==='daily');
+ const ratio=usage?.blockedBy?.length?0:windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
  const date=new Intl.DateTimeFormat('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
  return <div className="chat-usage-meter">
   <button ref={trigger} type="button" className="chat-usage-trigger" popoverTarget={id} aria-haspopup="dialog" aria-expanded={open}
@@ -46,7 +47,8 @@ export default function AiUsageMeter({demo,cabinet,refreshKey,onManage}:{demo:bo
    </svg>
   </button>
   <div id={id} ref={panel} popover="auto" className="chat-usage-popover" role="dialog" aria-label="Utilisation de l’IA" style={position}>
-   <header><strong>Utilisation de l’IA</strong><span>{demo?'Démo · cette connexion':cabinet}</span></header>
+   <header><strong>Utilisation de l’IA</strong><span>{demo?'Démo · chat':cabinet}</span></header>
+   {extraBlock&&!error&&<p role="status">{extraBlock.message} Réinitialisation : {date.format(new Date(extraBlock.resetAt))}.</p>}
    {loading&&!usage&&<p role="status">Lecture des compteurs…</p>}
    {error?<div className="chat-usage-error"><p role="status">Compteurs indisponibles</p><button type="button" onClick={()=>setRefresh(value=>value+1)}>Réessayer</button></div>:
     windows?.map(item=><section key={item.kind} className="chat-usage-window">

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {cabinetAiUsage,publicAiUsage,publicAiWindows,aiPeriods} from '../server/ai-usage.mjs';
+import {cabinetAiUsage,publicAiUsage,publicAiWindows,publicAiLimits,reservePublicAi,aiPeriods} from '../server/ai-usage.mjs';
 import {registerPublicAi} from '../server/public-ai.mjs';
 
 const now=new Date('2026-11-26T19:03:00.000Z');
@@ -40,12 +40,58 @@ test('calendar quotas reset at UTC midnight and Monday, including year boundarie
  assert.equal(aiPeriods(new Date('2027-01-04T00:00:00Z')).week,'2027-01-04');
 });
 
-test('summary reports actual combined daily and weekly counts without exposing the shared monthly balance',async()=>{
+test('chat counter shows its own daily bucket while preserving combined totals and weekly usage',async()=>{
  const windows=publicAiWindows('fixture',now);
  const keys=['public-ai-ip:fixture','public-ai-dossier-ip:fixture','public-ai-voice-ip:fixture','public-ai-month:2026-11',...windows.map(item=>item.key)];
  const result=await publicAiUsage(database([[windows[0].key,6],[windows[1].key,25]],keys),'fixture',now);
  assert.deepEqual(result.windows.map(({kind,used,remaining,limit})=>({kind,used,remaining,limit})),[
-  {kind:'daily',used:6,remaining:24,limit:30},{kind:'weekly',used:25,remaining:25,limit:50}]);
+  {kind:'daily',used:0,remaining:10,limit:10},{kind:'weekly',used:25,remaining:25,limit:50}]);
+ assert.equal(result.totals[0].remaining,24);
+});
+
+test('12/30 combined requests cannot hide the exhausted 10/10 chat quota or its rolling reset',async()=>{
+ const windows=publicAiWindows('fixture',now),keys=['public-ai-ip:fixture','public-ai-dossier-ip:fixture','public-ai-voice-ip:fixture','public-ai-month:2026-11',...windows.map(item=>item.key)];
+ const result=await publicAiUsage(database([[keys[1],10],[windows[0].key,12],[windows[1].key,14]],keys),'fixture',now);
+ assert.equal(result.scope,'dossier');assert.equal(result.windows[0].used,10);assert.equal(result.windows[0].remaining,0);
+ assert.equal(result.windows[0].limit,10);assert.equal(result.windows[0].resetAt,expires);assert.equal(result.totals[0].remaining,18);
+ assert.equal(result.windows[1].remaining,36);assert.deepEqual(result.blockedBy.map(q=>q.kind),['dossier']);
+});
+
+function quotaPool(entries=[]){
+ let rows=new Map(entries.map(([key,count,expiry=expires])=>[hash(key),{key:hash(key),count,expires:expiry}])),tail=Promise.resolve();
+ const pool={rows:()=>structuredClone(rows),connect:async()=>{
+  let release,local;
+  return{release:()=>release?.(),query:async(sql,args=[])=>{
+   if(sql==='begin')return{};
+   if(sql.includes('pg_advisory_xact_lock')){const previous=tail;tail=new Promise(r=>{release=r});await previous;local=structuredClone(rows);return{}}
+   if(sql.includes('select key,count,expires'))return{rows:args[0].flatMap(key=>{const r=(local??rows).get(key);return r&&Date.parse(r.expires)>now.getTime()?[r]:[]})};
+   if(sql.startsWith('insert into')){const[key,expiry]=args,old=local.get(key);local.set(key,{key,count:old&&Date.parse(old.expires)>now.getTime()?old.count+1:1,expires:old&&Date.parse(old.expires)>now.getTime()?old.expires:expiry});return{}}
+   if(sql==='commit'){rows=local;release();release=null;return{}}
+   if(sql==='rollback'){release?.();release=null;return{}}
+   throw Error('Unexpected SQL');
+  }};
+ }};
+ return pool;
+}
+
+test('quota rejection leaves every other counter unchanged and returns the displayed reset',async()=>{
+ const limits=publicAiLimits('fixture','dossier',now),pool=quotaPool(limits.map(l=>[l.key,l.kind==='dossier'?10:2,l.resetAt??expires])),before=pool.rows();
+ await assert.rejects(reservePublicAi(pool,'fixture','dossier',now),e=>e.status===429&&e.retryAt===expires);
+ assert.deepEqual(pool.rows(),before);
+});
+
+test('concurrent requests cannot partly consume daily, weekly or monthly counters',async()=>{
+ const limits=publicAiLimits('fixture','dossier',now),pool=quotaPool(limits.map(l=>[l.key,9,l.resetAt??expires]));
+ const results=await Promise.allSettled([reservePublicAi(pool,'fixture','dossier',now),reservePublicAi(pool,'fixture','dossier',now)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),['fulfilled','rejected']);
+ for(const l of limits)assert.equal(pool.rows().get(hash(l.key)).count,10);
+});
+
+test('a naturally expired bucket starts a new 24-hour window without resetting live windows',async()=>{
+ const limits=publicAiLimits('fixture','dossier',now),pool=quotaPool(limits.map(l=>[l.key,l.kind==='dossier'?10:2,l.kind==='dossier'?'2026-11-26T18:00:00Z':l.resetAt??expires]));
+ await reservePublicAi(pool,'fixture','dossier',now);
+ assert.equal(pool.rows().get(hash(limits[2].key)).count,1);assert.equal(pool.rows().get(hash(limits[2].key)).expires,'2026-11-27T19:03:00.000Z');
+ assert.equal(pool.rows().get(hash(limits[1].key)).count,3);
 });
 
 test('daily and weekly public limits reject before calling a model and all tools use the same windows',async()=>{

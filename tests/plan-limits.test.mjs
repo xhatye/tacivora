@@ -5,14 +5,15 @@ const env={STRIPE_MODE:'live'};
 const paid={plan:'essentiel',status:'active',paidAccess:true,mode:'live'};
 test('Plans: capacities, mode isolation, unpaid subscriptions and cancellation at period end',()=>{
  const cap=planCapacity({...paid,cancelAtPeriodEnd:true},env);
- assert.equal(cap.limits.clients,30);assert.doesNotThrow(()=>assertCapacity(cap,'clients',29));
- assert.throws(()=>assertCapacity(cap,'clients',30),{status:402});
+ assert.equal(cap.limits.clients,150);assert.doesNotThrow(()=>assertCapacity(cap,'clients',149));
+ assert.throws(()=>assertCapacity(cap,'clients',150),{status:402});
+ assert.doesNotThrow(()=>assertCapacity(cap,'campaigns',1000));
  assert.equal(planCapacity({...paid,plan:'equipe'},env).limits.users,15);
  for(const row of [{...paid,status:'past_due'},{...paid,mode:'test'},{...paid,plan:'invented'},{...paid,paidAccess:false}])assert.throws(()=>assertCapacity(planCapacity(row,env),'clients',0),{status:402});
  assert.equal(planCapacity(null,env).limits.clients,3);
 });
 test('Record limits: enforce on create/reactivation, count active records, preserve existing editing and closure',async()=>{
- const calls=[];const db={query:async(sql,args)=>{calls.push({sql,args});if(sql.includes("kind='billing'"))return {rows:[{payload:paid}]};if(sql.startsWith('select payload'))return {rows:Array.from({length:30},()=>({payload:{status:'À compléter'}}))};return {rows:[]}}};
+ const calls=[];const db={query:async(sql,args)=>{calls.push({sql,args});if(sql.includes("kind='billing'"))return {rows:[{payload:paid}]};if(sql.startsWith('select payload'))return {rows:Array.from({length:150},()=>({payload:{status:'À compléter'}}))};return {rows:[]}}};
  await assert.rejects(enforceRecordCapacity(db,'clients','tenant-a',{status:'À compléter'},null,env),{status:402});
  assert(calls[0].sql.includes('pg_advisory_xact_lock'));assert(calls.every(c=>c.args[0]==='tenant-a'));
  await enforceRecordCapacity(db,'clients','tenant-a',{status:'À compléter'},{status:'À compléter'},env);

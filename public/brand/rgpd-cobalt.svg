@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="face" x1="-6" y1="-8" x2="6" y2="7" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d7e7ff"/><stop offset=".24" stop-color="#72a5ff"/><stop offset=".48" stop-color="#155dff"/><stop offset=".75" stop-color="#0649ff"/><stop offset="1" stop-color="#0027a9"/>
+    </linearGradient>
+    <linearGradient id="light" x1="-5" y1="-7" x2="3" y2="4" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#87b4ff" stop-opacity=".08"/>
+    </linearGradient>
+    <g id="star">
+      <path d="M0-7.3 1.8-2.5 6.94-2.25 2.92.95 4.29 5.9 0 3.15-4.29 5.9-2.92.95-6.94-2.25-1.8-2.5Z" fill="#002ba9" transform="translate(.45 1.1)"/>
+      <path d="M0-7.3 1.8-2.5 6.94-2.25 2.92.95 4.29 5.9 0 3.15-4.29 5.9-2.92.95-6.94-2.25-1.8-2.5Z" fill="url(#face)" stroke="#1c52cd" stroke-width=".45" stroke-linejoin="round"/>
+      <path d="M0-7.3 0 0-1.8-2.5ZM6.94-2.25 0 0 1.8-2.5ZM4.29 5.9 0 0 2.92.95ZM-4.29 5.9 0 0 0 3.15ZM-6.94-2.25 0 0-2.92.95Z" fill="url(#light)"/>
+      <path d="M-6.1-2.1-1.8-2.5 0-7.3 1.8-2.5 6.3-2.3" stroke="#b6d2ff" stroke-opacity=".8" stroke-width=".55" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <use href="#star" x="64" y="17"/><use href="#star" x="87.5" y="23.297"/>
+  <use href="#star" x="104.703" y="40.5"/><use href="#star" x="111" y="64"/>
+  <use href="#star" x="104.703" y="87.5"/><use href="#star" x="87.5" y="104.703"/>
+  <use href="#star" x="64" y="111"/><use href="#star" x="40.5" y="104.703"/>
+  <use href="#star" x="23.297" y="87.5"/><use href="#star" x="17" y="64"/>
+  <use href="#star" x="23.297" y="40.5"/><use href="#star" x="40.5" y="23.297"/>
+</svg>

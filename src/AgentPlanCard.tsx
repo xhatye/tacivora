@@ -9,9 +9,9 @@ import './agent-workflow.css';
 
 type Props={draft:AgentDraft;data:State;current:boolean;onChange:(draft:AgentDraft)=>void;
   onApply:(draft:AgentDraft)=>Promise<void>;onOpen:()=>void;onSource:(id:string,kind:'source'|'card')=>void;
-  onFollowup:()=>void};
+  onFollowup:()=>void;followupLabel?:string};
 
-export default function AgentPlanCard({draft,data,current,onChange,onApply,onOpen,onSource,onFollowup}:Props){
+export default function AgentPlanCard({draft,data,current,onChange,onApply,onOpen,onSource,onFollowup,followupLabel='Ajouter des tâches dans le chat'}:Props){
   const id=useId(),lock=useRef(false);
   const [saving,setSaving]=useState(false),[error,setError]=useState('');
   const client=data.clients.find(client=>client.id===draft.clientId);
@@ -37,7 +37,7 @@ export default function AgentPlanCard({draft,data,current,onChange,onApply,onOpe
       <p>{client?.name} · {members.find(member=>member.id===draft.ownerId)?.name??'Responsable attribué'}</p>
     </div></div>
     <div className="agent-plan-actions"><button type="button" className="button secondary" onClick={onOpen}>Ouvrir les étapes de reprise</button>
-      <button type="button" className="text-button" onClick={onFollowup}>Ajouter des tâches dans le chat</button></div>
+      <button type="button" className="text-button" onClick={onFollowup}>{followupLabel}</button></div>
   </section>;
   return <section className="agent-plan" aria-labelledby={id+'-title'}>
     <div className="agent-plan-heading"><span className="agent-plan-symbol"><ClipboardCheck size={19}/></span><div>

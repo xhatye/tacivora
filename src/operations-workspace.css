@@ -1,0 +1,63 @@
+/* Bridge the existing workbench tokens, including the user's theme. */
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace[data-theme] {
+ --ui-nav:var(--op-paper); --ui-background:var(--op-base); --ui-surface:var(--op-paper);
+ --ui-quiet:var(--op-base); --ui-hover:var(--op-tint); --ui-border:var(--op-line);
+ --ui-field-border:color-mix(in srgb,var(--op-muted) 35%,var(--op-paper));
+ --ui-muted:var(--op-muted); --ui-text:var(--op-ink);
+}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .sidebar {border-right:1px solid var(--op-line)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .sidebar .nav-item.active {background:var(--op-tint);color:var(--op-accent)}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .sidebar .nav-item {border-radius:6px;min-height:40px}
+.app-shell.sw-workspace.tc-workbench .workspace-main .topbar {border-bottom:1px solid var(--op-line);background:var(--op-paper)}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(.panel,.dossier-surface,.ph-panel,.tw-panel,.settings-panel,.card-review-dialog) {border:1px solid var(--op-line);border-radius:var(--op-radius);box-shadow:none;background:var(--op-paper)}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(table,.tw-view-tabs,.dossier-tabs,.activity-list) {font-variant-numeric:tabular-nums}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(th,td) {border-color:var(--op-line)}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(.tw-view-tabs,.dossier-tabs) {display:flex;flex-wrap:wrap;gap:4px;padding-block:4px;margin-bottom:16px}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(.tw-view-tabs,.dossier-tabs) button {border-radius:6px;font-size:13px;font-weight:540;min-height:38px;white-space:nowrap}
+.app-shell.sw-workspace.tc-workbench .workspace-main :is(.tw-view-tabs,.dossier-tabs) :is([aria-pressed=true],[aria-selected=true]) {color:var(--op-accent);background:var(--op-tint);box-shadow:none}
+/* The grid already reserves the sidebar. Remove the older fixed rail offset. */
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace:not([data-view=assistant])>.workspace-main {
+ width:100%!important;min-width:0;margin-inline:0!important;
+}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .desk-home .tw-view-tabs {gap:12px 24px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .desk-home .tw-view-tabs>button {border-radius:0;padding:8px 2px}
+.app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .desk-home .tw-view-tabs>button[aria-pressed=true] {border-bottom:2px solid var(--op-accent);color:var(--op-accent)}
+.ops-recents {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:20px}
+.ops-recents section {background:var(--op-paper);border:1px solid var(--op-line);border-radius:var(--op-radius);padding:16px}
+.ops-recents h2 {font-size:16px;margin:0}
+.ops-recents header,.ops-recents section>button {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0}
+.ops-recents button,.ops-links button,.ops-context {background:none;border:none;color:var(--op-accent);font-size:13px}
+.ops-recents section>button {width:100%;text-align:left;border-top:1px solid var(--op-line);color:var(--op-ink)}
+.ops-recents small,.ops-links small {display:block;color:var(--op-muted);font-size:12px;margin:2px 0}
+.ops-recents time {white-space:nowrap;font-size:12px;color:var(--op-muted)}
+.ops-links {grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border:1px solid var(--op-line);border-radius:var(--op-radius);background:var(--op-paper);color:var(--op-ink);font-size:14px}
+.ops-links>div {margin-right:auto;overflow-wrap:anywhere}
+.ops-links button,.ops-context {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:6px 10px;border-radius:6px}
+.ops-links button strong {color:var(--op-ink);font-variant-numeric:tabular-nums}
+:is(.ops-recents,.ops-links) button:hover,.ops-context:hover {background:var(--op-tint)}
+.ops-context {margin-top:8px}
+.app-shell .agent-home .chat-agent-starters .ops-priority-link {margin-bottom:8px;max-width:100%;min-width:0}
+.ops-priority-link span {display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ops-priority-link small {display:block;color:var(--op-accent);font-size:12px;line-height:1.55;overflow:hidden;text-overflow:ellipsis}
+.app-shell .ontology-plan .ops-change-title {font-size:15px;line-height:1.45;margin:16px 0 8px;letter-spacing:-.02em}
+.app-shell .ontology-plan ol {border:1px solid var(--op-line);border-radius:var(--op-radius);background:var(--op-paper);padding:0 16px;list-style-position:inside}
+.app-shell .ontology-plan ol>li {padding:14px 0;list-style:none;border:0;border-bottom:1px solid var(--op-line);border-radius:0;background:none}
+.app-shell .ontology-plan ol>li:last-child {border-bottom:none}
+.app-shell .ontology-plan blockquote strong {display:block;margin-bottom:6px}
+.app-shell .ontology-plan :is(summary,blockquote) {overflow-wrap:anywhere}
+.app-shell .ontology-plan [role=alert] {color:var(--op-risk)}
+.cabinet-onboarding.ob-guided {background:var(--op-base);color:var(--op-ink)}
+.cabinet-onboarding.ob-guided .ob-guide-card {background:var(--op-paper);border-radius:var(--op-radius);border:1px solid var(--op-line);box-shadow:none;padding:clamp(20px,4vw,40px)}
+.cabinet-onboarding.ob-guided .ob-guide-card h1 {font-size:var(--op-title);line-height:1.18;letter-spacing:-.036em;text-wrap:balance}
+.cabinet-onboarding.ob-guided #onboarding-heading[tabindex="-1"]:focus {outline:none;text-decoration:underline;text-decoration-color:var(--op-line);text-decoration-thickness:2px;text-underline-offset:5px}
+.cabinet-onboarding.ob-guided .ob-guide-form {gap:20px}
+.cabinet-onboarding.ob-guided .ob-guide-card p+button {margin-top:18px}
+.cabinet-onboarding.ob-guided :is(input,textarea,select,.button) {border-radius:var(--op-radius)}
+.cabinet-onboarding.ob-guided .ob-guide-steps li[aria-current=step] {color:var(--op-accent)}
+@media(max-width:680px){
+ .app-shell.sw-workspace.tc-workbench.agent-workspace.dust-workspace .desk-home .tw-view-tabs {gap:4px}
+ .ops-links {display:grid;grid-template-columns:1fr;padding:12px}
+ .ops-links button {justify-content:space-between;min-height:44px;border-top:1px solid var(--op-line);border-radius:0;padding:6px 0}
+ .app-shell.sw-workspace.tc-workbench .workspace-main :is(.tw-view-tabs,.dossier-tabs) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));height:auto;overflow:visible}
+ .app-shell.sw-workspace.tc-workbench .workspace-main :is(.tw-view-tabs,.dossier-tabs) button {min-width:0;white-space:normal;line-height:1.35;height:auto;min-height:44px;padding:6px;font-size:12px;justify-content:center}
+}

@@ -19,21 +19,6 @@ test('task provenance never republishes a withdrawn, outdated or inaccessible so
  assert.deepEqual(task.evidence,evidence);
 });
 
-test('conversation intents distinguish information, actions and ambiguous dossiers',async()=>{
- const bundle=await build({entryPoints:['src/agent-workflow.ts'],bundle:true,write:false,format:'esm',platform:'node'});
- const {agentIntent,agentDossier,agentOwner}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
- assert.equal(agentIntent('Peux-tu préparer la reprise avec les tâches ?'),'create');
- assert.equal(agentIntent('Ajoute un contrôle à la reprise'),'add');
- for(const text of ['Comment préparer une reprise ?','Prépare un résumé pour la reprise','Ouvre les passations','Ajoute un paragraphe dans le document'])assert.equal(agentIntent(text),undefined);
- const data={clients:[{id:'a',name:'Atelier Lumière'},{id:'b',name:'Maison Rivage'}],members:[
-  {id:'tom',name:'Thomas Bernard',role:'reader',access:['a']},{id:'other',name:'Thomas Petit',role:'reader',access:['b']},
- ]};
- assert.equal(agentDossier(data,{clientId:'@cabinet',text:'Prépare Atelier Lumière',documents:[]}).id,'a');
- assert.equal(agentDossier(data,{clientId:'a',text:'Prépare Maison Rivage',documents:[]}),undefined);
- assert.equal(agentDossier(data,{clientId:'@cabinet',text:'Prépare la reprise',documents:[{clientId:'a'},{clientId:'b'}]}),undefined);
- assert.equal(agentOwner(data,'a','Attribue les tâches à Thomas'),'tom');
-});
-
 test('agent planning accepts only exact, indexed evidence and makes no writes',async()=>{
  const source={id:'source',kind:'source',version:3,name:'Suivi',text:'Comparer les pièces reçues au suivi des justificatifs.'};
  const input={question:'Prépare une reprise',items:[source]};

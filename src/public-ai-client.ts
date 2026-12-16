@@ -6,7 +6,8 @@ export type PublicAiAnswer={
   engine:'ai';
 };
 
-export async function askPublicAi<T>(route:'assistant'|'demo-answer'|'demo-vat-draft'|'demo-transcribe'|'demo-instruction'|'demo-context-chat',data:unknown,signal?:AbortSignal):Promise<T>{
+export async function askPublicAi<T>(route:'assistant'|'demo-answer'|'demo-vat-draft'|'demo-transcribe'|'demo-instruction'|'demo-context-chat'|'demo-ontology-chat',data:unknown,signal?:AbortSignal):Promise<T>{
+  try{
   const {url,...transport}=hostedApiRequest('/public/'+route);
   const response=await fetch(url,{
     ...transport,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal,
@@ -24,6 +25,8 @@ export async function askPublicAi<T>(route:'assistant'|'demo-answer'|'demo-vat-d
     throw Object.assign(new Error(message),{status:response.status});
   }
   return result as T;
+  }finally{window.dispatchEvent(new Event('tacivora:ai-usage-change'))}
+
 }
 
 

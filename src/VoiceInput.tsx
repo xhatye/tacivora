@@ -104,7 +104,7 @@ function Waveform({levels, progress}: {levels: number[]; progress?: number}) {
   </span>;
 }
 
-export default function VoiceInput({clientId, value, maxLength, onAppend, initiallyOpen=false, mode='note', ref, onClose}: {
+export default function VoiceInput({clientId, value, maxLength, onAppend, initiallyOpen=false, mode='note', ref, onClose, onActivityChange}: {
   clientId: string;
   value: string;
   maxLength: number;
@@ -113,6 +113,7 @@ export default function VoiceInput({clientId, value, maxLength, onAppend, initia
   mode?: 'note' | 'question';
   ref?: Ref<VoiceInputHandle>;
   onClose?: (transcribed:boolean) => void;
+  onActivityChange?: (active:boolean) => void;
 }) {
   const isQuestion = mode === 'question';
   const [open, setOpen] = useState(initiallyOpen);
@@ -138,6 +139,7 @@ export default function VoiceInput({clientId, value, maxLength, onAppend, initia
   const captureBody = useRef<HTMLDivElement>(null);
   const audioFile = useRef<HTMLInputElement>(null);
   const owner = useRef(Symbol('dictation'));
+  useEffect(()=>{onActivityChange?.(open&&phase!=='idle');return()=>onActivityChange?.(false)},[open,phase,onActivityChange]);
   const latest = useRef({value,onAppend,maxLength});
   latest.current = {value,onAppend,maxLength};
 

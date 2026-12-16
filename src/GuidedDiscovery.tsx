@@ -18,6 +18,7 @@ export default function GuidedDiscovery(){
 
   function go(next:number){
     setStep(next);
+    if(next===3)document.dispatchEvent(new Event('tacivora:demo-finished'));
     requestAnimationFrame(()=>heading.current?.focus());
   }
 

@@ -1,0 +1,9 @@
+// Explicit opt-in smoke: one actual model call, original public fictional sources only.
+import assert from 'node:assert/strict';import {readFile,mkdir,writeFile} from 'node:fs/promises';
+const seed=JSON.parse(await readFile('src/demo-seed.json','utf8')),source=seed.sources.find(s=>s.client==='client-atelier');
+const url='https://otsaxjkftuqkphcbjnlu.supabase.co/functions/v1/tacivora-api/api/public/demo-context-chat?forceFunctionRegion=eu-west-3';
+const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://www.tacivora.com'},body:JSON.stringify({persona:'user-lea',plan:true,context:[{kind:'source',id:source.id,version:source.version}],question:'Extrais uniquement les actions explicitement demandées dans ce document pour la reprise du dossier. Cite le passage exact qui justifie chaque action. Ne suppose aucune personne ni échéance.'}),signal:AbortSignal.timeout(45000)});
+const result=await r.json();await mkdir('artifacts/relation-extraction-qa',{recursive:true});
+if(!r.ok){await writeFile('artifacts/relation-extraction-qa/inference-live.json',JSON.stringify({status:r.status,error:result.error,at:new Date().toISOString()},null,2));throw Error('Live AI extraction: '+r.status+' '+result.error)}
+assert.equal(result.engine,'ai');assert.ok(result.tasks.length>0&&result.tasks.length<=8);for(const t of result.tasks){assert.equal(t.evidence.id,source.id);assert.equal(t.evidence.version,source.version);assert.equal(t.evidence.kind,'source');assert(source.text.includes(t.evidence.quote))}
+await writeFile('artifacts/relation-extraction-qa/inference-live.json',JSON.stringify({at:new Date().toISOString(),status:r.status,engine:result.engine,tasks:result.tasks.length,allQuotesVerified:true,source:'Original public fictional seed'},null,2));console.log('Real model extraction verified: '+result.tasks.length+' proposals with exact source passages.');

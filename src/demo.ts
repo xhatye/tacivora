@@ -2,6 +2,7 @@ import {visibleTaskEvidence} from '../shared/task-evidence.mjs';
 import {cardBody} from '../shared/card-content.mjs';
 import {checkCampaignTransition,templateId,INTERVIEW_TEMPLATES} from './workflow-model';
 import {HandoverService} from './handover-service';
+import {ontologyInput,ontologySnapshot,validateOntologyResult,saveOntologyRun,applyOntologyRun} from '../shared/handover-ontology.mjs';
 import {cleanFollowups,interviewText} from './handover-logic';
 /** Browser-only demonstrator. ALL seed data is fictional and public.
  * Production authorization lives in server/app.mjs, never in this module.
@@ -203,7 +204,17 @@ let workflowQueue:Promise<unknown>=Promise.resolve();
 export function demoRequest(path:string,method:string,body:unknown):Promise<any>{const result=workflowQueue.then(()=>demoRequestImpl(path,method,body));workflowQueue=result.catch(()=>{});return result}
 function featureStore(){return{grantNewClient:async(user:Row,clientId:string)=>{user.access=[...new Set([...(user.access||[]),clientId])]},portfolioMembers:async(tenant:string)=>db.users.filter(m=>m.tenant===tenant&&m.active),member:async(id:string,tenant:string)=>db.users.find(m=>m.id===id&&m.tenant===tenant&&m.active)||null,get:async(id:string,kind:string,tenant:string)=>db[kind]?.find(r=>r.id===id&&r.tenant===tenant)||null,list:async(kind:string,tenant:string)=>(db[kind]||[]).filter(r=>r.tenant===tenant),put:async(kind:string,tenant:string,client:string|null,data:Row)=>{db[kind]??=[];const row={...data,id:crypto.randomUUID(),tenant,client,version:1,created:new Date().toISOString(),updated:new Date().toISOString()};db[kind].unshift(row);return row},update:async(row:Row,version:number,data:Row)=>update(row,version,data),audit:async(user:Row,action:string,target:string,detail='')=>{db.audit??=[];db.audit.unshift({id:crypto.randomUUID(),tenant:user.tenant,client:null,actor:user.name,actorId:user.id,action,target,detail,version:1,created:new Date().toISOString(),updated:new Date().toISOString()})}}}
 async function workflowRequest(u:Row,path:string,method:string,b:Row):Promise<{handled:boolean;result?:any}>{const parts=path.split('/').filter(Boolean),store=featureStore(),service=new HandoverService(store,u),before=structuredClone(db);try{let result:any;
-if(parts[0]==='clients'&&parts[2]==='agent-actions'&&method==='POST')result=await service.applyAgentPlan(parts[1],b);
+if(path==='/ontology/chat'&&method==='POST'){
+ const input=ontologyInput(b),snapshot=await ontologySnapshot(store,u,{scope:input.scope});
+ const generated=await askPublicAi('demo-ontology-chat',{...b,persona:u.id},AbortSignal.timeout(60000));
+ const checked=validateOntologyResult(generated,snapshot,input),run=await saveOntologyRun(store,u,snapshot,input,checked);
+ result={...checked,runId:run.id};
+}else if(parts[0]==='ontology'&&parts[1]==='runs'){
+ const run=await store.get(parts[2],'ontology-runs',u.tenant);if(!run||run.authorId!==u.id)throw Error('Proposition introuvable.');
+ const snapshot=await ontologySnapshot(store,u,{scope:run.scope});
+ if(parts[3]==='apply'&&method==='POST'){if(b.confirmed!==true)throw Error('Confirmez les modifications.');result=await applyOntologyRun(store,u,run.id,snapshot)}
+ else if(method==='GET')result={status:run.status,applied:run.applied,expires:run.expires};else return{handled:false};
+}else if(parts[0]==='clients'&&parts[2]==='agent-actions'&&method==='POST')result=await service.applyAgentPlan(parts[1],b);
 else if(parts[0]==='clients'&&parts[2]==='agent-participants'&&method==='GET')result=await service.agentParticipants(parts[1]);
 else if(path==='/vat/portfolio-import'&&method==='POST')result=await service.importVatPortfolio(b);
 else if(parts[0]==='campaigns'&&parts[2]==='vat-covers'&&method==='POST')result=await service.scheduleVatCover(parts[1],b);

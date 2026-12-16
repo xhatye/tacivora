@@ -1,5 +1,7 @@
 # Registre de travail — Tacivora
 
+> Historique du 4 novembre : ce tableau contient d'anciens prestataires. Pour la préparation actuelle, consulter le [registre du 4 décembre 2026](../conformite/2026-12-04/REGISTRE_RGPD.md) et son état des preuves. Cette actualisation ne modifie aucun accord ni reçu accepté.
+
 4 novembre 2026. Version à faire adopter par l’exploitant. Identité, adresse, représentant et responsable du suivi : **à renseigner**, sans reprendre une donnée privée d’une capture. Contact : tacivora@protonmail.com. Aucun DPO ni délégué suppléant n’est désigné par ce document ; évaluer si une désignation est nécessaire selon les traitements réellement ouverts.
 
 ## Traitements pour les finalités propres de l’exploitant

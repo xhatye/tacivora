@@ -1,0 +1,102 @@
+/* Public homepage only. Keep product screenshots, photography and status colors intact. */
+.pv-home.pv-site {
+  --landing-blue:#0047ff; --landing-paper:#f4f5f7; --landing-ink:#202226;
+  --landing-muted:#475569; --co-blue:#eef2f8; --co-violet:#eef2f8;
+  --co-ink:var(--landing-ink); --co-muted:var(--landing-muted);
+  --action:var(--landing-blue); --blue:var(--landing-blue);
+  background:var(--landing-paper); color:var(--landing-ink);
+}
+.pv-home.pv-site .pv-hero {
+  background:var(--landing-blue)!important; border-radius:24px;
+  box-shadow:none; color:#fff;
+}
+.pv-home.pv-site .pv-hero::before { opacity:0; }
+.pv-home.pv-site .pv-hero h1 { color:#fff; }
+.pv-home.pv-site .pv-hero-copy>p { color:#f4f5f7; }
+.pv-home.pv-site .pv-hero .pv-white { background:#fff; color:var(--landing-blue); border-color:#fff; }
+.pv-home.pv-site .pv-hero .pv-actions>a:not(.pv-white) { color:#fff; }
+.pv-home.pv-site .pv-header { --action:var(--landing-blue); }
+.pv-home.pv-site .pv-header .pv-nav-actions>.pv-btn { background:var(--landing-blue); color:#fff; border-color:transparent; }
+.pv-home.pv-site .pv-flow { padding-block:64px; }
+.pv-home.pv-site .lt-card,
+.pv-home.pv-site .lt-card:nth-child(2),
+.pv-home.pv-site .lt-card:nth-child(3) { background:#fff; }
+.pv-home.pv-site .lt-card-number { background:var(--landing-blue); color:#fff; }
+.pv-home.pv-site .lt-card>p { color:var(--landing-muted); }
+.pv-home.pv-site .lt-tour { background:transparent; }
+.pv-home.pv-site .product-suite { margin-block:56px; }
+.pv-home.pv-site .product-suite .lv-value,
+.pv-home.pv-site .product-suite .lm-team,
+.pv-home.pv-site .product-suite .lm-stage { background:#fff; }
+.pv-home.pv-site .lv-heading h2,
+.pv-home.pv-site .lv-heading h2>span,
+.pv-home.pv-site .lm-card-heading h2,
+.pv-home.pv-site .lm-team h3 { color:var(--landing-ink); }
+.pv-home.pv-site .lv-heading>p,
+.pv-home.pv-site .lm-card-heading>p,
+.pv-home.pv-site .lm-team header>p { color:var(--landing-muted); }
+.pv-home.pv-site .lv-tabs>button { background:var(--landing-paper); color:var(--landing-muted); }
+.pv-home.pv-site .lv-tabs>button[aria-selected=true] { background:var(--landing-blue); color:#fff; }
+.pv-home.pv-site .lv-evidence-canvas { background:var(--landing-paper); box-shadow:none; }
+.pv-home.pv-site .lv-evidence,
+.pv-home.pv-site .lv-evidence-mail,
+.pv-home.pv-site .lv-reading,
+.pv-home.pv-site .lv-reading:nth-child(2),
+.pv-home.pv-site .lv-date-comparison>div,
+.pv-home.pv-site .lv-date-comparison>div:last-child { background:#fff; }
+.pv-home.pv-site .lv-source-button { background:#fff; color:var(--landing-ink); }
+.pv-home.pv-site .lv-source-open { color:var(--landing-blue); }
+.pv-home.pv-site .lv-logo-chip { border:1px solid #e3e7ed; }
+.pv-home.pv-site .lv-demo-link,
+.pv-home.pv-site .lm-footer a { background:var(--landing-blue); color:#fff; }
+.pv-home.pv-site .lm-window { box-shadow:0 12px 40px #20222608; border:1px solid #e3e7ed; }
+.pv-home.pv-site .lm-toolbar,
+.pv-home.pv-site .lm-section thead th { background:var(--landing-paper); }
+.pv-home.pv-site .lm-source,
+.pv-home.pv-site .lm-date { color:var(--landing-blue); }
+.pv-home.pv-site .lm-project-1>p,
+.pv-home.pv-site .lm-project footer { color:var(--landing-muted); }
+.pv-home.pv-site .lv-security { background:var(--landing-paper); }
+.pv-home.pv-site .lv-security-copy>a { color:var(--landing-blue); }
+.pv-home.pv-site .lv-permissions { background:#fff; border-color:#e3e7ed; box-shadow:none; }
+.pv-home.pv-site .pv-offer {
+  background:var(--landing-blue)!important; color:#fff; border-radius:24px;
+  padding:48px; margin-block:56px 0; gap:48px; box-shadow:none;
+}
+.pv-home.pv-site .pv-offer h2 { color:#fff; }
+.pv-home.pv-site .pv-offer :is(p,li,.pv-offer-eyebrow,.pv-offer-price) { color:#f4f5f7; }
+.pv-home.pv-site .pv-offer a { color:#fff; }
+.pv-home.pv-site .pv-offer a.pv-btn { background:#fff; color:var(--landing-blue); border-color:#fff; }
+.pv-home.pv-site .pv-offer-gallery { background:#101113; border-color:#ffffff30; }
+.pv-home.pv-site .pv-offer-picture { background:#101113; }
+.pv-home.pv-site .pv-footer {
+  background:var(--landing-blue)!important; color:#fff; margin-top:0;
+  border:0; --text:#fff; --muted:#f4f5f7;
+}
+.pv-home.pv-site .pv-footer :is(h3,p,a,button,small,.brand,.brand-period,.pv-footer-bottom,.lt-footer-introduction) { color:#fff; }
+.pv-home.pv-site .pv-footer :is(.lt-footer-group,.lt-footer-brand-panel,.lt-footer-navigation-column,.lt-footer-frame,.lt-footer-links,.lt-footer-utilities) { background:transparent; border-color:#ffffff40; }
+.pv-home.pv-site .pv-footer .lt-footer-utilities .lt-footer-guide { color:var(--landing-blue); background:#fff; }
+.pv-home.pv-site .pv-footer .lt-footer-mobile { background:#fff; border-radius:12px; }
+.pv-home.pv-site .pv-footer .lt-footer-mobile img { mix-blend-mode:normal; }
+.pv-home.pv-site .pv-footer .pv-footer-bottom { border-color:#ffffff40; }
+/* The existing closing wrapper also contains the final invitation. */
+.pv-home.pv-site .lt-footer-frame { background:var(--landing-blue)!important; color:#fff; }
+.pv-home.pv-site .pv-final { background:transparent!important; color:#fff; }
+.pv-home.pv-site .pv-final :is(h2,p,a,span) { color:#fff; }
+.pv-home.pv-site .pv-final .pv-white { background:#fff; color:var(--landing-blue); }
+.pv-home.pv-site .pv-footer :is(.lt-footer-introduction,.lt-footer-group a,.pv-socials a,.pv-socials span,.pv-socials svg,.pv-footer-bottom span) { color:#fff!important; }
+.pv-home.pv-site .pv-footer .lt-footer-mobile span { color:var(--landing-blue)!important; }
+.pv-home.pv-site .pv-footer .pv-socials a::after { color:#fff!important; }
+.pv-home.pv-site .pv-footer .pv-socials img { filter:brightness(0) invert(1); }
+.pv-home.pv-site .pv-footer .pv-socials a:hover { background:#ffffff18; }
+.pv-home.pv-site :is(a,button):focus-visible { outline:3px solid var(--landing-blue); outline-offset:4px; }
+.pv-home.pv-site :is(.pv-hero,.pv-offer,.pv-footer) :is(a,button):focus-visible { outline-color:#fff; outline-offset:5px; }
+@media(max-width:700px) {
+  .pv-home.pv-site .pv-hero { border-radius:20px; }
+  .pv-home.pv-site .pv-flow { padding-block:40px; }
+  .pv-home.pv-site .product-suite { margin-block:40px; }
+  .pv-home.pv-site .pv-offer { padding:24px 18px; gap:28px; border-radius:20px; margin-top:40px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .pv-home.pv-site .lv-logo-track { animation:none!important; }
+}

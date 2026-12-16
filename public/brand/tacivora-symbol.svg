@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <title>Tacivora</title>
-  <defs>
-    <linearGradient id="a" x1="20" y1="32" x2="112" y2="40" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#2F6BFF"/><stop offset=".6" stop-color="#6FD3FF"/><stop offset="1" stop-color="#B9F3FF"/>
-    </linearGradient>
-    <linearGradient id="b" x1="56" y1="50" x2="80" y2="112" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#6FD3FF"/><stop offset="1" stop-color="#8C7BFF"/>
-    </linearGradient>
-  </defs>
-  <path d="M16 48c0-17.7 14.3-32 32-32h64c0 17.7-14.3 32-32 32H16Z" fill="url(#a)"/>
-  <path d="M48 40c0 17.7 32 17.7 32 40v32H64c-8.8 0-16-7.2-16-16V40Z" fill="url(#b)"/>
-  <path d="M48 40c0 22.1 32 22.1 32 40v16c0-22.1-32-22.1-32-40V40Z" fill="#B9F3FF" fill-opacity=".64"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none"><title>Tacivora</title><path d="M16 48c0-17.7 14.3-32 32-32h64c0 17.7-14.3 32-32 32H16Z" fill="#0047FF"/><path d="M48 40c0 17.7 32 17.7 32 40v32H64c-8.8 0-16-7.2-16-16V40Z" fill="#0047FF"/><path d="M48 40c0 22.1 32 22.1 32 40v16c0-22.1-32-22.1-32-40V40Z" fill="#6690FF"/></svg>

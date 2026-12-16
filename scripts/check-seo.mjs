@@ -62,7 +62,7 @@ for(const p of pages){
  const html=await readPage(p.path);
  for(const [,href]of html.matchAll(/<a\b[^>]*href="(\/[^"?]*)(?:\?[^"#]*)?"/g)){
   const dest=href.split('#')[0].replace(/\/$/,'')||'/';
-  if(/^\/examples\/[a-z0-9-]+\.xlsx$/.test(dest))await access(path.join(dist,dest));
+  if(/^\/examples\/[a-z0-9-]+\.xlsx$/.test(dest)||/^\/modeles\/[a-z0-9-]+\.csv$/.test(dest))await access(path.join(dist,dest));
   else assert(paths.has(dest),'Broken internal page link: '+p.path+' -> '+href);
  }
 }

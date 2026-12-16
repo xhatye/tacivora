@@ -45,8 +45,8 @@ function TourSearchPreview({prompts}:{prompts:string[]}){
   </div>;
 }
 
-export default function GuidedTour({data,request,navigate,mode,chooseMode,onActiveChange}:{
-  onActiveChange:(active:boolean)=>void;data:State;request:number;navigate:(view:View,client?:string,tab?:string)=>void;
+export default function GuidedTour({data,request,navigate,mode,chooseMode}:{
+  data:State;request:number;navigate:(view:View,client?:string,tab?:string)=>void;
   mode:AppearanceMode;chooseMode:(mode:AppearanceMode)=>void;
 }){
   const steps=useMemo(()=>tourSteps(data.user.role),[data.user.role]);
@@ -59,14 +59,14 @@ export default function GuidedTour({data,request,navigate,mode,chooseMode,onActi
   const opener=useRef<HTMLElement|null>(null);
   const step=index===null?null:steps[index];
   const open=step!==null;
-  useEffect(()=>{onActiveChange(open);return ()=>onActiveChange(false)},[open,onActiveChange]);
   const personalVat=data.user.role==='reader'&&hasPersonalVat(data);
 
   useEffect(()=>{
     const query=new URLSearchParams(window.location.search);
+    if(!query.has('visite'))return;
     if(request>0||query.has('billing')||query.has('agreement')||query.get('dictee')==='1'||query.get('vue')==='tva'||query.get('parcours')==='tva'||personalVat)return;
     try{if(localStorage.getItem(key)==='done')return}catch{/* Tour is available when storage is blocked. */}
-    const blocked=()=>document.querySelector('.section-intro,.tc-banner,dialog[open],[aria-modal="true"]');
+    const blocked=()=>document.querySelector('.tc-banner,dialog[open],[aria-modal="true"]');
     let timer:number|undefined;
     const observer=new MutationObserver(schedule);
     function schedule(){

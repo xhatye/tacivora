@@ -1,0 +1,101 @@
+.tv-site .relay {color:var(--op-ink);background:var(--op-paper);font-size:var(--op-body)}
+.relay .relay-hero,.relay .relay-cost,.relay .relay-pair,.relay .relay-facts {
+ display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(36px,6vw,104px);
+ padding-block:clamp(60px,6vw,100px)
+}
+.relay .relay-hero {grid-template-columns:1fr 1.03fr;padding-block:clamp(48px,5vw,84px)}
+.relay .relay-caption,.relay-register,.relay-file-id span,.relay-situations a>span {
+ font:600 11px/1.5 'Consolas',monospace;text-transform:uppercase;letter-spacing:.09em;color:var(--op-accent)
+}
+.relay .relay-hero h1 {
+ font-size:clamp(50px,5.55vw,80px);line-height:1;letter-spacing:-.042em;font-weight:610;
+ margin:22px 0 24px;color:var(--op-ink);text-wrap:balance
+}
+.relay h1 span {color:var(--op-accent)}
+.relay .relay-lead {max-width:45ch;font-size:clamp(17px,1.35vw,20px);line-height:1.55;letter-spacing:-.012em}
+.relay .tv-actions {margin-top:32px}
+.relay .tv-actions a.tv-button {font-size:14px;padding-inline:20px}
+.relay a.tv-button.relay-secondary,.relay-final a.tv-button {background:white;color:var(--op-ink);border-color:#ccd5e2}
+.relay a.tv-button.relay-secondary:hover,.relay-final a.tv-button:hover {background:var(--op-tint);color:var(--op-accent)}
+.relay .relay-preview {
+ background-color:#eef4ff;background-image:radial-gradient(#bacbea 0.9px,transparent 1px);background-size:16px 16px;
+ min-width:0;position:relative;display:grid;align-content:center;justify-items:center;
+ padding:98px 8% 60px;min-height:clamp(490px,41vw,600px);border:1px solid #d5e0f6;border-radius:var(--op-radius)
+}
+.relay-register {position:absolute;inset:20px 24px auto;display:flex;justify-content:space-between;color:#435e91;font-size:10px}
+.relay-folder {width:100%;max-width:444px;position:relative;padding:16px;background:var(--op-accent);border-radius:0 10px 10px 10px;box-shadow:0 18px 34px -15px #1c49a978}
+.relay-file-id {position:absolute;top:-40px;left:0;right:0;display:flex;gap:9px;align-items:center;height:42px;padding:0 17px;color:white;font-size:14px;font-weight:600;isolation:isolate}
+.relay-file-id:before {content:"";position:absolute;inset:0 auto 0 0;width:186px;background:var(--op-accent);border-radius:9px 0 0;clip-path:polygon(0 0,85% 0,100% 100%,0 100%);z-index:-1}
+.relay-file-id span {margin-left:auto;color:#344f83}
+.relay-sheet {background:white;position:relative;border-radius:5px;padding:clamp(16px,2vw,28px);box-shadow:0 -6px 0 -2px #c9dbff,0 -12px 0 -5px #83aaff}
+.relay .relay-sheet h2 {font-size:clamp(22px,2.1vw,30px);letter-spacing:-.04em}
+.relay-owner,.relay-bottom span,.relay-tabs button {display:flex;align-items:center;gap:7px;font-size:13px;color:var(--op-muted)}
+.relay-owner {margin-top:9px}
+.relay-tabs,.relay-bottom {display:flex;justify-content:space-between;align-items:center;gap:4px}
+.relay-tabs {border-bottom:1px solid var(--op-line);margin-top:18px}
+.relay-preview button {font:inherit;font-size:13px;letter-spacing:0;font-weight:560;padding:10px 0;border:0;border-radius:0;background:none;color:var(--op-muted);cursor:pointer}
+.relay-preview button:hover,.relay-preview button[aria-pressed=true],.relay-bottom button {color:var(--op-accent)}
+.relay-tabs button {border-bottom:2px solid transparent;margin-bottom:-1px}
+.relay-tabs button[aria-pressed=true] {border-color:currentColor}
+.relay-record {min-height:126px;padding-block:20px}
+.relay .relay-record h3 {font-size:17px;font-weight:620;letter-spacing:-.02em;line-height:1.25}
+.relay .relay-record p,.relay .relay-situations p {font-size:14px;line-height:1.55;margin-top:8px}
+.relay-bottom {border-top:1px solid var(--op-line);padding-top:8px;margin-bottom:-8px}
+.relay-bottom button:hover {text-decoration:underline}
+.relay-situations {display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--op-line);padding-block:36px 56px}
+.relay-situations a {display:flex;gap:16px;text-decoration:none;padding-inline:clamp(20px,2.5vw,40px);color:inherit;border-left:1px solid var(--op-line)}
+.relay-situations a:first-child {padding-left:0;border:0}
+.relay-situations a:last-child {padding-right:0}
+.relay .relay-situations h2 {font-size:18px;line-height:1.18;letter-spacing:-.025em}
+.relay-situations a:hover h2 {color:var(--op-accent);text-decoration:underline;text-underline-offset:4px}
+.relay .tv-relay-clip {width:100%;margin:0;position:relative;z-index:1}
+.relay .tv-relay-clip video {display:block;width:100%;border-radius:var(--op-radius);aspect-ratio:16/10;object-fit:contain;background:white}
+.relay .tv-relay-clip figcaption {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;font-size:13px;color:#dde7fa}
+.relay .tv-relay-clip button {background:none;color:inherit;border:1px solid #7890b4;border-radius:6px;padding:8px 16px}
+.relay .tv-blueprint :is(.tv-wire-sheet,.tv-wire-note,.tv-blueprint-wiring,.tv-blueprint-grid){display:none}
+.relay .tv-blueprint {padding:0;background:none;display:block;aspect-ratio:auto;border:none;box-shadow:none}
+.relay :is(.relay-cost,.relay-pair,.relay-facts,.relay-final) h2 {font-size:clamp(30px,3vw,46px);letter-spacing:-.045em;line-height:1.1;text-wrap:balance}
+.relay :is(.relay-cost,.relay-pair,.relay-facts) p {line-height:1.6;margin-block:16px}
+.relay-inputs {display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end}
+.relay-inputs label {font-size:13px;font-weight:560}
+.relay-inputs input {width:100%;margin-top:8px;font-size:16px;font-weight:550;padding:12px;background:white;color:var(--op-ink);border:1px solid #b7c3d6;border-radius:6px}
+.relay-cost output {display:block;font-weight:600;color:var(--op-accent);margin-top:20px;font-variant-numeric:tabular-nums}
+.relay .relay-pair,.relay .relay-facts {align-items:start;border-top:1px solid var(--op-line)}
+.relay :is(.relay-pair,.relay-facts) a {color:var(--op-accent);font-weight:550;text-underline-offset:4px}
+.relay-facts details {border-bottom:1px solid var(--op-line);padding-block:18px}
+.relay-facts details:first-child {padding-top:0}
+.relay-facts summary {cursor:pointer;font-weight:570}
+.relay-final {background:var(--op-accent);color:white}
+.relay-final .tv-wrap {display:flex;align-items:center;justify-content:space-between;gap:32px;padding-block:64px}
+.tv-site .relay .relay-final a.tv-button {flex-shrink:0;background:white;color:var(--op-accent);padding-inline:20px}
+.tv-site .relay .relay-final a.tv-button:hover {background:var(--op-tint);color:var(--op-ink)}
+@media(max-width:1100px){
+ .relay .relay-hero {gap:24px}
+ .relay .relay-preview {padding-inline:5%}
+ .relay .tv-actions a.tv-button {padding-inline:12px}
+ .relay-tabs svg {display:none}
+ .relay-situations a {gap:8px;padding-inline:16px}
+}
+@media(max-width:900px){
+ .relay .relay-hero,.relay .relay-cost,.relay .relay-pair,.relay .relay-facts,.relay .relay-situations {grid-template-columns:1fr;gap:32px}
+ .relay .relay-hero {padding-block:40px}
+ .relay .relay-hero h1 {font-size:clamp(41px,9vw,67px)}
+ .relay .relay-hero h1 span br {display:none}
+ .relay .relay-lead {max-width:55ch}
+ .relay .relay-preview {padding-block:92px 36px;min-height:0}
+ .relay .relay-situations a {border:0;padding:0;gap:20px}
+ .relay-final .tv-wrap {flex-direction:column;align-items:start}
+}
+@media(max-width:530px){
+ .relay .relay-preview {padding:84px 12px 20px}
+ .relay-register {inset:16px 12px auto;font-size:9px}
+ .relay-folder {padding:10px}
+ .relay .relay-sheet {padding:14px}
+ .relay-preview button,.relay-bottom span {font-size:12px}
+ .relay-record {min-height:154px}
+ .relay .tv-actions {gap:8px;margin-top:24px}
+ .relay .tv-actions a.tv-button {padding-inline:10px;font-size:13px}
+ .relay-inputs {grid-template-columns:1fr}
+ .relay-inputs label {display:grid;grid-template-columns:1fr 90px;align-items:center}
+ .relay-inputs input {margin:0}
+}

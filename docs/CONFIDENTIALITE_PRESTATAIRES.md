@@ -1,5 +1,7 @@
 # Revue des prestataires et transferts — Tacivora
 
+> Historique : la configuration décrite en novembre ne vaut pas preuve de la configuration active. La [revue du 4 décembre 2026](conformite/2026-12-04/ETAT_DES_PREUVES.md) et le [registre actualisé](conformite/2026-12-04/REGISTRE_RGPD.md) identifient les écarts et les justificatifs restant à réunir.
+
 4 novembre 2026. Revue de préparation, pas une certification. Contact public actuel : contact@tacivora.com. Le dossier principal est [DOSSIER_CONFIDENTIALITE.md](pilot/DOSSIER_CONFIDENTIALITE.md).
 
 | Prestataire / flux | Configuration et données | Accord / vérifications restant nécessaires |

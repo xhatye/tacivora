@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {cp,mkdir,readFile,writeFile,readdir,unlink} from 'node:fs/promises';
+import {resolve,join,relative} from 'node:path';
+const base=resolve('artifacts/auth-facade-release/site'),out=resolve('artifacts/landing-start-preview/site');
+await mkdir(out,{recursive:true});await cp(base,out,{recursive:true});
+for(const name of ['landing-start.js','landing-start.css'])await cp(join('public',name),join(out,name));
+for(const name of ['start-team.webp','start-client.webp','start-source.webp'])await unlink(join(out,'brand',name)).catch(error=>{if(error.code!=='ENOENT')throw error});
+let html=await readFile(join(base,'index.html'),'utf8');assert.ok(html.includes('/landing-sources.js?v=sources-1'));
+html=html.replace('/landing-sources.js?v=sources-1','/landing-start.js?v=start-7').replace('</head>','<link rel="stylesheet" href="/landing-start.css?v=start-7"><meta name="robots" content="noindex,nofollow"></head>');
+await writeFile(join(out,'index.html'),html);
+let preserved=0;async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const f=join(dir,e.name);if(e.isDirectory()){await walk(f);continue}const rel=relative(base,f);if(rel==='index.html')continue;assert.ok((await readFile(f)).equals(await readFile(join(out,rel))),rel);preserved++}}await walk(base);
+await writeFile('artifacts/landing-start-preview/preservation.json',JSON.stringify({baseline:base,preservedBaselineFiles:preserved,changed:['index.html'],added:['landing-start.js','landing-start.css'],decorativeImagesExcluded:true,rejectedPortraitExcluded:true,nestedFolderExcluded:true,previewOnly:true},null,2));console.log(JSON.stringify({out,preservedBaselineFiles:preserved}));
