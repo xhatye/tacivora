@@ -1,0 +1,149 @@
+.pricing-page .audit-pricing {
+  --audit-blue: #0047ff;
+  --audit-blue-hover: #003bd6;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pricing-page .audit-rate {
+  --rate-paper: #fff;
+  --rate-ink: #24272c;
+  --rate-muted: #586271;
+  --rate-line: #dfe2e6;
+  --rate-action: var(--audit-blue);
+  --rate-hover: var(--audit-blue-hover);
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(20px, 3vw, 36px);
+  border: 1px solid var(--rate-line);
+  border-radius: 8px;
+  color: var(--rate-ink);
+  background: var(--rate-paper);
+}
+
+.pricing-page .audit-rate-pack {
+  border-color: var(--audit-blue);
+}
+
+.pricing-page .audit-rate-equipe {
+  --rate-paper: var(--audit-blue);
+  --rate-ink: #fff;
+  --rate-muted: #fff;
+  --rate-action: #fff;
+  --rate-hover: #fff;
+  border-color: var(--audit-blue);
+}
+
+.pricing-page .audit-rate:is(.audit-rate-pack,.audit-rate-group) {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 20px 36px;
+}
+
+#root .pricing-page .audit-rate h2 {
+  margin: 0 0 10px;
+  color: var(--rate-ink) !important;
+  font-size: clamp(21px, 2.8vw, 28px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+}
+
+.pricing-page .audit-rate p {
+  margin: 0;
+  color: var(--rate-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pricing-page .audit-rate p.audit-rate-price {
+  margin: 0 0 8px;
+  color: var(--rate-ink);
+  line-height: 1.12;
+}
+
+.audit-rate-price strong {
+  color: inherit;
+  font-size: clamp(34px, 5vw, 48px);
+  font-weight: 650;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+}
+
+.audit-rate-price span {
+  margin-left: 4px;
+  color: var(--rate-muted);
+  font-size: 14px;
+}
+
+.pricing-page .audit-rate p.audit-rate-note { font-size: 13px; }
+
+.pricing-page .audit-rate-limits {
+  display: grid;
+  align-content: start;
+  align-self: stretch;
+  gap: 9px;
+  margin: 18px 0 20px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--rate-line);
+  list-style: none;
+  color: var(--rate-ink);
+  font-size: 15px;
+}
+
+.pricing-page .audit-rate-pack .audit-rate-limits {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.audit-rate-limits li { display: flex; align-items: baseline; gap: 10px; }
+.audit-rate-limits li::before { content: ''; width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; }
+.audit-rate:not(.audit-rate-equipe) .audit-rate-limits li::before { background: var(--audit-blue); }
+
+.pricing-page .audit-rate a.audit-rate-action {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  margin-top: auto;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--rate-action);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color .18s ease;
+}
+
+.pricing-page .audit-rate a.audit-rate-action:hover { background: var(--rate-hover); }
+.pricing-page .audit-rate a.audit-rate-action:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.pricing-page .audit-rate-equipe a.audit-rate-action { color: var(--audit-blue); }
+.pricing-page .audit-rate-equipe .audit-rate-limits { border-color: #ffffff66; }
+.pricing-page .audit-rate-pack a.audit-rate-action { margin-top: 16px; }
+.pricing-page .audit-rate-group a.audit-rate-action {
+  justify-self: end;
+  margin-top: 0;
+  border: 1px solid var(--audit-blue);
+  background: #fff;
+  color: var(--audit-blue);
+}
+.pricing-page .audit-rate-group a.audit-rate-action:hover { background: var(--audit-blue); color: #fff; }
+.pricing-page .audit-rate-group .audit-rate-price strong { font-size: clamp(28px, 4vw, 36px); }
+
+.pricing-page .audit-pricing-comparison { margin-top: clamp(36px, 6vw, 72px); }
+.pricing-page .audit-pricing-comparison .pricing-table thead th { text-align: center; }
+.pricing-page .audit-pricing-comparison .pricing-table thead th:first-child { text-align: left; }
+.pricing-page > [data-obsolete-pricing] { display: none; }
+
+@media (max-width: 620px) {
+  .pricing-page .audit-pricing,
+  .pricing-page .audit-rate:is(.audit-rate-pack,.audit-rate-group) { grid-template-columns: 1fr; gap: 14px; }
+  .pricing-page .audit-rate-group a.audit-rate-action { justify-self: start; }
+}

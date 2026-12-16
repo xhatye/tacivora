@@ -1,0 +1,25 @@
+.pv-site .lt-tour{padding-bottom:0;background:transparent}
+.pv-site .product-suite{width:min(1440px,calc(100% - 64px));margin:64px auto;display:grid;gap:12px}
+.pv-site .product-suite .lv-value{padding:34px 36px 36px;background:#dce9f0;border-radius:24px}
+.pv-site .product-suite :is(.lv-wrap,.lm-wrap){width:100%;max-width:none}
+.pv-site .product-suite .lv-heading{gap:32px;align-items:start;margin-bottom:26px}
+.pv-site .product-suite .lv-heading h2{font-size:clamp(28px,2.6vw,38px);line-height:1.15}
+.pv-site .product-suite .lv-eyebrow{font-size:12px;color:#475b70;margin-bottom:14px}
+.pv-site .product-suite .lv-heading>p{font-size:15px;color:#4f5f70;line-height:1.7}
+.pv-site .product-suite .lv-stage{padding:12px 0 0;min-height:0;border-radius:0;background:none;gap:36px}
+.pv-site .product-suite .lv-scene-copy{padding:12px 0}
+.pv-site .product-suite .lv-scene-copy h3{font-size:25px}
+.pv-site .product-suite .lv-demo-answer{min-height:220px}
+.pv-site .product-suite .lm-section{padding:0;background:none}
+.pv-site .product-suite .lm-pair{gap:12px}
+.pv-site .product-suite .lm-card-heading{padding-bottom:26px}
+.pv-site .product-suite .lm-card-heading>span{display:none}
+.pv-site .product-suite .lm-card-heading h2,.pv-site .product-suite .lm-team h3{font-size:clamp(27px,2.5vw,36px);color:#24272c;line-height:1.15;margin-bottom:16px}
+.pv-site .product-suite .lm-card-heading>p,.pv-site .product-suite .lm-team header>p{font-size:15px;line-height:1.65;color:#4f5f70;max-width:560px}
+.pv-site .product-suite .lm-team header>p{max-width:360px}
+.pv-site .product-suite .lm-floating{margin-top:24px}
+.pv-site .product-suite .lm-footer{padding-top:18px}
+.pv-site .product-suite .lv-evidence-alert p{color:#735b35}
+.pv-site .product-suite .lv-evidence-alert>span{color:#735b35;background:#f1e5cd}
+@media(max-width:1000px){.pv-site .product-suite .lv-value{padding:28px}.pv-site .product-suite .lv-stage{gap:24px}}
+@media(max-width:700px){.pv-site .product-suite{width:calc(100% - 32px);margin:40px auto;gap:12px}.pv-site .product-suite .lv-value{padding:26px 18px}.pv-site .product-suite .lv-heading h2{font-size:29px}.pv-site .product-suite .lv-stage{grid-template-columns:1fr}.pv-site .product-suite .lm-card-heading h2,.pv-site .product-suite .lm-team h3{font-size:29px}.pv-site .product-suite .lv-demo-answer{min-height:0}}
