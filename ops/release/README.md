@@ -53,3 +53,38 @@ Publish the exact verified artifact rather than building again after credentials
 become available. Keep all credentials in provider or protected deployment
 environment settings, never in this public repository. Deploy the compatible
 API before the interface when an interface change depends on a new API contract.
+
+## Current reproducibility boundary
+
+A fresh checkout of this PR rebuilt all three v78 inputs, and the 11 focused
+VAT and ontology regression tests passed. The r1 and r2 workspace bundles
+also rebuild from pinned GitHub revisions and locked npm dependencies with
+Node 24.24.0. Run either `rebuild-workspace-r1.sh` or
+`rebuild-workspace-r2.sh` with a new scratch directory and two files from the
+verified archived Pages base: the original public
+`assets/AccountApp-rBnSrzHc-entry-075625c81d-offers-121aa42e18.js` and
+`_workspace.html`. The scripts verify those inputs before using them. They do
+not deploy.
+
+The full Pages release can be assembled reproducibly using the verified private
+885-asset archive from the original deployment. This is a historical release
+artifact, not a copy of its editable source. Keep it out of the public
+repository and do not replace it with HTTP scraping: deployed rewrites hide
+some physical files and the Pages control files are not served.
+
+```sh
+python ops/release/assemble_pages.py \
+  --original /approved/verified-original-pages \
+  --r1 /scratch/r1/qa/assets-only \
+  --r2 /scratch/r2/qa/assets-only \
+  --landing-script ops/release/landing-tour.release.js \
+  --r2-shell /scratch/r2/qa/preview-diff/workspace-only.html \
+  --output /scratch/new-verified-pages
+```
+
+The first fully automatic release remains blocked: either recover the residual
+legacy pricing and public content from editable source, or explicitly adopt a
+protected artifact store for the pinned historical input. A production deploy
+job also needs separately scoped credentials configured in the protected
+environment. Until then the workflow only verifies, and the live site stays
+on the current direct upload.
