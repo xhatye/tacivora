@@ -1,0 +1,169 @@
+diff --git a/server/cloud-app.mjs b/server/cloud-app.mjs
+--- a/server/cloud-app.mjs
++++ b/server/cloud-app.mjs
+@@ -1,7 +1,7 @@
+ import {knowledgeMetrics} from './business-metrics.mjs';
+ import {registerBusinessAudit} from './business-audit.mjs';
+ import {registerRealFeatures} from './feature-access.mjs';
+-import {visibleTaskEvidence} from '../shared/task-evidence.mjs';
++import {dossierEvidence} from './dossier-evidence.mjs';
+ import {cardBody} from '../shared/card-content.mjs';
+ import {checkCampaignTransition} from './generated/workflow-model.mjs';
+ import {enforceMemberCapacity} from './plan-limits.mjs';
+@@ -55,6 +55,11 @@
+ }
+ const cabinetAgreement=(store,tenant)=>store.get('data-agreement:'+tenant,'data-agreement',tenant);
+ const cabinetBilling=(store,tenant)=>store.get('billing:'+tenant,'billing',tenant);
++async function projectChangedWorkItem(store,user,item) {
++ if (!item.evidence && !item.evidenceList && !item.sourceIds && !item.cardId) return item;
++ const [cards,sources]=await Promise.all(['cards','sources'].map(kind=>store.listForClient(kind,user.tenant,item.client)));
++ return dossierEvidence(user,cards,sources).project(item);
++}
+ async function cabinetAccess(store,tenant){
+  if(process.env.TACIVORA_DOCUMENTARY_LAUNCH!=='true'&&process.env.TACIVORA_REAL_PILOT_CABINET!==tenant)return 'preparing';
+  const [agreement,billing]=await Promise.all([cabinetAgreement(store,tenant),cabinetBilling(store,tenant)]);
+@@ -126,11 +131,11 @@
+    const all=await store.list('clients',user.tenant),clients=all.filter(c=>canAccess(user,c)),ids=new Set(clients.map(c=>c.id));if(user.role==='admin')user.access=clients.map(c=>c.id);
+    const scope=async kind=>(await store.list(kind,user.tenant)).filter(r=>ids.has(r.client));
+    const cards=(await scope('cards')).filter(c=>user.role!=='reader'||c.status==='published'&&!c.invalidated).map(c=>{const{history,inputHash,...safe}=c;return user.role==='reader'?safe:c});
+-   const visibleSources=new Set(cards.filter(c=>c.status==='published'&&!c.invalidated).flatMap(c=>c.sourceIds||[]));
++   const evidence=dossierEvidence(user,cards,await scope('sources'));
+    const questions=(await scope('questions')).filter(q=>q.authorId===user.id&&q.citations.every(c=>cards.some(r=>r.id===c.cardId&&r.status==='published'&&!r.invalidated&&r.version===c.version)));
+    const members=(await db.query('select * from tacivora_private.members where tenant=$1 and active order by created',[user.tenant])).rows.map(publicMember).map(m=>user.role==='admin'?{...m,access:m.role==='admin'?clients.map(c=>c.id):m.access}:{id:m.id,name:m.name,initials:m.initials,role:m.role});
+    const realDataAccess=await cabinetAccess(store,user.tenant);
+-   return {user,tenant:(await db.query('select id,name,description,onboarding_step as "onboardingStep" from tacivora_private.tenants where id=$1',[user.tenant])).rows[0],clients,campaigns:(await store.list('campaigns',user.tenant)).filter(c=>c.clientIds.some(id=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter(id=>ids.has(id))})),cards,sources:(await scope('sources')).filter(s=>!s.deleted&&(user.role!=='reader'||visibleSources.has(s.id))).map(({text,...s})=>s),interviews:user.role==='reader'?[]:await scope('interviews'),tasks:visibleTaskEvidence(await scope('tasks'),cards,(await scope('sources')).filter(s=>user.role!=='reader'||visibleSources.has(s.id))),points:await scope('points'),questions,handoverPlans:await scope('handover-plans'),vatCovers:await scope('vat-covers'),handoverQuestions:(await scope('handover-questions')).filter(q=>user.role!=='reader'||q.authorId===user.id),members,audit:user.role==='admin'?(await store.list('audit',user.tenant)).slice(0,100):[],invitations:user.role==='admin'?(await db.query('select * from tacivora_private.invitations where tenant=$1 order by created desc limit 100',[user.tenant])).rows.map(inviteSafe):[],usage:{questions:questions.length,generations:cards.filter(c=>c.generated).length},ai:await aiState(store,user,()=>realDataAccess==='ready'),engine:'documentary',demo:false,realDataAllowed:realDataAccess==='ready',realDataAccess,syncedAt:new Date().toISOString()};});res.json(result)});
++   return {user,tenant:(await db.query('select id,name,description,onboarding_step as "onboardingStep" from tacivora_private.tenants where id=$1',[user.tenant])).rows[0],clients,campaigns:(await store.list('campaigns',user.tenant)).filter(c=>c.clientIds.some(id=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter(id=>ids.has(id))})),cards,sources:evidence.sources.map(({text,...s})=>s),interviews:user.role==='reader'?[]:await scope('interviews'),tasks:(await scope('tasks')).map(evidence.project),points:(await scope('points')).map(evidence.project),questions,handoverPlans:await scope('handover-plans'),vatCovers:await scope('vat-covers'),handoverQuestions:(await scope('handover-questions')).filter(q=>user.role!=='reader'||q.authorId===user.id),members,audit:user.role==='admin'?(await store.list('audit',user.tenant)).slice(0,100):[],invitations:user.role==='admin'?(await db.query('select * from tacivora_private.invitations where tenant=$1 order by created desc limit 100',[user.tenant])).rows.map(inviteSafe):[],usage:{questions:questions.length,generations:cards.filter(c=>c.generated).length},ai:await aiState(store,user,()=>realDataAccess==='ready'),engine:'documentary',demo:false,realDataAllowed:realDataAccess==='ready',realDataAccess,syncedAt:new Date().toISOString()};});res.json(result)});
+  app.post('/api/invitations/accept',async(req,res)=>{const profile=await resolveIdentity(req.accountId),token=text(req.body.token,100);const result=await transaction(async(db,store)=>{const lookup=(await db.query('select tenant from tacivora_private.invitations where token_hash=$1',[digest(token)])).rows[0];if(!lookup)fail('Invitation introuvable.',410);await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[lookup.tenant]);const invite=(await db.query('select * from tacivora_private.invitations where token_hash=$1 for update',[digest(token)])).rows[0];activeInvite(invite);if(profile.email!==invite.email)fail('Connectez-vous avec l’adresse vérifiée destinataire de cette invitation.',403);await db.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[profile.id]);const existing=(await db.query('select * from tacivora_private.members where id=$1 for update',[profile.id])).rows[0];if(existing&&(existing.active||existing.tenant!==invite.tenant))fail('Ce compte appartient déjà à un cabinet.',409);await enforceMemberCapacity(db,invite.tenant,profile.email);const valid=(await store.list('clients',invite.tenant)).map(c=>c.id);const access=invite.access.filter(id=>valid.includes(id));if(existing)await db.query('update tacivora_private.members set name=$1,email=$2,role=$3,access=$4,active=true,version=version+1 where id=$5 and tenant=$6',[text(req.body.displayName||profile.name,120),profile.email,invite.role,JSON.stringify(access),profile.id,invite.tenant]);else await db.query('insert into tacivora_private.members(id,tenant,name,email,role,access) values($1,$2,$3,$4,$5,$6)',[profile.id,invite.tenant,text(req.body.displayName||profile.name,120),profile.email,invite.role,JSON.stringify(access)]);await db.query('update tacivora_private.invitations set used_by=$1,used_at=now() where id=$2',[profile.id,invite.id]);await store.audit({...profile,tenant:invite.tenant},'Invitation acceptée',profile.email);return {ok:true}});res.json(result)});
+  app.post('/api/invitations',async(req,res)=>{await limited('invite:'+req.accountId,20,3600);const result=await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);const email=cleanEmail(req.body.email),role=req.body.role;if(!['manager','contributor','reader'].includes(role))fail('Rôle invalide.');if((await db.query('select 1 from tacivora_private.members where tenant=$1 and email=$2 and active',[user.tenant,email])).rowCount)fail('Cette personne est déjà membre du cabinet.',409);const access=[...new Set(req.body.access||[])];for(const id of access)await checkAccess(store,user,id);await enforceMemberCapacity(db,user.tenant,email);const token=randomBytes(32).toString('base64url'),id=randomUUID();await db.query('update tacivora_private.invitations set revoked_at=now() where tenant=$1 and email=$2 and used_at is null and revoked_at is null',[user.tenant,email]);await db.query("insert into tacivora_private.invitations(id,tenant,email,role,access,token_hash,expires,created_by) values($1,$2,$3,$4,$5,$6,now()+interval '7 days',$7)",[id,user.tenant,email,role,JSON.stringify(access),digest(token),user.id]);await store.audit(user,'Invitation créée',email);return {id,email,role,link:origin()+'/invitation#'+token}});
+    let delivery='link_ready',providerId=null;try{const invitation=sendInvitation?await sendInvitation(result):await clerk().invitations.createInvitation({emailAddress:result.email,redirectUrl:result.link,expiresInDays:7,ignoreExisting:true,notify:true});providerId=invitation?.id||null;delivery='provider_accepted'}catch{delivery='email_failed'}await database().query('update tacivora_private.invitations set delivery=$1,provider_id=$2 where id=$3',[delivery,providerId,result.id]);res.status(201).json({...result,delivery,message:delivery==='provider_accepted'?'Invitation confiée au service d’e-mail. Le lien est aussi disponible.':'Lien créé. L’envoi par e-mail a échoué ; partagez le lien par un canal privé.'})});
+@@ -164,10 +169,10 @@
+  app.patch('/api/cards/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin','manager','contributor']);const card=await checkAccess(store,user,req.params.id,'cards');if(user.role==='contributor'&&card.authorId!==user.id)fail('Seul l’auteur peut modifier cette fiche.',403);const result=await store.update(card,req.body.version,{...payload(card),title:text(req.body.title,180),...cardBody(card,req.body),evidence:[],engine:'human',model:null,authorId:user.id,author:user.name,status:req.body.status==='review'?'review':'draft',validator:null,validatorId:null,publishedAt:null,history:[...(card.history||[]),{version:card.version,title:card.title,content:card.content,richContent:card.richContent??null,status:card.status,date:card.updated}].slice(-20)});await store.audit(user,'Fiche modifiée',result.title);return result})));
+  app.post('/api/clients/:id/questions',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{await checkAccess(store,user,req.params.id);const question=text(req.body.question,1000),cards=(await store.list('cards',user.tenant)).filter(c=>c.client===req.params.id&&c.status==='published'&&!c.invalidated);return store.put('questions',user.tenant,req.params.id,{question,...answerFromSources(question,cards),authorId:user.id})})));
+  app.post('/api/clients/:id/tasks',async(req,res)=>res.status(201).json(await tenantWork(req.accountId,async(db,store,user)=>{await checkAccess(store,user,req.params.id);return store.put('tasks',user.tenant,req.params.id,{title:text(req.body.title,300),done:false,ownerId:user.id})})));
+- app.patch('/api/tasks/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{const task=await checkAccess(store,user,req.params.id,'tasks');return store.update(task,req.body.version,{...payload(task),done:!!req.body.done})})));
++ app.patch('/api/tasks/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{const task=await checkAccess(store,user,req.params.id,'tasks');return projectChangedWorkItem(store,user,await store.update(task,req.body.version,{...payload(task),done:!!req.body.done}))})));
+  app.post('/api/clients/:id/points',async(req,res)=>res.status(201).json(await tenantWork(req.accountId,async(db,store,user)=>{await checkAccess(store,user,req.params.id);return store.put('points',user.tenant,req.params.id,{title:text(req.body.title,500),owner:text(req.body.owner||'À attribuer',100),due:req.body.due||null,status:'open'})})));
+- app.patch('/api/points/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin','manager','contributor']);const point=await checkAccess(store,user,req.params.id,'points');return store.update(point,req.body.version,{...payload(point),status:req.body.status==='closed'?'closed':'open'})})));
+- app.get('/api/clients/:id/export',async(req,res)=>{const result=await tenantWork(req.accountId,async(db,store,user)=>{const client=await checkAccess(store,user,req.params.id);const cards=(await store.list('cards',user.tenant)).filter(c=>c.client===client.id&&c.status==='published'&&!c.invalidated).map(({history,inputHash,...safe})=>safe),tasks=(await store.list('tasks',user.tenant)).filter(c=>c.client===client.id),points=(await store.list('points',user.tenant)).filter(c=>c.client===client.id);await store.audit(user,'Dossier exporté',client.name);return {product:'Tacivora',exportedAt:new Date().toISOString(),client:client.name,cards,tasks,points}});const format=req.query.format||'md';if(format==='json')return res.json(result);if(format==='pdf'){const{PDFDocument,StandardFonts}=await import('pdf-lib');const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);let page=doc.addPage(),y=790;const write=(value,size=11)=>{for(const line of String(value).replace(/[^\x20-\x7e\xa0-\xff\n]/g,' ').match(/.{1,85}(?:\s|$)|.{1,85}/g)||[]){if(y<48){page=doc.addPage();y=790}page.drawText(line.trim(),{x:48,y,size,font});y-=size+8}};write(result.client,20);for(const c of result.cards){write(c.title,14);write(c.content);write('Sources : '+c.sourceIds.join(', '),8)}res.type('application/pdf');return res.send(Buffer.from(await doc.save()))}res.type('text/markdown').send(`# ${result.client}\n\n${result.cards.map(c=>`## ${c.title}\n\n${c.content}\n\nSources : ${c.sourceIds.join(', ')}`).join('\n\n')}\n\n## Actions\n${result.tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}`)});
++ app.patch('/api/points/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin','manager','contributor']);const point=await checkAccess(store,user,req.params.id,'points');return projectChangedWorkItem(store,user,await store.update(point,req.body.version,{...payload(point),status:req.body.status==='closed'?'closed':'open'}))})));
++ app.get('/api/clients/:id/export',async(req,res)=>{const result=await tenantWork(req.accountId,async(db,store,user)=>{const client=await checkAccess(store,user,req.params.id);const [allCards,sources,tasks,points]=await Promise.all(['cards','sources','tasks','points'].map(kind=>store.listForClient(kind,user.tenant,client.id)));const cards=allCards.filter(c=>c.status==='published'&&!c.invalidated).map(({history,inputHash,...safe})=>safe),evidence=dossierEvidence(user,cards,sources);await store.audit(user,'Dossier exporté',client.name);return {product:'Tacivora',exportedAt:new Date().toISOString(),client:client.name,cards,tasks:tasks.map(evidence.project),points:points.map(evidence.project)}});const format=req.query.format||'md';if(format==='json')return res.json(result);if(format==='pdf'){const{PDFDocument,StandardFonts}=await import('pdf-lib');const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);let page=doc.addPage(),y=790;const write=(value,size=11)=>{for(const line of String(value).replace(/[^\x20-\x7e\xa0-\xff\n]/g,' ').match(/.{1,85}(?:\s|$)|.{1,85}/g)||[]){if(y<48){page=doc.addPage();y=790}page.drawText(line.trim(),{x:48,y,size,font});y-=size+8}};write(result.client,20);for(const c of result.cards){write(c.title,14);write(c.content);write('Sources : '+c.sourceIds.join(', '),8)}res.type('application/pdf');return res.send(Buffer.from(await doc.save()))}res.type('text/markdown').send(`# ${result.client}\n\n${result.cards.map(c=>`## ${c.title}\n\n${c.content}\n\nSources : ${c.sourceIds.join(', ')}`).join('\n\n')}\n\n## Actions\n${result.tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}`)});
+  app.get('/api/cabinet/export',async(req,res)=>res.json(await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);const cabinet=(await db.query('select id,name,description,onboarding_step,created from tacivora_private.tenants where id=$1',[user.tenant])).rows[0],members=(await db.query('select * from tacivora_private.members where tenant=$1 order by created',[user.tenant])).rows.map(publicMember),records=exportCabinetRecords((await db.query('select id,kind,tenant,client,version,payload,created,updated from tacivora_private.records where tenant=$1 order by created,id',[user.tenant])).rows),invitations=(await db.query('select * from tacivora_private.invitations where tenant=$1',[user.tenant])).rows.map(inviteSafe);await store.audit(user,'Cabinet exporté','Export complet');return {format:'tacivora-cabinet-v1',exportedAt:new Date().toISOString(),cabinet,members,records,invitations}})));
+  app.delete('/api/cabinet',async(req,res)=>{if(req.body.acknowledged!==true)fail('Confirmez explicitement l’effacement de cet espace.');const result=await tenantWork(req.accountId,async(db,store,user)=>{requireRole(user,['admin']);await billing.ensureDeletable(store,user);const tenant=(await db.query('select id,name from tacivora_private.tenants where id=$1',[user.tenant])).rows[0];if(req.body.cabinetName!==tenant.name)fail('Le nom du cabinet ne correspond pas.');if(!await verifyRecentAuthentication(req))fail('Déconnectez-vous puis reconnectez-vous avant cet effacement. Une connexion de moins de dix minutes est nécessaire.',403);await db.query('delete from tacivora_private.records where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.invitations where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.members where tenant=$1',[user.tenant]);await db.query('delete from tacivora_private.tenants where id=$1',[user.tenant]);return {ok:true,accountDeleted:false,scope:'active_cabinet_database'}});res.json(result)});
+  app.use('/api',(req,res)=>res.status(404).json({error:'Route introuvable.'}));
+diff --git a/server/cloud-store.mjs b/server/cloud-store.mjs
+--- a/server/cloud-store.mjs
++++ b/server/cloud-store.mjs
+@@ -30,6 +30,7 @@
+   async portfolioMembers(tenant){return (await this.db.query('select id,name,email,role,access,active from tacivora_private.members where tenant=$1 and active',[tenant])).rows}
+   async get(id,kind,tenant){return unpack((await this.db.query('select * from tacivora_private.records where id=$1 and kind=$2 and tenant=$3',[id,kind,tenant])).rows[0])}
+   async list(kind,tenant){return (await this.db.query('select * from tacivora_private.records where kind=$1 and tenant=$2 order by created desc,id',[kind,tenant])).rows.map(unpack)}
++  async listForClient(kind,tenant,client){return (await this.db.query('select * from tacivora_private.records where kind=$1 and tenant=$2 and client=$3 order by created desc,id',[kind,tenant,client])).rows.map(unpack)}
+   async put(kind,tenant,client,data,id=randomUUID()){await enforceRecordCapacity(this.db,kind,tenant,data);return unpack((await this.db.query('insert into tacivora_private.records(id,kind,tenant,client,payload) values($1,$2,$3,$4,$5) returning *',[id,kind,tenant,client,JSON.stringify(data)])).rows[0])}
+   async update(row,expected,data){if(limitsEnabled()){const kind=(await this.db.query('select kind from tacivora_private.records where id=$1 and tenant=$2',[row.id,row.tenant])).rows[0]?.kind;await enforceRecordCapacity(this.db,kind,row.tenant,data,row);}if(!Number.isInteger(expected))fail('Version de modification requise.',409);const result=await this.db.query('update tacivora_private.records set payload=$1,version=version+1,updated=now() where id=$2 and tenant=$3 and version=$4 returning *',[JSON.stringify(data),row.id,row.tenant,expected]);if(!result.rowCount)fail('Ce contenu a changé. Actualisez avant de réessayer.',409);return unpack(result.rows[0])}
+   async remove(id,kind,tenant){await this.db.query('delete from tacivora_private.records where id=$1 and kind=$2 and tenant=$3',[id,kind,tenant])}
+diff --git a/server/dossier-evidence.mjs b/server/dossier-evidence.mjs
+new file mode 100644
+--- /dev/null
++++ b/server/dossier-evidence.mjs
+@@ -0,0 +1,44 @@
++// User-facing work-item citations are not an independent copy of a document.
++export function dossierEvidence(user, cards, sources) {
++ const sameCabinet = row => row.tenant === user.tenant;
++ const visibleDossier = row => !!row.client && (user.role === 'admin' || user.access?.includes(row.client));
++ const knownRole = ['admin','manager','contributor','reader'].includes(user.role);
++ const visible = row => knownRole && sameCabinet(row) && visibleDossier(row);
++ const published = cards.filter(card => visible(card) && card.status === 'published' && !card.invalidated && !card.deleted);
++ const publishedById = new Map(published.map(card => [card.id, card]));
++ const shared = new Map();
++ if (user.role === 'reader') {
++  for (const card of published) {
++   if (!shared.has(card.client)) shared.set(card.client, new Set());
++   if (Array.isArray(card.sourceIds)) for (const id of card.sourceIds) shared.get(card.client).add(id);
++  }
++ }
++ const eligibleSources = sources.filter(source => visible(source) && !source.deleted &&
++  (user.role !== 'reader' || shared.get(source.client)?.has(source.id)));
++ const sourcesById = new Map(eligibleSources.map(source => [source.id, source]));
++ const allowedRef = (item, ref) => {
++  if (!ref || !['card','source'].includes(ref.kind) || typeof ref.id !== 'string' || !Number.isSafeInteger(ref.version) || ref.version < 1 ||
++      typeof ref.quote !== 'string' || ref.quote.length < 12 || ref.quote.length > 800) return undefined;
++  const row = (ref.kind === 'card' ? publishedById : sourcesById).get(ref.id);
++  if (!row || row.client !== item.client || row.version !== ref.version) return undefined;
++  const content = ref.kind === 'source' ? row.text : row.content;
++  if (typeof content !== 'string' || !content.includes(ref.quote)) return undefined;
++  return {id:ref.id, kind:ref.kind, version:ref.version, quote:ref.quote};
++ };
++ const project = item => {
++  const {evidence, evidenceList, sourceIds, cardId, ...result} = item;
++  const keep = ref => visible(item) ? allowedRef(item, ref) : undefined;
++  const primary = Array.isArray(evidence) ? evidence.map(keep).filter(Boolean) : keep(evidence);
++  const list = Array.isArray(evidenceList) ? evidenceList.map(keep).filter(Boolean) : [];
++  if (primary !== undefined) result.evidence = primary;
++  if (Array.isArray(evidenceList)) result.evidenceList = list;
++  if (Array.isArray(sourceIds)) {
++   const ids = new Set([...(Array.isArray(primary) ? primary : [primary]), ...list]
++    .filter(ref => ref?.kind === 'source').map(ref => ref.id));
++   result.sourceIds = sourceIds.filter(id => ids.has(id));
++  }
++  if (visible(item) && publishedById.get(cardId)?.client === item.client) result.cardId = cardId;
++  return result;
++ };
++ return {sources:eligibleSources,project};
++}
+diff --git a/tests/dossier-evidence.test.mjs b/tests/dossier-evidence.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/dossier-evidence.test.mjs
+@@ -0,0 +1,52 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {dossierEvidence} from '../server/dossier-evidence.mjs';
++
++const quote='Lire la checklist du dossier fictif.';
++const source=(fields={})=>({id:'doc',tenant:'firm-fixture',client:'demo-a',version:2,text:quote,...fields});
++const card=(fields={})=>({id:'card',tenant:'firm-fixture',client:'demo-a',version:1,
++ content:quote,status:'published',sourceIds:['doc'],...fields});
++const item=(fields={})=>({id:'todo',tenant:'firm-fixture',client:'demo-a',title:'Vérifier le dossier',...fields});
++const ref=(fields={})=>({id:'doc',kind:'source',version:2,quote,...fields});
++const reader={tenant:'firm-fixture',role:'reader',access:['demo-a','demo-b']};
++const manager={...reader,role:'manager'};
++
++test('a current reference remains available on every supported work-item shape',()=>{
++ const scope=dossierEvidence(reader,[card()],[source()]);
++ const evidence=ref(), cardEvidence=ref({id:'card',kind:'card',version:1});
++ assert.deepEqual(scope.sources.map(row=>row.id),['doc']);
++ assert.deepEqual(scope.project(item({evidence,sourceIds:['doc'],cardId:'card'})),item({evidence,sourceIds:['doc'],cardId:'card'}));
++ assert.deepEqual(scope.project(item({evidence:[evidence,cardEvidence],evidenceList:[evidence]})),
++  item({evidence:[evidence,cardEvidence],evidenceList:[evidence]}));
++ assert.deepEqual(scope.project(item()),item());
++});
++
++test('a reader document needs a valid publication in its own dossier',()=>{
++ const unshared=source({id:'unshared'}), different=card({client:'demo-b',sourceIds:['unshared']});
++ const records=[source(),unshared], cards=[card(),different];
++ assert.deepEqual(dossierEvidence(reader,cards,records).sources.map(row=>row.id),['doc']);
++ assert.deepEqual(dossierEvidence(manager,cards,records).sources.map(row=>row.id),['doc','unshared']);
++ assert.deepEqual(dossierEvidence(reader,[card({invalidated:true})],records).sources,[]);
++ assert.deepEqual(dossierEvidence({...reader,role:'unknown'},cards,records).sources,[]);
++});
++
++test('projection obeys cabinet, dossier, document lifecycle and current version policy',()=>{
++ for (const replacement of [
++  source({tenant:'other-fixture'}), source({client:'demo-b'}), source({version:3}),
++  source({deleted:true}), source({text:'Texte fictif différent.'}), source({text:null}),
++ ]) {
++  const scope=dossierEvidence(manager,[card()],[replacement]);
++  const record=item({evidence:ref(),evidenceList:[ref()],sourceIds:['doc']});
++  const stored=structuredClone(record);
++  assert.deepEqual(scope.project(record),item({evidenceList:[],sourceIds:[]}));
++  assert.deepEqual(scope.project(item({evidence:[ref()]})),item({evidence:[]}));
++  assert.deepEqual(record,stored);
++ }
++});
++
++test('projected references contain only documented citation fields',()=>{
++ const scope=dossierEvidence(reader,[card()],[source()]);
++ const annotated=ref({labelInternal:'interne fictif'});
++ assert.deepEqual(scope.project(item({evidence:annotated})).evidence,ref());
++ assert.deepEqual(scope.project(item({evidence:ref({kind:'unsupported'})})),item());
++});

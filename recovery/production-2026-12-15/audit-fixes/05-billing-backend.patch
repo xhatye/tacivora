@@ -1,0 +1,65 @@
+diff --git a/server/billing.mjs b/server/billing.mjs
+--- a/server/billing.mjs
++++ b/server/billing.mjs
+@@ -173,8 +173,13 @@
+    }
+    const attempt=createHash('sha256').update(row.customerId+':'+(row.checkoutId||'initial')).digest('hex');
+    const packCheckout=plan==='pack';
++   const cancelUrl=new URL('/espace',origin());
++   cancelUrl.searchParams.set('billing','offers');
++   cancelUrl.searchParams.set('offre',plan);
++   cancelUrl.searchParams.set('paiement','annule');
++   if(!packCheckout)cancelUrl.searchParams.set('periodicite',interval==='year'?'an':'mois');
+    const notice=packCheckout?'Paiement unique pour 60 jours d’accès au Pack passation.':(interval==='year'?'Abonnement annuel':'Abonnement mensuel')+' renouvelé automatiquement, résiliable en fin de période depuis votre espace.';
+-   const session=await s.checkout.sessions.create({mode:packCheckout?'payment':'subscription',...(packCheckout?{invoice_creation:{enabled:true,invoice_data:{footer:sellerFooter}}}:{}),customer:row.customerId,line_items:[{price,quantity:1}],billing_address_collection:'required',customer_update:{address:'auto',name:'auto'},tax_id_collection:{enabled:true},locale:'fr',custom_text:{submit:{message:notice+' '+(invoiceFooter||'')+' Conditions : '+origin()+'/conditions-vente'}},...(env.STRIPE_TAX_MODE==='automatic'?{automatic_tax:{enabled:true}}:{}),success_url:origin()+(packCheckout?'/espace?billing=offers&offre=pack&paiement=confirme':'/espace?billing=returned'),cancel_url:origin()+'/espace?billing=offers&offre='+plan+'&paiement=annule',integration_identifier:'tacivora_'+Array.from(Buffer.from(attempt.slice(0,16),'hex'),b=>String.fromCharCode(97+b%26)).join('')},{idempotencyKey:'tacivora-checkout-'+user.tenant+'-'+attempt});
++   const session=await s.checkout.sessions.create({mode:packCheckout?'payment':'subscription',...(packCheckout?{invoice_creation:{enabled:true,invoice_data:{footer:sellerFooter}}}:{}),customer:row.customerId,line_items:[{price,quantity:1}],billing_address_collection:'required',customer_update:{address:'auto',name:'auto'},tax_id_collection:{enabled:true},locale:'fr',custom_text:{submit:{message:notice+' '+(invoiceFooter||'')+' Conditions : '+origin()+'/conditions-vente'}},...(env.STRIPE_TAX_MODE==='automatic'?{automatic_tax:{enabled:true}}:{}),success_url:origin()+(packCheckout?'/espace?billing=offers&offre=pack&paiement=confirme':'/espace?billing=returned'),cancel_url:cancelUrl.href,integration_identifier:'tacivora_'+Array.from(Buffer.from(attempt.slice(0,16),'hex'),b=>String.fromCharCode(97+b%26)).join('')},{idempotencyKey:'tacivora-checkout-'+user.tenant+'-'+attempt});
+    await save(store,user.tenant,row,{...payload(row),checkoutId:session.id,checkoutPrice:price,checkoutKind:packCheckout?'pack':'subscription',...(billingConfig(env).live?{termsAcceptance:{version:TERMS_VERSION,acceptedAt:new Date().toISOString(),actorId:user.id}}:{})});
+    return {url:session.url};
+   })));
+diff --git a/tests/billing-cancel.test.mjs b/tests/billing-cancel.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/billing-cancel.test.mjs
+@@ -0,0 +1,42 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {createBilling} from '../server/billing.mjs';
++
++test('Cancel URLs retain subscription interval without changing legacy one-time checkout',async()=>{
++ const env={STRIPE_MODE:'test',STRIPE_SECRET_KEY:'rk_test_fixture',STRIPE_WEBHOOK_SECRET:'whsec_fixture',
++  STRIPE_PRICE_ESSENTIEL:'ess_month',STRIPE_PRICE_EQUIPE:'team_month',STRIPE_PRICE_ESSENTIEL_ANNUAL:'ess_year',
++  STRIPE_PRICE_PACK_PASSATION:'pack_once',TACIVORA_ANNUAL_BILLING:'true',TACIVORA_PASSATION_PACK:'true',
++  APP_ORIGIN:'https://billing.test'};
++ const prices={
++  ess_month:{unit_amount:14900,recurring:{interval:'month',interval_count:1}},
++  ess_year:{unit_amount:149000,recurring:{interval:'year',interval_count:1}},
++  pack_once:{unit_amount:49000,type:'one_time'},
++ };
++ const cases=[['essentiel','year','an'],['essentiel','month','mois'],['pack','month',null]];
++ for(const [plan,interval,periodicite] of cases){
++  let row,params,sessionCalls=0,expireCalls=0;
++  const store={get:async()=>row,put:async(kind,tenant,_client,data,id)=>(row={...data,id,kind,tenant,version:1}),
++   update:async(old,version,data)=>(row={...old,...data,version:version+1})};
++  const client={prices:{retrieve:async id=>({id,active:true,livemode:false,currency:'eur',...prices[id]})},
++   customers:{create:async()=>({id:'c_fixture'})},
++   subscriptions:{list:async()=>({data:[],has_more:false})},
++   checkout:{sessions:{create:async args=>{sessionCalls++;params=args;return {id:'cs_fixture',url:'https://billing.test/fixture'}},
++    retrieve:async()=>({status:'open',url:'https://billing.test/fixture'}),expire:async()=>{expireCalls++}}},
++  };
++  let checkout;
++  createBilling({env,client,tenantWork:async(_id,fn)=>fn({},store,{id:'tester',tenant:'t',role:'admin'})}).registerRoutes({
++   get(){},post(path,action){if(path==='/api/billing/checkout')checkout=action},
++  });
++  const submit=interval=>checkout({accountId:'fictional',body:{plan,interval}},{json:v=>v});
++  await submit(interval);
++  const cancel=new URL(params.cancel_url);
++  assert.equal(cancel.origin,'https://billing.test');
++  assert.equal(cancel.pathname,'/espace');
++  assert.equal(cancel.searchParams.get('offre'),plan);
++  assert.equal(cancel.searchParams.get('paiement'),'annule');
++  assert.equal(cancel.searchParams.get('periodicite'),periodicite);
++  await submit(interval);
++  assert.equal(sessionCalls,1);
++  assert.equal(expireCalls,0);
++ }
++});

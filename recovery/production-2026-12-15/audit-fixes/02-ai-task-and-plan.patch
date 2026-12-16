@@ -1,0 +1,110 @@
+--- a/shared/handover-ontology.mjs
++++ b/shared/handover-ontology.mjs
+@@ -90,7 +90,7 @@
+  const clarification=questions.map(q=>str(q,400));
+  if(clarification.length&&actions.length)fail('Une demande incomplète ne peut pas être exécutée.');
+  const manager=['admin','manager'].includes(snapshot.actor.role),writer=manager||snapshot.actor.role==='contributor';
+- const used=new Set(),created=new Set();
++ const used=new Set(),created=new Set(),updatedPlans=new Set();
+  const validated=actions.map(a=>{
+   if(!a||!Object.hasOwn(ontology.actions,a.type)||!writer)fail('Action non autorisée.',403);
+   const dossier=snapshot.objects.find(o=>o.id===a.clientId&&o.kind==='dossier');if(!dossier)fail('Dossier du plan non accessible.',404);
+@@ -112,7 +112,12 @@
+   if(targetKind){const target=snapshot.objects.find(o=>o.id===v.targetId&&o.kind===targetKind&&o.clientId===v.clientId);if(!target||target.version!==a.version)fail('L’objet à modifier a changé.',409);v.version=target.version;
+    if(used.has(target.id))fail('Un objet ne peut être modifié deux fois dans le même plan.');used.add(target.id);
+    if(v.type==='revise_document'&&!manager&&target.authorId!==snapshot.actor.id)fail('Seul l’auteur ou un responsable peut modifier ce document.',403);
+-   if(v.type==='update_task'&&!manager&&snapshot.objects.find(o=>o.id===v.targetId)?.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
++   if(v.type==='update_task'){
++    if(!manager&&target.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
++    // The model can omit nullable fields. Use the reviewed task, not create-task defaults.
++    v.done=a.done??target.done??false;
++    v.due=a.due??target.due??null;
++   }
+   }
+   if(v.type==='import_document'){if(!input.uploads.some(u=>u.id===v.targetId)||used.has(v.targetId))fail('Pièce jointe invalide.');used.add(v.targetId)}
+   if(v.type==='prepare_handover'){
+@@ -129,7 +134,13 @@
+   }
+   if(v.campaignId==='@new'){if(!created.has(v.clientId)||v.type==='prepare_handover')fail('La passation doit être créée avant ses actions.')}
+   else if(v.campaignId){const c=snapshot.objects.find(o=>o.id===v.campaignId&&o.kind==='handover'&&o.clientIds.includes(v.clientId)&&['collecte','revue'].includes(o.status));if(!c)fail('Passation absente ou clôturée.',409)}
+-  if(v.type==='update_handover_plan'&&!v.campaignId)fail('Choisissez une passation.');
++  if(v.type==='update_handover_plan'){
++   if(!v.campaignId)fail('Choisissez une passation.');
++   // A dossier can appear in more than one handover; each pair identifies one plan.
++   const key=JSON.stringify([v.clientId,v.campaignId]);
++   if(updatedPlans.has(key))fail('Proposez une seule modification du plan par dossier et passation.');
++   updatedPlans.add(key);
++  }
+   return v;
+  });
+  for(const a of validated)for(const e of a.evidence.filter(e=>e.id.startsWith('upload:')))if(!validated.some(b=>b.type==='import_document'&&b.targetId===e.id&&b.clientId===a.clientId))fail('Le document cité doit être classé dans le même dossier.');
+--- a/tests/ontology.test.mjs
++++ b/tests/ontology.test.mjs
+@@ -208,3 +208,67 @@
+  assert.deepEqual(plan.actions.map(a=>a.due),['2026-12-14','2026-12-15',null,'2026-12-18']);
+  assert.match(plan.answer,/dates sans source/);
+ });
++
++test('AI task edits preserve existing deadlines and completion unless a concrete replacement is proposed',async()=>{
++ for(const [fields,due,done] of [
++  [{},'2026-12-22',true],
++  [{due:null,done:null},'2026-12-22',true],
++  [{due:'2026-12-23',done:false},'2026-12-23',false],
++ ]){
++  const store=fixture(),input=ontologyInput({question:'Renommer la tâche.',scope:'a'});
++  await store.update(await store.get('task','tasks','t'),1,{due:'2026-12-22',done:true});
++  const graph=await ontologySnapshot(store,user,{scope:'a'});
++  const proposal=action('update_task',{targetId:'task',version:2,ownerId:'u',title:'Revoir la GED',...fields});
++  const result=await interpretOntology({snapshot:graph,input},async({schema})=>({
++   output:schema.properties?.readIds?{readIds:[]}:output([proposal])
++  }));
++  assert.equal(result.actions[0].done,done);
++  assert.equal(result.actions[0].due,due);
++  const run=await saveOntologyRun(store,user,graph,input,result);
++  assert.equal((await store.get('task','tasks','t')).version,2);
++  const receipt=await store.atomic(()=>applyOntologyRun(store,user,run.id,graph));
++  const saved=await store.get('task','tasks','t');
++  assert.equal(saved.title,'Revoir la GED');
++  assert.equal(saved.done,done);
++  assert.equal(saved.due,due);
++  assert.deepEqual(await applyOntologyRun(store,user,run.id,await ontologySnapshot(store,user,{scope:'a'})),receipt);
++  assert.equal((await store.get('task','tasks','t')).version,3);
++ }
++});
++
++test('AI may update each dossier plan once per handover, and can correct duplicate targets',async()=>{
++ const store=fixture(),input=request();
++ const first=await store.put('campaigns','t',null,{name:'Reprise A et B',clientIds:['a','b'],status:'collecte'});
++ const second=await store.put('campaigns','t',null,{name:'Autre reprise A',clientIds:['a'],status:'collecte'});
++ const graph=await ontologySnapshot(store,user);
++ const edit=(campaignId,clientId,content)=>action('update_handover_plan',{campaignId,clientId,content,ownerId:'u'});
++ const a=edit(first.id,'a','Contacter le repreneur.');
++ const b=edit(first.id,'b','Vérifier le suivi.');
++ const c=edit(second.id,'a','Coordonner la prochaine revue.');
++ const aDuplicate=edit(first.id,'a','Confirmer la prochaine échéance.');
++ const conflicting=output([a,b,aDuplicate]);
++ assert.throws(()=>validateOntologyResult(conflicting,graph,input),/une seule modification/i);
++ assert.doesNotThrow(()=>validateOntologyResult(output([a,b,c]),graph,input));
++ const corrected=await interpretOntology({snapshot:graph,input},async({schema,prompt})=>{
++  if(schema.properties?.readIds)return {output:{readIds:[]}};
++  if(!JSON.parse(prompt).validationError)return {output:conflicting};
++  assert.match(JSON.parse(prompt).validationError,/une seule modification/i);
++  return {output:output([{...a,content:a.content+' '+aDuplicate.content},b])};
++ });
++ assert.equal((await store.list('handover-plans','t')).length,0);
++ const run=await saveOntologyRun(store,user,graph,input,corrected);
++ const receipt=await store.atomic(()=>applyOntologyRun(store,user,run.id,graph));
++ assert.equal(new Set(receipt.objects.map(object=>object.id)).size,2);
++ const plans=await store.list('handover-plans','t');
++ assert.equal(plans.find(plan=>plan.client==='a'&&plan.campaignId===first.id).nextAction,a.content+' '+aDuplicate.content);
++ assert.equal(plans.find(plan=>plan.client==='b'&&plan.campaignId===first.id).nextAction,b.content);
++});
++
++test('AI may update each dossier plan once inside a newly proposed handover',async()=>{
++ const store=fixture(),input=request(),graph=await ontologySnapshot(store,user,{scope:'a'});
++ const first=action('update_handover_plan',{campaignId:'@new',content:'Contacter le repreneur.'});
++ const duplicate={...first,content:'Appeler le collègue sortant.'};
++ const prepare=action('prepare_handover');
++ assert.throws(()=>validateOntologyResult(output([prepare,first,duplicate]),graph,input),/une seule modification/i);
++ assert.doesNotThrow(()=>validateOntologyResult(output([prepare,first]),graph,input));
++});

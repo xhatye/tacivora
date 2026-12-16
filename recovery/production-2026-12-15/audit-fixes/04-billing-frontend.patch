@@ -1,0 +1,125 @@
+diff --git a/src/BillingControls.tsx b/src/BillingControls.tsx
+--- a/src/BillingControls.tsx
++++ b/src/BillingControls.tsx
+@@ -1,7 +1,6 @@
+ import {useEffect,useState} from 'react';
+ import {api} from './api';
+ import {Button} from './ui';
+-import {TERMS_VERSION} from './commercial-information';
+ import {findOffer,type OfferId} from './commercial-offers';
+ import type {State} from './types';
+ 
+@@ -9,8 +8,14 @@
+ const statuses:Record<string,string>={none:'Aucun abonnement',active:'Actif',trialing:'Période d’essai',past_due:'Paiement à régulariser',unpaid:'Paiement non abouti',canceled:'Résilié',incomplete:'Paiement en attente',incomplete_expired:'Paiement expiré',paused:'En pause'};
+ const checkoutStatuses=['none','canceled','incomplete_expired'];
+ export default function BillingControls({realDataAccess,selected,onboardingStep}:{realDataAccess:State['realDataAccess'];selected?:OfferId;onboardingStep?:number}){
+- const [data,setData]=useState<Billing|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false),[interval,setInterval]=useState<'month'|'year'>('month');
+  const params=new URLSearchParams(window.location.search);
++ const canceled=params.get('paiement')==='annule';
++ const [data,setData]=useState<Billing|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false);
++ const [interval,setInterval]=useState<'month'|'year'|''>(()=>{
++  if(!canceled||selected==='pack')return 'month';
++  const previous=params.get('periodicite');
++  return previous==='an'?'year':previous==='mois'?'month':'';
++ });
+  const packReturned=selected==='pack'&&params.get('paiement')==='confirme';
+  const returned=params.get('billing')==='returned'||packReturned;
+  const load=()=>api<Billing>('/billing').then(setData);
+@@ -35,6 +40,9 @@
+  const consent=<label className="billing-consent"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/><span>Je souscris pour un usage professionnel et j’accepte les <a href="/conditions-vente" target="_blank" rel="noreferrer">conditions de vente</a> et le périmètre du service.</span></label>;
+  const canCheckout=!!data&&checkoutStatuses.includes(data.status);
+  const chosen=selected&&data?.plans[selected];
++ const annualUnavailable=!!chosen&&!chosen.oneTime&&interval==='year'&&!chosen.annualAmount;
++ const checkoutInterval=annualUnavailable?'':interval;
++ const checkoutAmount=chosen&&checkoutInterval?(checkoutInterval==='year'?chosen.annualAmount:chosen.amount):undefined;
+  if(selected==='pack'&&data?.packActive)return <section className="panel" aria-label="Pack passation actif">
+   <h2>Pack passation actif</h2><p>Accès jusqu’au {data.packExpiresAt?new Date(data.packExpiresAt).toLocaleDateString('fr-FR'):'terme des 60 jours'}.</p>
+   <a className="button" href="/espace">Ouvrir mon cabinet</a>
+@@ -44,16 +52,16 @@
+   {packReturned&&!data?.packActive&&!error&&<p role="status">En attente de la confirmation du paiement du Pack.</p>}
+   {data&&!chosen&&<p role="status">Cette offre est momentanément indisponible.</p>}
+   {data&&chosen&&<article className="panel purchase-summary">
+-   <div className="purchase-chosen"><h2>{findOffer(selected)?.title??chosen.name}</h2><p className="billing-price">{(interval==='year'&&chosen.annualAmount?chosen.annualAmount:chosen.amount)/100} € HT <small>{chosen.oneTime?'· paiement unique':'/ '+(interval==='year'?'an':'mois')+' par cabinet'}</small></p></div>
++   <div className="purchase-chosen"><h2>{findOffer(selected)?.title??chosen.name}</h2>{typeof checkoutAmount==='number'&&<p className="billing-price">{checkoutAmount/100} € HT <small>{chosen.oneTime?'· paiement unique':'/ '+(checkoutInterval==='year'?'an':'mois')+' par cabinet'}</small></p>}</div>
+    <p>{chosen.users} utilisateurs actifs · {chosen.clients} dossiers actifs · {chosen.campaigns===null?'passations illimitées':chosen.campaigns+' '+(chosen.campaigns===1?'passation active':'passations actives')}</p>
+    {data.mode==='test'&&<p className="billing-test">Environnement de test · aucun débit réel</p>}
+    {data.taxNotice&&<p className="billing-note">{data.taxNotice}</p>}
+    {realDataAccess==='preparing'&&<p className="billing-note">Les dossiers réels ne sont pas encore ouverts. Cet espace accepte actuellement les exemples fictifs uniquement.</p>}
+-   {new URLSearchParams(window.location.search).get('paiement')==='annule'&&<p role="status">Le paiement a été interrompu. Vous pouvez le reprendre ici.</p>}
+-   {data.configured&&!packReturned?<form onSubmit={event=>{event.preventDefault();void redirect('/billing/checkout',{plan:selected,interval:chosen.annualAmount?interval:'month',acceptedTermsVersion:accepted?data.termsVersion:undefined})}}>
+-    {chosen.annualAmount&&<label>Périodicité<select value={interval} onChange={event=>setInterval(event.target.value==='year'?'year':'month')}><option value="month">Mensuel</option><option value="year">Annuel · 2 mois offerts</option></select></label>}<p>{chosen.oneTime?'Le Pack couvre une passation et '+chosen.days+' jours d’accès à compter du paiement.':'La première période est payable à la souscription. Vous pouvez résilier pour la fin de la période payée.'}</p>
++   {canceled&&<p role="status">Le paiement a été interrompu. {annualUnavailable?'La facturation annuelle n’est plus disponible. Choisissez la périodicité avant de reprendre.':checkoutInterval?'Vous pouvez le reprendre ici.':'Choisissez la périodicité avant de reprendre.'}</p>}
++   {data.configured&&!packReturned?<form onSubmit={event=>{event.preventDefault();if(!checkoutInterval)return;void redirect('/billing/checkout',{plan:selected,interval:checkoutInterval,acceptedTermsVersion:accepted?data.termsVersion:undefined})}}>
++    {!chosen.oneTime&&(chosen.annualAmount||!checkoutInterval)&&<label>Périodicité<select value={checkoutInterval} onChange={event=>setInterval(event.target.value==='year'?'year':'month')}>{!checkoutInterval&&<option value="" disabled>Choisir une périodicité</option>}<option value="month">Mensuel</option>{chosen.annualAmount&&<option value="year">Annuel · 2 mois offerts</option>}</select></label>}<p>{chosen.oneTime?'Le Pack couvre une passation et '+chosen.days+' jours d’accès à compter du paiement.':'La première période est payable à la souscription. Vous pouvez résilier pour la fin de la période payée.'}</p>
+     {data.mode==='live'&&<><a className="billing-stripe-badge" href="https://stripe.com/fr/payments/checkout" target="_blank" rel="noreferrer"><img src="/brand/providers/stripe-checkout.svg" alt="Paiement traité par Stripe" width={150} height={34}/></a>{consent}</>}
+-    <Button disabled={busy||(data.mode==='live'&&!accepted)} type="submit">{busy?'Ouverture de Stripe…':data.mode==='test'?'Ouvrir le paiement de test':'Continuer vers le paiement Stripe'}</Button>
++    <Button disabled={busy||!checkoutInterval||(data.mode==='live'&&!accepted)} type="submit">{busy?'Ouverture de Stripe…':data.mode==='test'?'Ouvrir le paiement de test':'Continuer vers le paiement Stripe'}</Button>
+    </form>:!packReturned&&<p role="status">Le paiement est momentanément indisponible.</p>}
+   </article>}
+   {error&&<p role="alert" className="form-error">{error}</p>}
+diff --git a/tests/billing-cancel.browser.mjs b/tests/billing-cancel.browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/billing-cancel.browser.mjs
+@@ -0,0 +1,61 @@
++import assert from 'node:assert/strict';
++import {build} from 'esbuild';
++import {chromium} from 'playwright';
++
++const {outputFiles}=await build({
++ stdin:{contents:`import {createRoot} from 'react-dom/client';
++ import BillingControls from './src/BillingControls';
++ createRoot(document.querySelector('main')).render(<BillingControls selected="essentiel" realDataAccess="preparing"/>);`,
++  loader:'tsx',resolveDir:process.cwd()},
++ bundle:true,write:false,platform:'browser',format:'esm',jsx:'automatic',loader:{'.css':'empty'},
++ define:{'import.meta.env.VITE_TACIVORA_EDGE_URL':'undefined','process.env.NODE_ENV':'"production"'},
++});
++const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
++try{
++ for(const [name,q,annual,expected] of [
++  ['annual return','&paiement=annule&periodicite=an',true,'year'],
++  ['monthly return','&paiement=annule&periodicite=mois',true,'month'],
++  ['legacy cancel URL','&paiement=annule',true,''],
++  ['annual feature disabled after checkout','&paiement=annule&periodicite=an',false,''],
++  ['not a cancel return','&periodicite=an',true,'month'],
++ ]){
++  const c=await browser.newContext();const posts=[],unexpected=[];
++  await c.route('**/*',async r=>{
++   const request=r.request(),url=new URL(request.url());
++   if(url.origin!=='https://billing.test'){unexpected.push(url.origin);return r.abort()}
++   if(url.pathname==='/espace')return r.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main></main><script type="module" src="/fixture.js"></script>'});
++   if(url.pathname==='/fixture.js')return r.fulfill({contentType:'text/javascript',body:outputFiles[0].text});
++   if(url.pathname==='/api/billing')return r.fulfill({json:{configured:true,mode:'test',status:'none',termsVersion:'test',plans:{
++     essentiel:{name:'Cabinet',amount:14900,annualAmount:annual?149000:undefined,clients:150,campaigns:null,users:5},
++   }}});
++   if(url.pathname==='/api/billing/checkout'){
++    posts.push(request.postDataJSON());return r.fulfill({status:409,json:{error:'Mock captured checkout; no payment initiated.'}});
++   }
++   if(url.pathname==='/favicon.ico')return r.fulfill({status:204});
++   unexpected.push(url.pathname);return r.abort();
++  });
++  const p=await c.newPage();
++  try{
++   await p.goto('https://billing.test/espace?billing=offers&offre=essentiel'+q);
++   const button=p.getByRole('button',{name:'Ouvrir le paiement de test'});
++   await button.waitFor();
++   const period=p.getByLabel('Périodicité');
++   assert.equal(await period.inputValue(),expected,name);
++   if(expected===''){
++    assert.equal(await button.isDisabled(),true,name);
++    assert.equal(await p.locator('.billing-price').count(),0,name);
++    if(!annual)await p.getByText('La facturation annuelle n’est plus disponible.',{exact:false}).waitFor();
++    assert.deepEqual(posts,[]);
++    await period.selectOption('month');
++   }
++   assert.equal(await button.isEnabled(),true,name);
++   const price=p.locator('.billing-price');
++   assert.match(await price.innerText(),expected==='year'?/1490 € HT.*\/ an/:/149 € HT.*\/ mois/);
++   await button.click();
++   await p.getByRole('alert').getByText('Mock captured checkout; no payment initiated.').waitFor();
++   assert.deepEqual(posts,[{plan:'essentiel',interval:expected||'month'}],name);
++   assert.deepEqual(unexpected,[]);
++   console.log('Verified',name);
++  }finally{await c.close()}
++ }
++}finally{await browser.close()}

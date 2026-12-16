@@ -1,0 +1,212 @@
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -18,6 +18,33 @@
+ type Row=Record<string,any>;
+ type Database=Record<string,Row[]>;
+ const KEY='tacivora:fictional-demo:v1';const SESSION='tacivora:demo-persona:v1';
++
++// Only the two fictional demo records can be held in page memory.
++// A blocked store may throw on the getter itself, even before getItem runs.
++function demoSlot(area:'sessionStorage'|'localStorage',key:string){
++  let memory:string|null|undefined;
++  return {
++    temporary:()=>memory!==undefined,
++    read(){
++      if(memory!==undefined)return memory;
++      try{return window[area].getItem(key)}
++      catch{return memory=null}
++    },
++    write(value:string|null){
++      if(memory!==undefined){memory=value;return}
++      try{
++        if(value===null)window[area].removeItem(key);
++        else window[area].setItem(key,value);
++      }catch(error){
++        // Keep the existing disk-full warning for persistent demo data.
++        if(area==='localStorage'&&(error as Error)?.name!=='SecurityError')throw error;
++        memory=value;
++      }
++    },
++  };
++}
++const demoData=demoSlot('localStorage',KEY);
++const demoPersona=demoSlot('sessionStorage',SESSION);
+ function initial():Database{return structuredClone(seed)}
+ function withReferenceDocuments(db:Database):Database{
+   const installed=db['seed-updates']??=[];
+@@ -49,10 +76,10 @@
+  }
+  return db;
+ }
+-function database():Database{try{const value=JSON.parse(localStorage.getItem(KEY)||'null');if(value&&Array.isArray(value.users)&&Array.isArray(value.cards))return withReferenceDocuments(withVatExample(value))}catch{}return withReferenceDocuments(withVatExample(initial()))}
++function database():Database{try{const value=JSON.parse(demoData.read()||'null');if(value&&Array.isArray(value.users)&&Array.isArray(value.cards))return withReferenceDocuments(withVatExample(value))}catch{}return withReferenceDocuments(withVatExample(initial()))}
+ let db=database();
+-function persist(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch{throw new Error('Le stockage de cet appareil est plein. Exportez vos données de démo avant de réessayer.')}}
+-function user(){const id=sessionStorage.getItem(SESSION);return db.users.find(u=>u.id===id&&u.active)}
++function persist(){try{demoData.write(JSON.stringify(db))}catch{throw new Error('Le stockage de cet appareil est plein. Exportez vos données de démo avant de réessayer.')}}
++function user(){const id=demoPersona.read();return db.users.find(u=>u.id===id&&u.active)}
+ function authorize(){const u=user();if(!u)throw new Error('Votre session de démonstration a expiré. Choisissez un profil.');return u}
+ function role(u:Row,roles:string[]){if(!roles.includes(u.role))throw new Error('Votre rôle ne permet pas cette action.')}
+ function access(u:Row,id:string,kind='clients'){const r=db[kind].find(x=>x.id===id&&x.tenant===u.tenant);const client=kind==='clients'?r:db.clients.find(c=>c.id===r?.client);if(!r||!client||!u.access.includes(client.id))throw new Error('Élément introuvable ou non accessible.');return r}
+@@ -73,18 +100,18 @@
+       .map(s=>'source:'+s.id+':'+s.version),
+   ];
+ }
+-function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const cards=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));return {user:u,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:scoped('sources').filter(s=>!s.deleted&&(u.role!=='reader'||sources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id))),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,demoAiClients:[...ids].filter(hasOriginalDemoCards),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
++function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const cards=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));return {user:u,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:scoped('sources').filter(s=>!s.deleted&&(u.role!=='reader'||sources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id))),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(hasOriginalDemoCards),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
+ function normalize(s:string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+ async function demoRequestImpl(path:string,method:string,body:unknown):Promise<any>{
+   await new Promise(r=>setTimeout(r,120));db=database();const b=(body||{}) as Row;
+   if(path==='/session')return {user:user()||null,demo:true,engine:'documentary',blocks:BLOCKS,version:'0.1.0',realDataAllowed:false};
+-  if(path==='/demo'){const id=b.persona||'user-lea';const u=db.users.find(u=>u.id===id&&u.active);if(!u)throw new Error('Profil de démonstration indisponible.');sessionStorage.setItem(SESSION,id);return {user:u}}
++  if(path==='/demo'){const id=b.persona||'user-lea';const u=db.users.find(u=>u.id===id&&u.active);if(!u)throw new Error('Profil de démonstration indisponible.');demoPersona.write(id);return {user:u}}
+   if(path==='/demo/vat-exercise'){
+   const fixture=withVatExample(initial(),false);
+   const colleague=fixture.users.find(person=>person.id==='user-thomas')!;
+   return structuredClone(state(colleague,fixture));
+  }
+- if(path==='/logout'){sessionStorage.removeItem(SESSION);return {ok:true}}
++ if(path==='/logout'){demoPersona.write(null);return {ok:true}}
+   if(path==='/pilot/review'){
+     const u=authorize();
+     role(u,['admin']);
+@@ -196,7 +223,7 @@
+     function line(value:string,size=11,heading=false){if(y<64){page=pdf.addPage([595,842]);y=786}page.drawText(value,{x:48,y,size,font:heading?bold:font,color:rgb(.153,.196,.267)});y-=size+8}
+     function paragraph(value:string,size=11,heading=false){let text='';for(const word of value.replace(/[’]/g,"'").replace(/[·]/g,'-').split(/\s+/)){if(font.widthOfTextAtSize(text+' '+word,size)>490&&text){line(text,size,heading);text=word}else text+=(text?' ':'')+word}if(text)line(text,size,heading);y-=8}
+     paragraph('Tacivora',24,true);paragraph(c.name,18,true);paragraph('Données fictives - fiches publiées uniquement',10);for(const k of cards){paragraph(k.title,14,true);paragraph(k.content);paragraph(`Validée par ${k.validator||'non renseigné'} - version ${k.version}`,9)}paragraph('Checklist de reprise',14,true);for(const t of tasks)paragraph(`[${t.done?'x':' '}] ${t.title}`);paragraph('Points ouverts',14,true);for(const p of points)paragraph(p.title);const bytes=await pdf.save();download(new Blob([bytes as BlobPart],{type:'application/pdf'}),`tacivora-${clientId}.pdf`);
+-  }else{const md=`# ${c.name}\n\nTacivora - Données fictives\n\n${cards.map(k=>`## ${k.title}\n\n${k.content}\n\nValidée par ${k.validator} - version ${k.version}\nSources : ${k.sourceIds.join(', ')}`).join('\n\n')}\n\n## Checklist\n${tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}`;download(new Blob([format==='json'?JSON.stringify(exportData,null,2):md],{type:format==='json'?'application/json':'text/markdown;charset=utf-8'}),`tacivora-${clientId}.${format}`)}
++  }else{const md=`# ${c.name}\n\nTacivora - Données fictives\n\n${cards.map(k=>`## ${k.title}\n\n${k.content}\n\nValidée par ${k.validator} - version ${k.version}\nSources : ${k.sourceIds.join(', ')}`).join('\n\n')}\n\n## Checklist\n${tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}\n\n## Points ouverts\n\n${points.map(p=>'- '+p.title).join('\n')}`;download(new Blob([format==='json'?JSON.stringify(exportData,null,2):md],{type:format==='json'?'application/json':'text/markdown;charset=utf-8'}),`tacivora-${clientId}.${format}`)}
+   audit(u,'Dossier fictif exporté',c.name);persist();
+ }
+ 
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -18,7 +18,7 @@
+ export type HandoverQuestion=RecordBase&{authorId:string;author:string;ownerId?:string;question:string;status:string;answer?:string};
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
+ export const ROLE_LABELS:Record<Role,string>={admin:'Administration',manager:'Responsable de mission',contributor:'Transmission',reader:'Reprise'};
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -228,7 +228,7 @@
+           {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)}/>}
+           {view==='settings'&&(state.demo?<SettingsView key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>:<CloudSettings key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>)}
+         </>}
+-        <footer className="workspace-footer"><span><LockKeyhole size={12}/>{state.demo?`Données fictives · ${hostedDemo?'sauvegardées sur cet appareil':'serveur local de démonstration'}`:'Données partagées · accès contrôlés par le serveur'}</span><span>Tacivora <span className="footer-dot">✦</span> Suivi des passations</span></footer>
++        <footer className="workspace-footer"><span><LockKeyhole size={12}/>{state.demo?`Données fictives · ${hostedDemo?(state.demoTemporary?'temporaires, perdues au rechargement':'sauvegardées sur cet appareil'):'serveur local de démonstration'}`:'Données partagées · accès contrôlés par le serveur'}</span><span>Tacivora <span className="footer-dot">✦</span> Suivi des passations</span></footer>
+       </main>
+       {view!=='assistant'&&<div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>}
+     </div>
+--- /dev/null
++++ b/tests/demo-storage-exports.browser.mjs
+@@ -0,0 +1,106 @@
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {extname,resolve,sep} from 'node:path';
++import {chromium} from 'playwright';
++import {PDFDocument} from 'pdf-lib';
++
++// Run after npm run build, against a local build with no Clerk publishable key.
++// TACIVORA_BUILD_DIR may point to a workspace-only Vite build instead.
++const root=resolve(process.env.TACIVORA_BUILD_DIR||'dist');
++const manifest=JSON.parse(await readFile(resolve(root,'.vite/manifest.json'),'utf8'));
++const demo=manifest['src/demo.ts'].file;
++const pdfChunk=Object.values(manifest).find(entry=>entry.src?.endsWith('/pdf-lib/es/index.js'))?.file;
++const workspace=await readFile(resolve(root,'workspace.html')).then(()=>'/workspace.html',()=>'/demo/index.html');
++const origin='https://tacivora.test';
++const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.mjs':'text/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
++const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
++try{
++ for(const mode of ['persistent','blocked-getters','blocked-writes','quota']){
++  const context=await browser.newContext({viewport:{width:1440,height:940},locale:'fr-FR',timezoneId:'Europe/Paris',serviceWorkers:'block',reducedMotion:'reduce'});
++  const loaded=[],errors=[],external=[];
++  try{
++   await context.route('**/*',async route=>{
++    const url=new URL(route.request().url()), request=route.request();
++    if(url.origin!==origin||request.method()!=='GET'){external.push(url.origin+url.pathname);return route.abort()}
++    if(url.pathname.startsWith('/api/'))return route.fulfill({status:404,json:{error:'No services in offline QA.'}});
++    const file=resolve(root,'.'+(['/demo','/demo/'].includes(url.pathname)?workspace:url.pathname));
++    if(!file.startsWith(root+sep))return route.abort();
++    return readFile(file).then(buf=>{loaded.push(url.pathname.slice(1));return route.fulfill({body:buf,contentType:mime[extname(file)]||'application/octet-stream'})},()=>route.fulfill({status:404,body:''}));
++   });
++   await context.addInitScript(mode=>{
++    if(mode==='blocked-getters'){
++     for(const area of ['localStorage','sessionStorage'])Object.defineProperty(window,area,{configurable:true,get(){throw new DOMException('Storage blocked by test','SecurityError')}});
++    }else if(mode!=='persistent'){
++     const set=Storage.prototype.setItem;
++     Storage.prototype.setItem=function(key,value){
++      if(this===localStorage&&key==='tacivora:fictional-demo:v1')throw new DOMException('Storage write refused by test',mode==='quota'?'QuotaExceededError':'SecurityError');
++      return set.call(this,key,value);
++     };
++    }
++   },mode);
++   const p=await context.newPage();p.on('pageerror',error=>errors.push(error.message));
++   const closeCookieAndVisit=async()=>{
++    await p.locator('.home-search-greeting h1').waitFor();
++    const cookie=p.getByRole('button',{name:'Compris',exact:true});
++    await Promise.race([cookie.waitFor(),p.locator('.gt-close').waitFor()]).catch(()=>{});
++    if(await cookie.isVisible())await cookie.click();
++    const guide=p.locator('.gt-close');await guide.waitFor();await guide.click();
++   };
++   await p.goto(origin+'/demo');await closeCookieAndVisit();
++   const footer=p.locator('.workspace-footer');
++   assert.match(await footer.innerText(),mode==='blocked-getters'?/temporaires, perdues au rechargement/:/sauvegardées sur cet appareil/);
++   assert.ok(loaded.includes(demo));
++   // Exercise real export controls. Use the same module the UI loaded for
++   // creating a closed point, so the open-only condition is tested.
++   const readState=()=>p.evaluate(async file=>(await import('/'+file)).demoRequest('/state','GET'),demo);
++   const experiment=await p.evaluate(async([file,mode])=>{
++    const {demoRequest:req}=await import('/'+file);
++    if(mode==='quota'){
++     try{await req('/clients/client-atelier/tasks','POST',{title:'Fictive, ne doit pas survivre.'});return false}
++     catch(error){return error.message}
++    }
++    const a=await req('/clients/client-atelier/points','POST',{title:'Point fictif encore ouvert'});
++    const b=await req('/clients/client-atelier/points','POST',{title:'Point fictif déjà clos'});
++    await req('/points/'+b.id,'PATCH',{version:b.version,status:'closed'});
++    return {open:a.id,closed:b.id};
++   },[demo,mode]);
++   if(mode==='quota'){
++    assert.match(experiment,/stockage de cet appareil est plein/);
++    const snapshot=await readState();
++    assert.ok(!snapshot.tasks.some(task=>task.title==='Fictive, ne doit pas survivre.'));
++    assert.ok(!snapshot.demoTemporary);
++   }else{
++    await p.getByRole('button',{name:'Dossiers clients',exact:true}).first().click();
++    await p.locator('button.tw-td-title').filter({hasText:'Atelier Lumière'}).first().click();
++    const menu=p.locator('details').filter({has:p.locator('summary',{hasText:'Exporter'})});
++    const download=async label=>{
++     await menu.locator('summary').click();
++     const [d]=await Promise.all([p.waitForEvent('download'),menu.getByRole('button',{name:label,exact:true}).click()]);
++     assert.match(d.suggestedFilename(),/^tacivora-client-atelier\.(md|json|pdf)$/);
++     return readFile(await d.path());
++    };
++    const markdown=(await download('Markdown')).toString('utf8');
++    assert.match(markdown,/## Points ouverts/);
++    assert.match(markdown,/^- Point fictif encore ouvert$/m);
++    assert.doesNotMatch(markdown,/Point fictif déjà clos/);
++    const json=JSON.parse(await download('JSON'));
++    assert.equal(json.client,'Atelier Lumière');
++    assert.ok(json.points.some(point=>point.id===experiment.open));
++    assert.ok(!json.points.some(point=>point.id===experiment.closed));
++    if(pdfChunk)assert.ok(!loaded.includes(pdfChunk),'Do not request PDF writer for Markdown/JSON');
++    const pdf=await PDFDocument.load(await download('PDF'));
++    assert.ok(pdf.getPageCount()>0);
++    if(pdfChunk)assert.ok(loaded.includes(pdfChunk));
++    const saved=await readState();
++    assert.equal(Boolean(saved.demoTemporary),mode!=='persistent');
++    assert.ok(saved.points.some(point=>point.id===experiment.open));
++    await p.reload();await p.locator('.home-search-greeting h1').waitFor();
++    const after=await readState();
++    assert.equal(after.points.some(point=>point.id===experiment.open),mode==='persistent');
++   }
++   assert.deepEqual(errors,[]);
++   assert.deepEqual(external,[]);
++   console.log('Demo storage and exports:',mode,'passed');
++  }finally{await context.close()}
++ }
++}finally{await browser.close()}
