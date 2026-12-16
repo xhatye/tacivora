@@ -407,7 +407,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                   </section>}
                 </> :
                 <>
-                  <VatChecklist key={chosen.id} tasks={activity.tasks} mutate={mutate}/>
+                  <VatChecklist key={'tasks-'+chosen.id} tasks={activity.tasks} mutate={mutate}/>
                   <CoverJournal key={chosen.id} covers={activity.covers}
                     user={data.user} members={data.members} mutate={mutate} clientId={active.client.id} voiceEnabled={canDictate(data,active.client)}/>
                   <div className="vd-detail-actions">
