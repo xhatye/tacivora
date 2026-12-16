@@ -1,0 +1,84 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -27,6 +27,7 @@
+ import {plainCardDocument,richCardText,type RichCardNode} from '../shared/card-content.mjs';
+ import AdaptiveQuestions from './AdaptiveQuestions';
+ import {interviewText} from './handover-logic';
++import {INTERVIEW_ANSWER_LIMIT,withConfirmation} from './interview-answer';
+ import './handover.css';
+ import Dashboard from './WorkbenchHome';
+ import Clients from './DossierViews';
+@@ -342,18 +343,29 @@
+   async function structure(){if(structuring)return;setStructuring(true);try{await save();const r=await mutate('/clients/'+client.id+'/generate','POST',{engine:canUseDossierAi(data,client)?'ai':'documentary'},'Brouillons prêts à relire.');notify(`${r.cards.length} fiches structurées. La validation humaine reste nécessaire.`);onClose()}catch(e){setError((e as Error).message)}finally{setStructuring(false)}}
+   const complete=BLOCKS.filter(b=>interviewText({answers,followupAnswers},b.key).trim().length>=30).length;
+   const category=BLOCKS[step].key;
+-  function updateAnswer(value:string){dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[category]:value}))}
+-  const actions=<div className="interview-footer"><span className="save-status" role="status">{saving?<LoaderCircle className="spin" size={13}/>:<CheckCheck size={13}/>} {saved}</span><div className="modal-actions"><Button variant="secondary" onClick={()=>updateAnswer('À confirmer avec le chef de mission.')}>À confirmer</Button>{step<5?<Button onClick={()=>{save().catch(()=>{});setStep(step+1)}}>Continuer</Button>:<Button disabled={saving||structuring} onClick={structure}>{structuring?<LoaderCircle className="spin" size={15}/>:<Sparkles size={15}/>} {structuring?'Préparation…':'Structurer les brouillons'}</Button>}</div></div>;
++  const [confirmationWarning,setConfirmationWarning]=useState<string|null>(null);
++  function updateAnswer(value:string){setConfirmationWarning(null);dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[category]:value}))}
++  function markForConfirmation(){
++    const current=answers[category]||'';
++    const next=withConfirmation(current);
++    if(next===null){
++      setConfirmationWarning(category);
++      return;
++    }
++    if(next!==current)updateAnswer(next);
++  }
++  const actions=<div className="interview-footer"><span className="save-status" role="status">{saving?<LoaderCircle className="spin" size={13}/>:<CheckCheck size={13}/>} {saved}</span><div className="modal-actions"><Button variant="secondary" onClick={markForConfirmation}>À confirmer</Button>{step<5?<Button onClick={()=>{save().catch(()=>{});setStep(step+1)}}>Continuer</Button>:<Button disabled={saving||structuring} onClick={structure}>{structuring?<LoaderCircle className="spin" size={15}/>:<Sparkles size={15}/>} {structuring?'Préparation…':'Structurer les brouillons'}</Button>}</div></div>;
+   return <Modal title="Compléter l’entretien de passation" subtitle={client.name} onClose={close} wide className="interview-dialog" footer={actions}>
+     <div className="interview-toolbar"><label className="ww-template">Mission<select value={template} onChange={e=>{dirty.current=true;setSaved('Modifications en cours');setTemplate(e.target.value as TemplateId)}}>{Object.entries(INTERVIEW_TEMPLATES).map(([id,t])=><option key={id} value={id}>{t.label}</option>)}</select></label><Progress value={Math.round(complete/6*100)} label={complete+' bloc'+(complete===1?'':'s')+' documenté'+(complete===1?'':'s')+' sur 6'}/></div>
+     <nav className="interview-steps" aria-label="Blocs de l’entretien">{BLOCKS.map((block,index)=><button type="button" key={block.key} onClick={()=>setStep(index)} aria-current={step===index?'step':undefined} className={step===index?'active':''}><span>{interviewText({answers,followupAnswers},block.key).trim().length>=30?<Check size={13}/>:String(index+1).padStart(2,'0')}</span>{block.name}</button>)}</nav>
+     <div className="interview-layout">
+       <section className="interview-question" aria-labelledby="interview-question-title"><span className="eyebrow">{BLOCKS[step].name}</span><h3 id="interview-question-title">{INTERVIEW_TEMPLATES[template].questions[step]}</h3><p>Indiquez les repères utiles, les exceptions et les contacts.</p>
+-        <DictationField key={'answer-'+category} clientId={client.id} value={answers[category]||''} maxLength={10000} rows={7} voiceEnabled={canDictate(data,client)} onValueChange={updateAnswer} aria-label={INTERVIEW_TEMPLATES[template].questions[step]} placeholder="Ce qu’il faut savoir pour reprendre ce dossier…"/>
++        <DictationField key={'answer-'+category} clientId={client.id} value={answers[category]||''} maxLength={INTERVIEW_ANSWER_LIMIT} rows={7} voiceEnabled={canDictate(data,client)} onValueChange={updateAnswer} aria-label={INTERVIEW_TEMPLATES[template].questions[step]} placeholder="Ce qu’il faut savoir pour reprendre ce dossier…"/>
+         <div className="interview-tip"><LockKeyhole size={13}/><span>Consignes professionnelles uniquement · Aucun mot de passe.</span></div>
+       </section>
+       <AdaptiveQuestions key={'details-'+category} answers={answers} details={followupAnswers} category={category} clientId={client.id} voiceEnabled={canDictate(data,client)} onChange={(id,value)=>{dirty.current=true;setSaved('Modifications en cours');setFollowupAnswers(old=>({...old,[id]:value}))}} onAppend={(target,value)=>{dirty.current=true;setSaved('Modifications en cours');setAnswers(old=>({...old,[target]:[old[target],value].filter(Boolean).join('\n\n')}))}} onAI={canUseDossierAi(data,client)?async()=>{await save();const r=await api('/clients/'+client.id+'/followup-ai','POST',{engine:'ai'});return r.questions}:undefined}/>
+     </div>
++    {confirmationWarning===category&&<p role="alert" className="form-error">Pas assez de place pour ajouter la mention « À confirmer ». Votre réponse reste inchangée.</p>}
+     {error&&<p role="alert" className="form-error">{error}</p>}
+   </Modal>
+ }
+--- /dev/null
++++ b/src/interview-answer.ts
+@@ -0,0 +1,9 @@
++export const INTERVIEW_ANSWER_LIMIT = 10_000;
++const confirmation = 'À confirmer avec le chef de mission.';
++
++/** A null result means the note will not fit; never truncate a draft. */
++export function withConfirmation(answer:string):string|null {
++  if (answer.includes(confirmation)) return answer;
++  const next = answer ? answer + '\n\n' + confirmation : confirmation;
++  return next.length <= INTERVIEW_ANSWER_LIMIT ? next : null;
++}
+--- /dev/null
++++ b/tests/interview-answer.test.mjs
+@@ -0,0 +1,26 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {INTERVIEW_ANSWER_LIMIT,withConfirmation} from '../src/interview-answer.ts';
++
++const note = 'À confirmer avec le chef de mission.';
++
++test('À confirmer : conserve le libellé habituel sur une réponse vide',()=>{
++  assert.equal(withConfirmation(''),note);
++});
++
++test('À confirmer : conserve chaque caractère du brouillon et ajoute une seule mention',()=>{
++  const text = '  Voir Chloé le jeudi.\n\n📁 Dossier de janvier.  ';
++  const marked = withConfirmation(text);
++  assert.equal(marked,text+'\n\n'+note);
++  assert.equal(withConfirmation(marked),marked);
++  assert.equal(withConfirmation(note),note);
++  assert.equal(withConfirmation(marked+'\nSuite.'),marked+'\nSuite.');
++});
++
++test('À confirmer : respecte la limite du champ sans jamais tronquer',()=>{
++  assert.equal(INTERVIEW_ANSWER_LIMIT,10_000);
++  const exact = 'x'.repeat(INTERVIEW_ANSWER_LIMIT-note.length-2);
++  assert.equal(withConfirmation(exact),exact+'\n\n'+note);
++  assert.equal(withConfirmation(exact+'y'),null);
++  assert.equal(withConfirmation('x'.repeat(INTERVIEW_ANSWER_LIMIT)),null);
++});

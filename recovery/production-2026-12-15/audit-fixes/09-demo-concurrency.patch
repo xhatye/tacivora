@@ -1,0 +1,186 @@
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -79,17 +79,17 @@
+ function database():Database{try{const value=JSON.parse(demoData.read()||'null');if(value&&Array.isArray(value.users)&&Array.isArray(value.cards))return withReferenceDocuments(withVatExample(value))}catch{}return withReferenceDocuments(withVatExample(initial()))}
+ let db=database();
+ function persist(){try{demoData.write(JSON.stringify(db))}catch{throw new Error('Le stockage de cet appareil est plein. Exportez vos données de démo avant de réessayer.')}}
+-function user(){const id=demoPersona.read();return db.users.find(u=>u.id===id&&u.active)}
+-function authorize(){const u=user();if(!u)throw new Error('Votre session de démonstration a expiré. Choisissez un profil.');return u}
++function user(dataset:Database=db){const id=demoPersona.read();return dataset.users.find(u=>u.id===id&&u.active)}
++function authorize(dataset:Database=db){const u=user(dataset);if(!u)throw new Error('Votre session de démonstration a expiré. Choisissez un profil.');return u}
+ function role(u:Row,roles:string[]){if(!roles.includes(u.role))throw new Error('Votre rôle ne permet pas cette action.')}
+-function access(u:Row,id:string,kind='clients'){const r=db[kind].find(x=>x.id===id&&x.tenant===u.tenant);const client=kind==='clients'?r:db.clients.find(c=>c.id===r?.client);if(!r||!client||!u.access.includes(client.id))throw new Error('Élément introuvable ou non accessible.');return r}
++function access(u:Row,id:string,kind='clients',dataset:Database=db){const r=dataset[kind].find(x=>x.id===id&&x.tenant===u.tenant);const client=kind==='clients'?r:dataset.clients.find(c=>c.id===r?.client);if(!r||!client||!u.access.includes(client.id))throw new Error('Élément introuvable ou non accessible.');return r}
+ function text(value:unknown,max=10000){if(typeof value!=='string'||!value.trim()||value.length>max)throw new Error('Le texte est vide ou trop long.');return value.trim()}
+ function put(kind:string,u:Row,client:string|null,payload:Row){const r={...payload,id:crypto.randomUUID(),tenant:u.tenant,client,version:1,created:new Date().toISOString(),updated:new Date().toISOString()};db[kind].unshift(r);return r}
+ function update(row:Row,expected:number,patch:Row){if(row.version!==expected)throw new Error('Ce contenu a été modifié. Actualisez avant de réessayer.');Object.assign(row,patch,{version:row.version+1,updated:new Date().toISOString()});return row}
+ function audit(u:Row,action:string,target:string){put('audit',u,null,{actor:u.name,action,target,detail:''})}
+-function hasOriginalDemoCards(client:string){
++function hasOriginalDemoCards(client:string,dataset:Database=db){
+  const original=seed.cards.filter(card=>card.client===client&&card.status==='published'&&!card.invalidated);
+- const current=db.cards.filter(card=>card.client===client&&card.status==='published'&&!card.invalidated);
++ const current=dataset.cards.filter(card=>card.client===client&&card.status==='published'&&!card.invalidated);
+  return original.length>0&&current.length===original.length&&original.every(card=>current.some(item=>item.id===card.id&&item.version===card.version&&item.content===card.content));
+ }
+ function originalContext(cards:Row[],sources:Row[]){
+@@ -100,7 +100,7 @@
+       .map(s=>'source:'+s.id+':'+s.version),
+   ];
+ }
+-function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const cards=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));return {user:u,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:scoped('sources').filter(s=>!s.deleted&&(u.role!=='reader'||sources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id))),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(hasOriginalDemoCards),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
++function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const cards=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));return {user:u,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:scoped('sources').filter(s=>!s.deleted&&(u.role!=='reader'||sources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id))),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(id=>hasOriginalDemoCards(id,dataset)),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
+ function normalize(s:string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+ async function demoRequestImpl(path:string,method:string,body:unknown):Promise<any>{
+   await new Promise(r=>setTimeout(r,120));db=database();const b=(body||{}) as Row;
+@@ -217,18 +217,43 @@
+   persist();return structuredClone(result);
+ }
+ export async function demoExport(clientId:string,format:string){
+-  db=database();const u=authorize();const c=access(u,clientId);const cards=db.cards.filter(k=>k.client===clientId&&k.status==='published'&&!k.invalidated);const tasks=db.tasks.filter(k=>k.client===clientId);const points=db.points.filter(k=>k.client===clientId&&k.status==='open');const exportData={product:'Tacivora',demo:true,client:c.name,exportedAt:new Date().toISOString(),cards,tasks,points};
++  // Use one committed snapshot for every field. Preparing a PDF can yield
++  // while a workflow writes; never replace the workflow's mutable database.
++  const snapshot=await committedSnapshot();
++  const u=authorize(snapshot);const c=access(u,clientId,'clients',snapshot);
++  const cards=snapshot.cards.filter(k=>k.client===clientId&&k.status==='published'&&!k.invalidated);const tasks=snapshot.tasks.filter(k=>k.client===clientId);const points=snapshot.points.filter(k=>k.client===clientId&&k.status==='open');const exportData={product:'Tacivora',demo:true,client:c.name,exportedAt:new Date().toISOString(),cards,tasks,points};
+   if(format==='pdf'){
+     const{PDFDocument,StandardFonts,rgb}=await import('pdf-lib');const pdf=await PDFDocument.create();const font=await pdf.embedFont(StandardFonts.Helvetica);const bold=await pdf.embedFont(StandardFonts.HelveticaBold);let page=pdf.addPage([595,842]),y=786;
+     function line(value:string,size=11,heading=false){if(y<64){page=pdf.addPage([595,842]);y=786}page.drawText(value,{x:48,y,size,font:heading?bold:font,color:rgb(.153,.196,.267)});y-=size+8}
+     function paragraph(value:string,size=11,heading=false){let text='';for(const word of value.replace(/[’]/g,"'").replace(/[·]/g,'-').split(/\s+/)){if(font.widthOfTextAtSize(text+' '+word,size)>490&&text){line(text,size,heading);text=word}else text+=(text?' ':'')+word}if(text)line(text,size,heading);y-=8}
+     paragraph('Tacivora',24,true);paragraph(c.name,18,true);paragraph('Données fictives - fiches publiées uniquement',10);for(const k of cards){paragraph(k.title,14,true);paragraph(k.content);paragraph(`Validée par ${k.validator||'non renseigné'} - version ${k.version}`,9)}paragraph('Checklist de reprise',14,true);for(const t of tasks)paragraph(`[${t.done?'x':' '}] ${t.title}`);paragraph('Points ouverts',14,true);for(const p of points)paragraph(p.title);const bytes=await pdf.save();download(new Blob([bytes as BlobPart],{type:'application/pdf'}),`tacivora-${clientId}.pdf`);
+   }else{const md=`# ${c.name}\n\nTacivora - Données fictives\n\n${cards.map(k=>`## ${k.title}\n\n${k.content}\n\nValidée par ${k.validator} - version ${k.version}\nSources : ${k.sourceIds.join(', ')}`).join('\n\n')}\n\n## Checklist\n${tasks.map(t=>`- [${t.done?'x':' '}] ${t.title}`).join('\n')}\n\n## Points ouverts\n\n${points.map(p=>'- '+p.title).join('\n')}`;download(new Blob([format==='json'?JSON.stringify(exportData,null,2):md],{type:format==='json'?'application/json':'text/markdown;charset=utf-8'}),`tacivora-${clientId}.${format}`)}
+-  audit(u,'Dossier fictif exporté',c.name);persist();
++  await queueWorkflow(()=>{
++    const latest=database();
++    const actor=user(latest);
++    // A profile may have changed while the download was being prepared.
++    if(!actor||actor.id!==u.id||actor.tenant!==u.tenant||!actor.access.includes(c.id))return;
++    db=latest;audit(actor,'Dossier fictif exporté',c.name);persist();
++  },false);
+ }
+ 
+-let workflowQueue:Promise<unknown>=Promise.resolve();
+-export function demoRequest(path:string,method:string,body:unknown):Promise<any>{const result=workflowQueue.then(()=>demoRequestImpl(path,method,body));workflowQueue=result.catch(()=>{});return result}
++let workflowQueue=Promise.resolve();
++let stateBarrier=workflowQueue;
++function queueWorkflow<T>(run:()=>T|Promise<T>,waitForState=true):Promise<T>{
++  const result=workflowQueue.then(run);
++  workflowQueue=result.then(()=>{},()=>{});
++  if(waitForState)stateBarrier=workflowQueue;
++  return result;
++}
++function committedSnapshot():Promise<Database>{return stateBarrier.then(database);}
++export function demoRequest(path:string,method:string,body:unknown):Promise<any>{
++  if(path==='/state'&&method==='GET'){
++    return committedSnapshot().then(snapshot=>structuredClone(state(authorize(snapshot),snapshot)));
++  }
++  // An AI proposal only writes a run record, not dossiers or tasks. Reads can
++  // continue while it generates. Mutations and profile changes remain ordered.
++  return queueWorkflow(()=>demoRequestImpl(path,method,body),!(path==='/ontology/chat'&&method==='POST'));
++}
+ function featureStore(){return{grantNewClient:async(user:Row,clientId:string)=>{user.access=[...new Set([...(user.access||[]),clientId])]},portfolioMembers:async(tenant:string)=>db.users.filter(m=>m.tenant===tenant&&m.active),member:async(id:string,tenant:string)=>db.users.find(m=>m.id===id&&m.tenant===tenant&&m.active)||null,get:async(id:string,kind:string,tenant:string)=>db[kind]?.find(r=>r.id===id&&r.tenant===tenant)||null,list:async(kind:string,tenant:string)=>(db[kind]||[]).filter(r=>r.tenant===tenant),put:async(kind:string,tenant:string,client:string|null,data:Row)=>{db[kind]??=[];const row={...data,id:crypto.randomUUID(),tenant,client,version:1,created:new Date().toISOString(),updated:new Date().toISOString()};db[kind].unshift(row);return row},update:async(row:Row,version:number,data:Row)=>update(row,version,data),audit:async(user:Row,action:string,target:string,detail='')=>{db.audit??=[];db.audit.unshift({id:crypto.randomUUID(),tenant:user.tenant,client:null,actor:user.name,actorId:user.id,action,target,detail,version:1,created:new Date().toISOString(),updated:new Date().toISOString()})}}}
+ async function workflowRequest(u:Row,path:string,method:string,b:Row):Promise<{handled:boolean;result?:any}>{const parts=path.split('/').filter(Boolean),store=featureStore(),service=new HandoverService(store,u),before=structuredClone(db);try{let result:any;
+ if(path==='/ontology/chat'&&method==='POST'){
+--- /dev/null
++++ b/tests/demo-concurrency.browser.mjs
+@@ -0,0 +1,101 @@
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {extname,resolve,sep} from 'node:path';
++import {chromium} from 'playwright';
++import {PDFDocument} from 'pdf-lib';
++
++// Built workspace or standard project output, no live keys or services.
++const root=resolve(process.env.TACIVORA_BUILD_DIR||'dist');
++const manifest=JSON.parse(await readFile(resolve(root,'.vite/manifest.json'),'utf8'));
++const demo='/'+manifest['src/demo.ts'].file;
++const writer='/'+Object.values(manifest).find(entry=>entry.src?.endsWith('/pdf-lib/es/index.js')).file;
++const shell=await readFile(resolve(root,'workspace.html')).then(()=>'/workspace.html',()=>'/demo/index.html');
++const origin='https://tacivora.test';
++const mime={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.css':'text/css;charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webp':'image/webp','.woff2':'font/woff2'};
++const deferred=()=>{let release;const promise=new Promise(resolve=>{release=resolve});return {promise,release}};
++const within=async (promise,description)=>{
++ let timer;
++ try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(description+' did not finish before fixture release')),5000)})])}
++ finally{clearTimeout(timer)}
++};
++const ai={started:deferred(),gate:deferred()},pdf={started:deferred(),gate:deferred()};
++const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
++try{
++ const context=await browser.newContext({serviceWorkers:'block'}),external=[],errors=[];
++ await context.route('**/*',async r=>{
++  const u=new URL(r.request().url()),path=u.pathname;
++  if(u.origin!==origin){external.push(u.origin+path);return r.abort();}
++  if(path==='/api/public/demo-ontology-chat'){
++   ai.started.release();await ai.gate.promise;
++   return r.fulfill({json:{engine:'ai',answer:'Proposition fictive.',questions:[],references:[],actions:[{type:'create_task',clientId:'client-atelier',ownerId:'user-lea',title:'Tâche proposée, pas enregistrée'}]}});
++  }
++  if(r.request().method()!=='GET'){external.push('Unexpected request '+path);return r.abort();}
++  if(path.startsWith('/api/'))return r.fulfill({status:404,json:{error:'No services in offline QA.'}});
++  if(path===writer){pdf.started.release();await pdf.gate.promise}
++  const file=resolve(root,'.'+(path==='/demo'?shell:path));
++  if(!file.startsWith(root+sep))return r.abort();
++  return readFile(file).then(buf=>r.fulfill({body:buf,contentType:mime[extname(file)]||'application/octet-stream'}),()=>r.fulfill({status:404,body:''}));
++ });
++ const p=await context.newPage();p.on('pageerror',error=>errors.push(error.message));
++ try{
++  await p.goto(origin+'/demo');await p.locator('.home-search-greeting h1').waitFor();
++  await p.evaluate(async url=>{
++   const {demoRequest:req,demoExport:exportFile}=await import(url);
++   let aiFinished=false;
++   const pending=req('/ontology/chat','POST',{question:'Préparer une tâche pour notre dossier fictif',scope:'client-atelier'}).then(offer=>{aiFinished=true;return offer});
++   window.fixture={req,exportFile,pending,aiFinished:()=>aiFinished};
++  },demo);
++  await within(ai.started.promise,'Mocked AI request');
++  const current=await within(p.evaluate(async()=>{
++   const f=window.fixture;const state=await f.req('/state','GET');
++   return {id:state.user.id,clients:state.clients.length,hasProposal:state.tasks.some(t=>t.title==='Tâche proposée, pas enregistrée'),aiFinished:f.aiFinished()};
++  }),'Committed read during AI');
++  assert.deepEqual(current,{id:'user-lea',clients:6,hasProposal:false,aiFinished:false});
++  const json=await within(Promise.all([p.waitForEvent('download'),p.evaluate(()=>{
++   const f=window.fixture;f.exported=f.exportFile('client-atelier','json');
++  })]).then(async([download])=>JSON.parse(await readFile(await download.path()))),'JSON download during AI');
++  assert.equal(json.client,'Atelier Lumière');assert.ok(!json.tasks.some(t=>t.title==='Tâche proposée, pas enregistrée'));
++  await p.evaluate(()=>{
++   const f=window.fixture;
++   f.created=f.req('/clients/client-atelier/tasks','POST',{title:'Modifiée pendant le chat'});
++   f.next=f.req('/state','GET');
++  });
++  assert.equal(await p.evaluate(()=>window.fixture.aiFinished()),false);
++  ai.gate.release();
++  const after=await p.evaluate(async()=>{
++   const f=window.fixture,[proposal,saved,state]=await Promise.all([f.pending,f.created,f.next,f.exported]);
++   const run=await f.req('/ontology/runs/'+proposal.runId,'GET');
++   return {found:state.tasks.some(t=>t.id===saved.id),proposed:run.status,audits:state.audit.filter(a=>a.action==='Dossier fictif exporté').length,
++    hasUnconfirmedChange:state.tasks.some(t=>t.title==='Tâche proposée, pas enregistrée')};
++  });
++  assert.deepEqual(after,{found:true,proposed:'proposed',audits:1,hasUnconfirmedChange:false});
++
++  // PDF holds an earlier snapshot. Saving, reading, and signing out must
++  // still work while the writer is loading, without losing the saved task.
++  const download=p.waitForEvent('download');
++  await p.evaluate(()=>{const f=window.fixture;f.longExport=f.exportFile('client-atelier','pdf')});
++  await within(pdf.started.promise,'PDF writer request');
++  const latest=await within(p.evaluate(async()=>{
++   const f=window.fixture;
++   const row=await f.req('/clients/client-atelier/tasks','POST',{title:'Modifiée pendant le PDF'});
++   const state=await f.req('/state','GET');
++   await f.req('/logout','POST');
++   const expired=await f.req('/state','GET').then(()=>false,e=>/expir/.test(e.message));
++   return {id:row.id,found:state.tasks.some(t=>t.id===row.id),expired};
++  }),'Save, committed state and logout during PDF');
++  assert.equal(latest.found,true);assert.equal(latest.expired,true);
++  pdf.gate.release();
++  const file=await within(download,'PDF download');
++  const document=await PDFDocument.load(await readFile(await file.path()));assert.ok(document.getPageCount()>0);
++  const state=await p.evaluate(async()=>{
++   const f=window.fixture;
++   await f.longExport;
++   await f.req('/demo','POST',{persona:'user-lea'});
++   return f.req('/state','GET');
++  });
++  assert.ok(state.tasks.some(t=>t.id===latest.id),'PDF must not overwrite a newer save');
++  assert.equal(state.audit.filter(a=>a.action==='Dossier fictif exporté').length,1,'Do not audit an old export under a signed-out profile');
++  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
++  console.log('Committed reads, AI proposal, concurrent JSON/PDF exports, writes, and logout passed.');
++ }finally{ai.gate.release();pdf.gate.release();await context.close()}
++}finally{await browser.close()}
