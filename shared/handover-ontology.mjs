@@ -97,6 +97,14 @@ export function validateOntologyResult(output,snapshot,input){
   const v={type:a.type,clientId:dossier.id,title:a.title??'',content:a.content??'',targetId:a.targetId??null,
    ownerId:(a.type==='prepare_handover'?a.readerId??a.ownerId:a.ownerId)??null,campaignId:a.campaignId??null,due:a.due??null,done:a.done??false,category:a.category??'handover',
    blocker:a.blocker??'',contributorId:a.contributorId??null,validatorId:a.validatorId??null,clientIds:a.clientIds??[dossier.id],evidence:(a.evidence??[]).map(r=>ontologyEvidence(r,snapshot,input.uploads))};
+  if(v.type==='update_handover_plan'&&v.campaignId&&v.campaignId!=='@new'){
+   // A blank model field is not permission to clear an existing deadline or blocker.
+   const plan=snapshot.objects.find(o=>o.kind==='plan'&&o.clientId===v.clientId&&o.campaignId===v.campaignId);
+   if(plan){
+    if(v.due===null||(typeof v.due==='string'&&!v.due.trim()))v.due=plan.due??null;
+    if(typeof v.blocker==='string'&&v.blocker.length<=1000&&!v.blocker.trim())v.blocker=plan.blocker??'';
+   }
+  }
   if(v.evidence.length>8)fail('Trop de références.');
   if(v.evidence.some(r=>!r.id.startsWith('upload:')&&snapshot.objects.find(o=>o.id===r.id)?.clientId!==v.clientId))fail('Référence issue d’un autre dossier.');
   if(v.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(v.due)||!Number.isFinite(Date.parse(v.due))||new Date(v.due).toISOString().slice(0,10)!==v.due))fail('Date invalide.');
