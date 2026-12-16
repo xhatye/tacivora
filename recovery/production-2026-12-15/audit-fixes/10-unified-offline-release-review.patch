@@ -28,7 +28,7 @@
  }
 --- /dev/null
 +++ b/scripts/build-release-review.mjs
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,67 @@
 +import {createHash} from 'node:crypto';
 +import {copyFile,lstat,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 +import {dirname,join,relative,resolve} from 'node:path';
@@ -50,6 +50,22 @@
 +run(['build.mjs'],{cwd:'landing',env:environment});
 +
 +const chooseLandingPublic=new Set();
++// These archived asset names intentionally use the recovered landing originals.
++// An additional collision indicates drift and must be reviewed before publishing.
++const permittedLandingCollisions=new Set([
++ 'brand/auth-glass-brett-sayles.jpg',
++ 'brand/portfolio-import.webp',
++ 'brand/tacivora-symbol.svg',
++ 'product/atelier-lumiere-ipad.webp',
++ 'product/portfolio-accueil.webp',
++ 'product/portfolio-dossier.webp',
++ 'product/portfolio-entretien.webp',
++ 'product/portfolio-fiche.webp',
++ 'product/portfolio-passations.webp',
++ 'product/portfolio-recherche.webp',
++ 'product/portfolio-tva.webp',
++ 'product/recherche-iphone-noir.webp',
++]);
 +const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 +const landing=resolve('landing/dist');
 +async function merge(dir){
@@ -64,7 +80,8 @@
 +  if(before!==null&&rel!=='index.html'){
 +   const after=await readFile(file);
 +   if(sha(before)===sha(after))continue;
-+   if(!/^(?:brand|connectors|fonts|product)[/\\]/.test(rel))throw new Error('Unexpected input collision: '+rel);
++   const key=rel.replaceAll('\\','/');
++   if(!permittedLandingCollisions.has(key))throw new Error('Unexpected input collision: '+rel);
 +   // Exact release landing asset takes precedence; publish evidence for every collision.
 +   chooseLandingPublic.add(rel);
 +  }
@@ -76,5 +93,6 @@
 + await copyFile(join(out,'workspace.html'),join(out,route,'index.html'));
 +}
 +const paths=(await readdir(out,{withFileTypes:true})).filter(e=>e.isDirectory()&&!e.name.startsWith('.')).map(e=>e.name);
++await mkdir('evidence',{recursive:true});
 +await writeFile('evidence/build-report.json',JSON.stringify({out,sourceBuild:true,credentialsIncluded:false,productionReady:false,paths,landingCollisionChoices:[...chooseLandingPublic]},null,2));
 +console.log('Scoped source output: '+out+'. Preview only; staging and production services were not used.');
