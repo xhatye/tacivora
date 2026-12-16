@@ -1,6 +1,7 @@
 import {HandoverService} from '../server/generated/handover-service.mjs';
 
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
+const projectedAssignee=(objects,id,clientId)=>id&&objects.find(o=>o.kind==='member'&&o.id===id&&o.access.includes(clientId));
 const clean=r=>{const{id,tenant,client,version,created,updated,...value}=r;return value};
 const str=(v,max=1000)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail('Une valeur du plan est vide ou trop longue.');return v.trim()};
 const digest=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))))].map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -49,7 +50,12 @@ export async function ontologySnapshot(store,user,{scope,allowClient=async()=>tr
   ['task','tasks',['title','done','ownerId','campaignId','due','evidence','evidenceList','sourceIds']],
   ['point','points',['title','status','owner','due']],
   ['plan','handover-plans',['campaignId','ownerId','nextAction','due','blocker']],
- ])for(const r of(await store.list(table,user.tenant)).filter(r=>ids.has(r.client)))add(kind,r,Object.fromEntries(fields.map(k=>[k,r[k]??null])));
+ ])for(const r of(await store.list(table,user.tenant)).filter(r=>ids.has(r.client))){
+  const values=Object.fromEntries(fields.map(k=>[k,r[k]??null]));
+  // Preserve the original fingerprint for name-only points and never guess an assignee by label.
+  if(kind==='point'&&projectedAssignee(objects,r.ownerId,r.client))values.ownerId=r.ownerId;
+  add(kind,r,values);
+ }
  for(const r of(await store.list('campaigns',user.tenant)).filter(r=>r.clientIds?.length&&r.clientIds.every(id=>ids.has(id))))
   add('handover',r,{name:r.name,clientIds:r.clientIds,status:r.status,contributorId:r.contributorId,readerId:r.readerId,validatorId:r.validatorId,due:r.due});
  if(objects.length>400)fail('Ce périmètre est trop large. Choisissez un dossier dans le chat.',413);
@@ -101,7 +107,7 @@ export function validateOntologyResult(output,snapshot,input){
   if(v.evidence.some(r=>!r.id.startsWith('upload:')&&snapshot.objects.find(o=>o.id===r.id)?.clientId!==v.clientId))fail('Référence issue d’un autre dossier.');
   if(v.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(v.due)||!Number.isFinite(Date.parse(v.due))||new Date(v.due).toISOString().slice(0,10)!==v.due))fail('Date invalide.');
   if(typeof v.done!=='boolean')fail('État de tâche invalide.');
-  if(v.ownerId){const m=snapshot.objects.find(o=>o.kind==='member'&&o.id===v.ownerId&&o.access.includes(v.clientId));if(!m)fail('Responsable non accessible.',403)}
+  if(v.ownerId&&!projectedAssignee(snapshot.objects,v.ownerId,v.clientId))fail('Responsable non accessible.',403);
   if(['prepare_handover','update_handover_plan'].includes(v.type)&&!manager)fail('Un responsable doit préparer la passation.',403);
   if(['create_task','update_task','prepare_handover','update_handover_plan'].includes(v.type)&&!v.ownerId)fail('Le responsable doit être précisé pour l’action : '+v.type+'.');
   if(['create_task','create_point','prepare_handover','create_instruction','update_task'].includes(v.type))v.title=str(v.title,v.type==='create_instruction'?110:300);
@@ -165,7 +171,11 @@ export async function applyOntologyRun(store,user,id,snapshot){
   else if(a.type==='create_instruction'){const captured=await service.captureInstruction(a.clientId,{captureId:crypto.randomUUID(),title:a.title,content:a.content,category:a.category});row=captured.card;
    row=await store.update(row,row.version,{...clean(row),...metadata,sourceIds:[...row.sourceIds,...metadata.sourceIds],generated:true});
   }else if(a.type==='create_task')row=await store.put('tasks',user.tenant,a.clientId,{title:a.title,ownerId:a.ownerId,due:a.due,done:false,campaignId,...metadata,evidence:evidence[0]??null,evidenceList:evidence});
-  else if(a.type==='create_point')row=await store.put('points',user.tenant,a.clientId,{title:a.title,owner:snapshot.objects.find(o=>o.id===a.ownerId)?.name??'À attribuer',due:a.due,status:'open',...metadata});
+  else if(a.type==='create_point'){
+   const assignee=projectedAssignee(snapshot.objects,a.ownerId,a.clientId);
+   row=await store.put('points',user.tenant,a.clientId,{title:a.title,owner:assignee?.name??'À attribuer',
+    ...(assignee?{ownerId:assignee.id}:{}),due:a.due,status:'open',...metadata});
+  }
   else if(a.type==='update_task'||a.type==='close_point'){
    const old=await store.get(a.targetId,a.type==='update_task'?'tasks':'points',user.tenant);
    row=await store.update(old,a.version,{...clean(old),...(a.type==='close_point'?{status:'closed'}:{title:a.title,ownerId:a.ownerId,due:a.due,done:a.done}),ontologyRunId:run.id});
