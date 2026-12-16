@@ -1,0 +1,26 @@
+/* One shared navigation treatment for every public page. */
+:root{--luminous-blue:#172cc0;--public-shell-paper:#efefef}
+.pv-site .pv-header[data-pv-scroll-header]{--pv-nav-ink:#24272c!important;--pv-button-ink:#fff!important;background:transparent!important}
+.pv-site .pv-header[data-pv-scroll-header]::before{background:var(--public-shell-paper)!important}
+.pv-site .pv-header[data-pv-scroll-header] .pv-nav{background:var(--public-shell-paper)!important;background-image:none!important;border:0!important;color:#24272c!important}
+.pv-site .pv-header[data-pv-scroll-header] :is(.pv-links a,.pv-login,.brand){color:#24272c!important;font-weight:400!important}
+.pv-site .pv-header[data-pv-scroll-header] .pv-dark{background:#0047ff!important;background-image:none!important;color:#fff!important;font-weight:400!important}
+.pv-site .pv-header[data-pv-scroll-header] .pv-menu-trigger{color:#0047ff!important}
+.pv-site .pv-header[data-pv-scroll-header] :is(a,button):focus-visible{outline:2px solid #0047ff;outline-offset:4px}
+/* A single flat shade replaces the homepage's multi-layer blue backgrounds. */
+.pv-home.pv-site{--landing-noise:none;--landing-gradient:var(--luminous-blue)}
+.pv-home.pv-site :is(.pv-hero,.lt-footer-frame){background:var(--luminous-blue)!important;background-image:none!important;background-size:auto!important;background-blend-mode:normal!important}
+.pv-home.pv-site :is(.pv-hero,.lt-footer-frame)::before,.pv-home.pv-site :is(.pv-hero,.lt-footer-frame)::after{background-image:none!important}
+.pv-home.pv-site .pv-final{background:transparent!important;background-image:none!important}
+
+/* The public menu shares the same paper, cobalt and type as the header. */
+.pv-navigation-panel{--drawer-padding:32px!important;background:#efefef!important;color:#24272c!important;font-family:"Mona Sans",sans-serif!important;border-radius:24px!important}
+.pv-navigation-panel .pv-drawer-header{background:#efefef!important;padding-block:24px}
+.pv-navigation-panel .pv-drawer-cta{background:#0047ff!important;color:#fff!important;padding:14px 20px}
+.pv-navigation-panel .pv-menu-trigger{color:#0047ff}
+.pv-navigation-panel .pv-drawer-main{gap:8px;margin-top:16px}
+.pv-navigation-panel .pv-drawer-main a:hover{color:#172cc0;transform:none}
+.pv-navigation-panel .pv-drawer-columns{margin-top:32px;padding-top:24px;gap:24px}
+.pv-navigation-panel .pv-drawer-columns a{min-height:36px}
+.pv-navigation-panel a:focus-visible,.pv-navigation-panel button:focus-visible{outline:2px solid #0047ff;outline-offset:4px}
+@media(max-width:600px){.pv-navigation-panel{--drawer-padding:20px!important}.pv-navigation-panel .pv-drawer-header{flex-wrap:wrap;gap:12px;padding-block:16px}.pv-navigation-panel .pv-drawer-header h2{flex:1}.pv-navigation-panel .pv-drawer-cta{padding:12px}.pv-navigation-panel .pv-drawer-content{padding-top:12px}.pv-navigation-panel .pv-drawer-main a{font-size:26px;min-height:40px}.pv-navigation-panel .pv-drawer-columns{gap:16px}}

@@ -1,3 +1,12 @@
+# Tacivora
+
+**The current Cloudflare frontend is at the repository root.** `index.html`, `workspace.html`, `assets/`, `demo/`, `tarifs/` and the other public directories use copies of the live release, not the rejected redesign. The [verified archive and checksums](cloudflare-published/6e22ea24/README.md) remain available. No deploy pipeline is enabled.
+
+The root web files are compiled release files. The older `src/`, `public/`, API, server and build settings are retained where Cloudflare had no editable replacements. Do not use the legacy build below to publish the live site. The original pre-recovery repository is preserved in the backup branch.
+
+<details>
+<summary>Previous project documentation (legacy source)</summary>
+
 > **Current published-site reference:** [198 verified public files copied from Cloudflare](cloudflare-published/6e22ea24/README.md), including the current homepage, pricing, demo and guides. The archived frontend is not the old editable build below, and is not an automatic deploy input.
 
 # Tacivora — état courant
@@ -89,3 +98,6 @@ Imports cloud TXT/Markdown, 1 Mo par fichier, conservés comme texte privé dans
 L’archive source exclut secrets, `.vercel`, dépendances, compilation, bases et journaux. Récupérer les variables via le compte du porteur, jamais depuis l’archive.
 
 Le rapport de comparaison Hebbia/Pennylane est inclus dans `docs/COMPARAISON_HEBBIA_PENNYLANE.md`. Il décrit les observations publiques et un plan proposé pour acquérir les premiers cabinets ; aucune prospection n’a été envoyée.
+
+
+</details>

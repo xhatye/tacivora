@@ -1,0 +1,17 @@
+.pv-site .privacy-mark,.tv-site .privacy-mark{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;flex:none;color:#172cc0;text-decoration:none;font-size:14px;line-height:1.35;width:112px;max-width:100%;padding:4px}
+.privacy-mark-ring{position:relative;display:block;width:104px;height:104px;flex:none}
+.privacy-mark .privacy-mark-ring>img{position:absolute;display:block;width:22px;height:22px;max-width:none;object-fit:contain;transform:translate(-50%,-50%);margin:0;padding:0;flex:none}
+.privacy-mark .privacy-mark-label{display:block;color:#0649ff;font-size:14px;font-weight:600;letter-spacing:.035em;line-height:1.4}
+/* A quieter footer mark; the security-page emblem keeps its original size. */
+:is(.pv-footer,.tv-footer) .privacy-mark{width:44px;gap:2px;padding:6px}
+:is(.pv-footer,.tv-footer) .privacy-mark-ring{width:32px;height:32px}
+:is(.pv-footer,.tv-footer) .privacy-mark .privacy-mark-ring>img{width:7px;height:7px}
+:is(.pv-footer,.tv-footer) .privacy-mark .privacy-mark-label{font-size:9px}
+.pv-site .privacy-mark:hover,.tv-site .privacy-mark:hover{color:#0649ff}
+.privacy-mark:focus-visible{outline:2px solid #0649ff;outline-offset:5px;border-radius:8px}
+.security-privacy-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:20px}
+.security-page .security-privacy-heading h2{margin-bottom:0}
+.security-privacy-heading .privacy-mark{padding:0}
+.pv-footer-bottom:has(.privacy-mark),.tv-footer-bottom:has(.privacy-mark){flex-wrap:wrap;gap:24px}
+#protection-des-donnees{scroll-margin-top:120px}
+@media(max-width:600px){.pv-footer-bottom:has(.privacy-mark),.tv-footer-bottom:has(.privacy-mark){align-items:flex-start;gap:20px}}

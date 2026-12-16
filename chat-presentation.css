@@ -1,0 +1,60 @@
+.tc-placeholder-change:placeholder-shown::placeholder {animation:tc-chat-hint .25s ease-out;}
+@keyframes tc-chat-hint {from {opacity:.72;} to {opacity:1;}}
+@media(prefers-reduced-motion:reduce){.tc-placeholder-change:placeholder-shown::placeholder{animation:none;}}
+
+body:has(.pv-home) .tg-widget .tg-launcher {
+  background-color:#20242b;
+  background-image:radial-gradient(circle at 22% 2%,#ffffff2c,transparent 76%),
+    repeating-linear-gradient(122deg,#ffffff0c 0 1px,transparent 1px 3px),linear-gradient(155deg,#454851,#13161b 82%);
+  border:1px solid #ffffff22;
+  box-shadow:inset 0 1px 0 #ffffff33,inset 0 -2px 0 #0005,0 7px 22px #1a1e2a3b;
+}
+body:has(.pv-home) .tg-widget .tg-launcher:hover {filter:brightness(1.12);}
+body:has(.pv-home) .tg-widget .tg-chat-symbol {filter:drop-shadow(0 2px 2px #080a0b75);}
+body:has(.pv-home) .tg-widget .tg-unread {background:#d83838;border-color:white;}
+
+/* Graphite public assistant, with a quiet textured surface. */
+.tg-widget .tg-panel {background-color:#121315;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.8%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%20opacity%3D%22.22%22%2F%3E%3C%2Fsvg%3E"),linear-gradient(145deg,#242629,#111214 72%);background-blend-mode:soft-light,normal;background-size:128px 128px,100% 100%;border:1px solid #ffffff24;border-radius:18px;box-shadow:inset 0 1px 0 #ffffff12,0 20px 65px #0005;}
+.tg-widget .tg-header {padding:16px 18px;border-bottom:1px solid #ffffff0c;gap:10px;}
+.tg-widget .tg-header > div > span,.tg-widget .tg-compose > p,.tg-widget .tg-compose-actions > span,.tg-widget .tg-initial-topics,.tg-widget .tg-answer-label {display:none;}
+.tg-widget .tg-header h2 {font-size:15px;font-weight:500;}
+.tg-widget .tg-mark {width:34px;height:34px;background:linear-gradient(145deg,#414347,#1c1d20);box-shadow:inset 0 1px 2px #ffffff22;}
+.tg-widget .tg-mark img {width:21px;height:21px;}
+.tg-widget .tg-log {padding:16px 14px;}
+.tg-widget .tg-greeting .tg-answer,.tg-widget .tg-answer {background-color:#303235;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.8%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%20opacity%3D%22.22%22%2F%3E%3C%2Fsvg%3E"),linear-gradient(145deg,#37393c,#292b2e);background-blend-mode:soft-light,normal;background-size:128px 128px,100% 100%;border:1px solid #ffffff09;border-radius:14px;padding:13px;}
+.tg-widget .tg-greeting p,.tg-widget .tg-answer p {font-size:14px;line-height:1.5;font-weight:400;}
+.tg-widget .tg-greeting > span {font-size:11px;padding:6px 10px;color:#a2a3aa;}
+.tg-widget .tg-compose {padding:12px;background:transparent;}
+.tg-widget .tg-compose form {background:#191a1c;box-shadow:inset 0 1px 0 #ffffff0b;border:1px solid #ffffff1c;padding:12px;border-radius:15px;}
+.tg-widget .tg-compose form:focus-within {border-color:#ffffff55;}
+.tg-widget .tg-compose-actions {justify-content:flex-end;}
+.tg-widget .tg-panel textarea {font-size:14px;min-height:42px;line-height:1.5;}
+.tg-widget .tg-send {background:#4b4d50;color:white;}
+.tg-widget .tg-send:disabled {background:#ffffff12;color:#ffffff45;}
+.tg-widget .tg-user {background:#3d4046;}
+@media(max-width:480px){.tg-widget .tg-panel textarea {font-size:16px;}}
+/* Expand into the launcher space and keep conversation compact. */
+.tg-widget .tg-launcher.is-open {display:none;}
+.tg-widget .tg-panel {bottom:calc(24px + env(safe-area-inset-bottom,0px) + var(--tg-keyboard-offset,0px));height:min(736px,calc(var(--tg-visible-height,100dvh) - 48px - env(safe-area-inset-bottom,0px) - var(--tg-keyboard-offset,0px)));}
+.tg-widget .tg-header {padding:12px 14px;}
+.tg-widget .tg-header h2 {font-size:14px;}
+.tg-widget .tg-log {padding:12px;}
+.tg-widget .tg-greeting p,.tg-widget .tg-answer p,.tg-widget .tg-user {font-size:13px;line-height:1.45;}
+.tg-widget .tg-greeting .tg-answer,.tg-widget .tg-answer {padding:11px;}
+.tg-widget .tg-greeting {margin-bottom:16px;}
+.tg-widget .tg-exchange {gap:12px;margin-bottom:16px;}
+.tg-widget .tg-answer p + p {margin-top:8px;}
+.tg-widget .tg-compose {padding:10px;}
+.tg-widget .tg-panel textarea {font-size:13px;min-height:30px;}
+@media(max-width:600px){
+ .tg-widget .tg-panel {bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--tg-keyboard-offset,0px));height:min(736px,calc(var(--tg-visible-height,100dvh) - 32px - env(safe-area-inset-bottom,0px) - var(--tg-keyboard-offset,0px)));}
+ .tg-widget .tg-panel textarea {font-size:16px;}
+}
+/* Compact typing feedback, without a full-width message bubble. */
+.tg-widget .tg-log .tg-answer.tg-typing {display:flex;align-items:center;width:50px;height:36px;min-height:0;padding:0 12px;border-radius:13px;margin:0 0 8px;}
+.tg-typing-dots {display:flex;align-items:center;gap:4px;}
+.tg-typing-dots i {display:block;width:5px;height:5px;border-radius:50%;background:#c3c4c8;opacity:.35;animation:tg-typing-pulse 1.2s ease-in-out infinite;}
+.tg-typing-dots i:nth-child(2) {animation-delay:.16s;}
+.tg-typing-dots i:nth-child(3) {animation-delay:.32s;}
+@keyframes tg-typing-pulse {0%,60%,100% {opacity:.3;transform:translateY(0);}30% {opacity:.95;transform:translateY(-2px);}}
+@media(prefers-reduced-motion:reduce){.tg-typing-dots i {animation:none;opacity:.65;}}

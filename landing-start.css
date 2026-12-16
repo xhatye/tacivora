@@ -1,0 +1,57 @@
+/* One central grid cell becomes the blue card. Text has its own stationary layer. */
+.pv-home .lr-start{--lr-height:min(760px,calc(100svh - 104px));--lr-travel:120svh;--lr-grid-opacity:1;position:relative;width:calc(100% - 64px);max-width:1360px;height:calc(var(--lr-height) + var(--lr-travel));margin:56px auto;color:#24272c;scroll-margin-top:104px;isolation:isolate}
+.pv-home .lr-start *{box-sizing:border-box}
+.pv-home .lr-pin{position:sticky;top:104px;height:var(--lr-height)}
+.pv-home .lr-composition{height:100%;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#efefef;overflow:clip}
+.pv-home .lr-heading{flex:none;text-align:center;position:relative;z-index:2;width:100%;max-width:1040px}
+.pv-home .lr-heading h2{color:#24272c;font-size:clamp(36px,4.45vw,64px);font-weight:500;line-height:1.07;letter-spacing:-.04em;margin:0}
+.pv-home .lr-title-first,.pv-home .lr-title-second{display:block;color:#24272c;opacity:0}
+.pv-home .lr-title-second{margin-top:4px}
+.pv-home .lr-stage{position:relative;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;flex:none;width:min(720px,100%);margin-top:48px;isolation:isolate}
+.pv-home .lr-grid{grid-area:1/1;width:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.pv-home .lr-cell{display:block;position:relative;aspect-ratio:4/3;min-width:0;border:1px solid #dedfe2;border-radius:14px;background:#fff;opacity:var(--lr-grid-opacity)}
+.pv-home .lr-slot{border-color:transparent;background:none;opacity:0}
+.pv-home .lr-skeleton{position:absolute;inset:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.pv-home .lr-skeleton i{display:block;flex:none;width:100%;height:7px;border-radius:8px;background:#f0f0f0}
+.pv-home .lr-skeleton i:first-child{width:50%;background:#e5e5e5}
+.pv-home .lr-skeleton i:nth-child(3){width:76%}
+.pv-home .lr-skeleton i:last-child{width:40%;height:20px;margin-top:8px;border-radius:6px}
+.pv-home .lr-dossier{grid-area:1/1;position:relative;width:288px;aspect-ratio:4/3;z-index:2;margin:0}
+.pv-home .lr-cover{position:absolute;inset:0;transform-origin:center;transform:scale(.467);border:1px solid #dedfe2;border-radius:24px;background:#fff;box-shadow:0 20px 46px rgb(0 71 255 / var(--lr-shadow,0));will-change:transform;pointer-events:none}
+.pv-home .lr-cover .lr-skeleton{inset:24px;gap:16px}
+.pv-home .lr-cover .lr-skeleton i{height:14px}
+.pv-home .lr-cover .lr-skeleton i:last-child{height:40px;margin-top:16px}
+.pv-home .lr-dossier-content{position:absolute;inset:0;padding:24px;color:#fff;display:flex;flex-direction:column;justify-content:center;opacity:0}
+.pv-home .lr-dossier-content h3{margin:0 0 18px;font-size:11px;line-height:1.4;font-weight:600;letter-spacing:1.1px;color:#fff}
+.pv-home .lr-dossier-content ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.pv-home .lr-dossier-content li{display:flex;align-items:center;gap:9px;min-height:34px;padding:6px 9px;border-radius:8px;background:#ffffff24;font-size:14px;font-weight:500;line-height:1.3;letter-spacing:-.015em;color:#fff;text-align:left}
+.pv-home .lr-dossier-content svg{width:17px;height:17px;flex:none;color:#fff}
+.pv-home .lr-dossier-content li span{color:#fff}
+.pv-home .lr-ending{flex:none;margin-top:40px;position:relative;z-index:3;max-width:580px;text-align:center;opacity:0}
+.pv-home .lr-ending p{color:#60646d;font-size:17px;line-height:1.45;letter-spacing:-.015em;margin:0}
+.pv-home .lr-cta{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;width:min(360px,100%);min-height:64px;margin-top:24px;padding:20px 24px;border:0;border-radius:32px;background:transparent;color:#fff;font-size:16px;font-weight:600;line-height:1.5;text-decoration:none;text-align:center;-webkit-tap-highlight-color:transparent}
+.pv-home .lr-cta::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:#0047ff;clip-path:inset(0 var(--lr-cta-inset,50%) round 32px);transition:background-color .22s ease,box-shadow .22s ease}
+.pv-home .lr-cta>span{display:block;color:#fff;clip-path:inset(0 0 var(--lr-cta-label-inset,100%) 0)}
+.pv-home .lr-cta:focus-visible{outline:2px solid #0047ff;outline-offset:6px}
+.pv-home .lr-cta:active::before{background:#1126ac}
+@media(hover:hover){.pv-home .lr-cta:hover::before{background:#172cc0;box-shadow:0 10px 24px rgb(23 44 192 / .18)}}
+@media(max-height:880px) and (min-width:601px){.pv-home .lr-composition{padding:16px 24px}.pv-home .lr-heading h2{font-size:clamp(36px,4.45vw,52px)}.pv-home .lr-stage{width:min(640px,100%);margin-top:32px}.pv-home .lr-ending{margin-top:24px}}
+@media(max-width:900px){.pv-home .lr-start{width:calc(100% - 40px)}.pv-home .lr-heading h2{font-size:42px}.pv-home .lr-stage{margin-top:40px}}
+@media(max-width:600px){
+ .pv-home .lr-start{--lr-height:min(760px,calc(100svh - 88px));width:calc(100% - 28px);margin:30px auto;scroll-margin-top:88px}
+ .pv-home .lr-pin{top:88px}
+ .pv-home .lr-composition{padding:24px 0}
+ .pv-home .lr-heading h2{font-size:32px;line-height:1.1;letter-spacing:-.04em}
+ .pv-home .lr-title-first{min-height:71px;display:grid;align-items:end}
+ .pv-home .lr-title-second{min-height:36px;margin-top:6px}
+ .pv-home .lr-stage{width:100%;height:280px;margin-top:32px}
+ .pv-home .lr-grid{width:540px;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+ .pv-home .lr-dossier{width:min(288px,calc(100% - 16px))}
+ .pv-home .lr-ending{padding:0 12px;margin-top:24px}
+ .pv-home .lr-ending p{font-size:15px;line-height:1.45;text-wrap:balance}
+ .pv-home .lr-cta{font-size:15px;padding-inline:20px}
+}
+@media(max-height:880px) and (max-width:600px){.pv-home .lr-composition{padding:16px 0}.pv-home .lr-stage{margin-top:24px}.pv-home .lr-ending{margin-top:16px}}
+@media(max-width:360px){.pv-home .lr-heading h2{font-size:29px}.pv-home .lr-dossier-content{padding:24px 20px}.pv-home .lr-dossier-content li{font-size:13px;gap:8px;padding:6px 8px}}
+@media(max-height:760px),(prefers-reduced-motion:reduce){.pv-home .lr-start{height:auto}.pv-home .lr-pin{position:relative;top:0;height:auto}.pv-home .lr-composition{min-height:660px;padding-block:48px}.pv-home .lr-cover{will-change:auto}}
+@media(prefers-reduced-motion:reduce){.pv-home .lr-cta::before{transition:none}}
