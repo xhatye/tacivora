@@ -25,7 +25,7 @@ async function loadJournal() {
 }
 const {CoverJournal} = await loadJournal();
 
-function journal(done, overrides = {}, userRole = 'reader', tasks = []) {
+function journal(done, overrides = {}, userRole = 'reader', tasks = [], capability = {}) {
   const plan = {id:'plan',tenant:'tenant',client:'client',campaignId:'campaign',ownerId:'owner',vat:{completed:false}};
   const campaign = {id:'campaign',tenant:'tenant',clientIds:['client'],status:'collecte'};
   const cover = {
@@ -41,6 +41,7 @@ function journal(done, overrides = {}, userRole = 'reader', tasks = []) {
   return renderToStaticMarkup(createElement(CoverJournal, {
     covers: [cover], members: [{id: 'temp', name: 'Ana'},{id:'owner',name:'Léa',role:'contributor'}], client: {id:'client',tenant:'tenant',status:'Actif'},
     user: {id: 'owner', role: userRole}, voiceEnabled: false, plan, campaign, tasks,
+    ...capability,
     mutate: () => assert.fail('Rendering the journal must never write'),
   }));
 }
@@ -60,17 +61,31 @@ test('returned journal reveals only unfinished items and stays read-only for a r
 });
 
 test('an authorized owner gets exactly one action per open, unlinked note without creating a task on render', () => {
-  const before = journal([false,true],{},'contributor');
+  const enabled = {followUpWriteEnabled:true};
+  const before = journal([false,true],{},'contributor',[],enabled);
   assert.equal((before.match(/Créer une tâche de suivi/g)||[]).length,1);
   assert.doesNotMatch(before,/<form|<dialog|<textarea/);
   const task = {tenant:'tenant',client:'client',campaignId:'campaign',done:false,
     vatFollowUp:{planId:'plan',coverId:'cover',entryId:'0'}};
-  const after = journal([false,true],{},'contributor',[task]);
+  const after = journal([false,true],{},'contributor',[task],enabled);
   assert.match(after,/Suivi créé/);
   assert.doesNotMatch(after,/Créer une tâche de suivi/);
-  assert.match(journal([false,true],{},'contributor',[{...task,done:true}]),/Suivi terminé/);
-  assert.doesNotMatch(journal([false],{start:'2026-11-10',end:'2026-11-11'},'contributor'),/Créer une tâche de suivi/);
-  assert.doesNotMatch(journal([false],{planId:'other-plan'},'contributor'),/Démarche|Remplacements/);
+  assert.match(journal([false,true],{},'contributor',[{...task,done:true}],enabled),/Suivi terminé/);
+  assert.doesNotMatch(journal([false],{start:'2026-11-10',end:'2026-11-11'},'contributor',[],enabled),/Créer une tâche de suivi/);
+  assert.doesNotMatch(journal([false],{planId:'other-plan'},'contributor',[],enabled),/Démarche|Remplacements/);
+});
+
+test('a missing, false, or non-boolean follow-up capability means read-only and preserves existing task status', () => {
+  const linked = {tenant:'tenant',client:'client',campaignId:'campaign',done:false,
+    vatFollowUp:{planId:'plan',coverId:'cover',entryId:'0'}};
+  for (const capability of [{}, {followUpWriteEnabled:false}, {followUpWriteEnabled:'true'}, {followUpWriteEnabled:1}]) {
+    const html = journal([false,false],{},'manager',[linked],capability);
+    assert.match(html,/Démarche 0/);
+    assert.match(html,/Démarche 1/);
+    assert.match(html,/Suivi créé/);
+    assert.doesNotMatch(html,/Créer une tâche de suivi|<form|<dialog/);
+    assert.match(journal([false,false],{},'manager',[{...linked,done:true}],capability),/Suivi terminé/);
+  }
 });
 
 test('finished, empty and cancelled journals remain folded without a pending count', () => {

@@ -19,6 +19,7 @@ export function createApp(store,{demo=true,staticDir=resolve('dist')}={}){
   const app=express();
   app.disable('x-powered-by');
   if(demo)seed(store);
+  const vatFollowUpWriteEnabled=demo===true;
   const rates=new Map();
   app.use((req,res,next)=>{
     res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(self), geolocation=()'});
@@ -52,7 +53,7 @@ export function createApp(store,{demo=true,staticDir=resolve('dist')}={}){
   app.post('/api/logout',(req,res)=>{const cookie=(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('tacivora_session='));if(cookie)store.db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(cookie.slice(17)));res.clearCookie('tacivora_session',{path:'/'});res.json({ok:true})});
   app.use('/api',(req,res,next)=>req.user?next():res.status(401).json({error:'Connectez-vous pour accéder à votre cabinet.'}));
   let handoverQueue=Promise.resolve();
-  registerHandoverRoutes(app,{work:(req,fn)=>{
+  registerHandoverRoutes(app,{isVatFollowUpWriteEnabled:()=>vatFollowUpWriteEnabled,work:(req,fn)=>{
     const transaction=handoverQueue.then(async()=>{
       store.db.exec('BEGIN IMMEDIATE');
       try{
@@ -85,7 +86,7 @@ export function createApp(store,{demo=true,staticDir=resolve('dist')}={}){
     const cards=scope('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated).map(c=>{if(u.role!=='reader')return c;const{history,inputHash,...safe}=c;return safe});
     const visibleSources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds||[]));
     const questions=scope('questions').filter(q=>q.authorId===u.id&&(q.citations||[]).every(cite=>{const c=store.get(cite.cardId,'cards');return c?.status==='published'&&!c.invalidated&&c.version===cite.version}));
-    res.json({user:publicUser(u),tenant:store.get(u.tenant,'tenants'),clients,campaigns:store.list('campaigns',u.tenant).filter(c=>c.clientIds.some(id=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter(id=>ids.has(id))})),cards,sources:scope('sources').filter(s=>!s.deleted&&(u.role!=='reader'||visibleSources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scope('interviews'),tasks:visibleTaskEvidence(scope('tasks'),cards,scope('sources').filter(s=>u.role!=='reader'||visibleSources.has(s.id))),points:scope('points'),questions,handoverPlans:scope('handover-plans'),vatCovers:scope('vat-covers'),handoverQuestions:scope('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:store.list('users',u.tenant).filter(m=>m.active).map(m=>u.role==='admin'?publicUser(m):{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?store.list('audit',u.tenant).slice(0,100):[],invitations:u.role==='admin'?store.list('invites',u.tenant).map(({tokenHash,...r})=>r):[],usage:{questions:scope('questions').length,generations:scope('cards').filter(c=>c.generated).length},engine:'documentary',demo,realDataAllowed:false});
+    res.json({user:publicUser(u),vatFollowUpWriteEnabled,tenant:store.get(u.tenant,'tenants'),clients,campaigns:store.list('campaigns',u.tenant).filter(c=>c.clientIds.some(id=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter(id=>ids.has(id))})),cards,sources:scope('sources').filter(s=>!s.deleted&&(u.role!=='reader'||visibleSources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scope('interviews'),tasks:visibleTaskEvidence(scope('tasks'),cards,scope('sources').filter(s=>u.role!=='reader'||visibleSources.has(s.id))),points:scope('points'),questions,handoverPlans:scope('handover-plans'),vatCovers:scope('vat-covers'),handoverQuestions:scope('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:store.list('users',u.tenant).filter(m=>m.active).map(m=>u.role==='admin'?publicUser(m):{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?store.list('audit',u.tenant).slice(0,100):[],invitations:u.role==='admin'?store.list('invites',u.tenant).map(({tokenHash,...r})=>r):[],usage:{questions:scope('questions').length,generations:scope('cards').filter(c=>c.generated).length},engine:'documentary',demo,realDataAllowed:false});
   });
   app.post('/api/clients',(req,res)=>{
     const u=req.user;requireRole(u,['admin','manager']);const name=bounded(req.body.name,120);const c=store.put('clients',u.tenant,null,{name,initials:name.split(/\s/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),sector:bounded(req.body.sector||'À renseigner',100),legal:req.body.legal||'À renseigner',owner:u.name,status:'À compléter',reference:'HZ-'+randomBytes(3).toString('hex').toUpperCase(),documents:0});

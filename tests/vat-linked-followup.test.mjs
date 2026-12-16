@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createStore} from '../server/store.mjs';
 import {createApp} from '../server/app.mjs';
 import {DEMO_TENANT} from '../server/seed.mjs';
+import express from 'express';
+import {registerHandoverRoutes,vatFollowUpWriteOptIn} from '../server/handover-routes.mjs';
 import {localAdapter} from '../server/local-handover-store.mjs';
 import {HandoverService} from '../src/handover-service.ts';
 import {parisToday} from '../src/vat-portfolio.ts';
@@ -208,7 +210,9 @@ test('local HTTP route serializes concurrent creation and presents one completab
  assert.deepEqual(outcomes.map(x=>x.body.created).sort(),[false,true]);
  const task=outcomes[0].body.task;
  assert.equal(outcomes[1].body.task.id,task.id);
- const tasks=(await request('/state',{cookie:owner})).body.tasks;
+ const state=(await request('/state',{cookie:owner})).body;
+ assert.equal(state.vatFollowUpWriteEnabled,true);
+ const tasks=state.tasks;
  assert.equal(tasks.filter(item=>item.id===task.id).length,1);
  assert.equal(tasks.find(item=>item.id===task.id).vatFollowUp.entryId,'note');
  const complete=await request('/tasks/'+task.id,{cookie:owner,method:'PATCH',body:{version:task.version,done:true}});
@@ -240,4 +244,51 @@ test('follow-up fails closed for a cancelled cover or closed campaign and honors
  f.db.update(id,'campaigns',tenant,version,{...campaign,status:'clôturée'});
  await assert.rejects(()=>f.managerSvc.createVatFollowUp(returned.id,'note',args),{status:409,message:/passation/});
  assert.equal(f.db.list('tasks',f.tenant).length,0);
+});
+
+test('the hosted writer requires an exact server opt-in',()=>{
+ for(const value of [undefined,'','false','1','TRUE',' true ',true]) {
+  assert.equal(vatFollowUpWriteOptIn({TACIVORA_VAT_FOLLOWUP_WRITE:value}),false);
+ }
+ assert.equal(vatFollowUpWriteOptIn({TACIVORA_VAT_FOLLOWUP_WRITE:'true'}),true);
+});
+
+test('hosted reader-only mode blocks only the new writer and keeps existing receipts valid',async t=>{
+ const f=fixture(t);
+ const campaign=f.campaign('Novembre',f.november);
+ const plan=await f.plan(campaign,f.november);
+ const before=await f.service(f.november).report(CLIENT);
+ await f.receive(f.november,before);
+ const cover=f.add('vat-covers',{
+  ownerId:f.november.id,replacementId:f.writer.id,campaignId:campaign.id,planId:plan.id,
+  start:'2026-11-01',end:'2026-11-05',returnedAt:'2026-11-05T12:00:00Z',
+  entries:[{id:'existing',text:'Suivre le dossier',done:false},{id:'unwritten',text:'Relancer si besoin',done:false}],
+ },CLIENT);
+ const input={title:'Suivre le retour',confirmed:true};
+ const prior=await f.managerSvc.createVatFollowUp(cover.id,'existing',input);
+ const app=express();
+ app.use(express.json());
+ // Exercise the actual hosted route default with a local authorized store and no live services.
+ registerHandoverRoutes(app,{work:(_req,run)=>run(localAdapter(f.db),f.manager)});
+ app.use((error,_req,res,_next)=>res.status(error.status||500).json({error:error.message}));
+ const server=app.listen(0,'127.0.0.1');
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ await new Promise(resolve=>server.once('listening',resolve));
+ const base='http://127.0.0.1:'+server.address().port+'/api';
+ const post=path=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input)});
+ for(const note of ['unwritten','existing']){
+  const response=await post('/vat-covers/'+cover.id+'/entries/'+note+'/follow-up');
+  assert.equal(response.status,503);
+ }
+ const after=await fetch(base+'/clients/'+CLIENT+'/handover').then(response=>response.json());
+ assert.equal(after.snapshot,before.snapshot);
+ assert.equal(after.receipts[0].current,true);
+ assert.deepEqual(f.db.get(prior.task.id,'tasks'),prior.task);
+ assert.equal(f.db.list('tasks',f.tenant).length,1);
+ assert.equal(await f.managerSvc.canCloseCampaign(campaign),undefined);
+ const ordinary=await fetch(base+'/clients/'+CLIENT+'/handover/questions',{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:'Quel est le prochain contrôle ?'}),
+ });
+ assert.equal(ordinary.status,200);
+ assert.equal(f.db.list('handover-questions',f.tenant).length,1);
 });

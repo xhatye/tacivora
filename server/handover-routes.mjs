@@ -6,7 +6,8 @@ import {fail} from './cloud-store.mjs';
 import {BLOCKS} from './seed.mjs';
 import {registerConnections} from './connections.mjs';
 import {cleanFollowups} from './generated/handover-logic.mjs';
-export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed}){
+export const vatFollowUpWriteOptIn=(env=process.env)=>env.TACIVORA_VAT_FOLLOWUP_WRITE==='true';
+export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,isVatFollowUpWriteEnabled=()=>false}){
  registerMatrixRoutes(app,{work});
  registerConnections(app,{work,realCabinetAllowed:realPortfolioAllowed});
  const route=(method,path,fn)=>app[method]('/api'+path,async(req,res)=>res.json(await work(req,async(store,user)=>fn(new HandoverService(store,user),req,store,user))));
@@ -18,7 +19,11 @@ export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed}
  route('post','/campaigns/:id/vat-covers',(s,r)=>s.scheduleVatCover(r.params.id,r.body));
  route('patch','/campaigns/:id/participants',(s,r)=>s.setCampaignParticipants(r.params.id,r.body));
  route('patch','/vat-covers/:id',(s,r)=>s.updateVatCover(r.params.id,r.body));
- route('post','/vat-covers/:id/entries/:entryId/follow-up',(s,r)=>s.createVatFollowUp(r.params.id,r.params.entryId,r.body));
+ // Roll back the new write independently; old receipts still need the reader projection.
+ route('post','/vat-covers/:id/entries/:entryId/follow-up',(s,r)=>{
+  if(isVatFollowUpWriteEnabled()!==true)fail('La création de tâches depuis le journal est indisponible.',503);
+  return s.createVatFollowUp(r.params.id,r.params.entryId,r.body);
+ });
  route('get','/clients/:id/handover',(s,r)=>s.report(r.params.id));
  route('put','/clients/:id/interview',async(s,r,store,user)=>{if(!['admin','manager','contributor'].includes(user.role))fail('Votre rôle ne permet pas cette action.',403);await s.client(r.params.id);const answers={};for(const b of BLOCKS){const value=r.body.answers?.[b.key]||'';if(typeof value!=='string'||value.length>10000)fail('Réponse trop longue.');answers[b.key]=value}const old=(await store.list('interviews',user.tenant)).find(i=>i.client===r.params.id&&i.authorId===user.id);const followupAnswers=cleanFollowups(r.body.followupAnswers===undefined?old?.followupAnswers:r.body.followupAnswers);const selectedTemplate=templateId(r.body.templateId??old?.templateId??'general');const templateVersion=INTERVIEW_TEMPLATES[selectedTemplate].version;let result;if(old){const{id,tenant,client,version,created,updated,...p}=old;result=await store.update(old,r.body.version,{...p,answers,followupAnswers,templateId:selectedTemplate,templateVersion})}else result=await store.put('interviews',user.tenant,r.params.id,{authorId:user.id,answers,followupAnswers,templateId:selectedTemplate,templateVersion});await s.syncInterview(old,result);await store.audit(user,'Entretien enregistré',r.params.id);return result});
  route('post','/clients/:id/handover/questions',(s,r)=>s.ask(r.params.id,r.body));
