@@ -111,7 +111,7 @@ function buildWalkthrough() {
 }
 
 function aiConversation() {
-  return `<div class="lt-ai-video" aria-hidden="true"><video muted autoplay loop playsinline preload="metadata" poster="/product/video/ia-connecteurs-poster.jpg"><source src="/product/video/ia-connecteurs.mp4" type="video/mp4"></video></div>
+  return `<div class="lt-ai-video" aria-hidden="true"><video muted loop playsinline preload="none" poster="/product/video/ia-connecteurs-poster.jpg"><source data-src="/product/video/ia-connecteurs.mp4" type="video/mp4"></video></div>
   <div class="lt-ai-chat" aria-label="Exemple de conversation avec l’IA Tacivora">
     <div class="lt-ai-chat-label"><img src="/brand/tacivora-symbol.svg" alt="" width="21" height="21"><span>IA TACIVORA</span><span class="lt-ai-connected">Sources connectées</span></div>
     <div class="lt-ai-row lt-ai-question lt-ai-first"><div><p>Crée la reprise d’Atelier Lumière à partir de SharePoint et du mail de Julie. Prépare les tâches pour Thomas.</p></div></div>
@@ -184,10 +184,7 @@ function renderChapter(panel, position) {
   if(index===3){
     panel.querySelectorAll('.lt-backdrop,.lt-composite,.lt-art').forEach(node=>node.remove());
     panel.insertAdjacentHTML('beforeend',aiConversation());
-    const video=panel.querySelector('video');
-    video.muted=true;
-    if(!reducedMotion.matches) video.play().catch(()=>{});
-    else video.pause();
+
   }
 }
 
@@ -337,6 +334,7 @@ function install(process, footer) {
     stage.dataset.current = String(chapterOrder[index] + 1);
     stage.dataset.position = String(index + 1);
     positionTablet(panel);
+    updatePlay();
     if(outgoing){
       panel.animate([{opacity:0},{opacity:1}],{duration:550,easing:'ease-in-out'});
       outgoing.animate([{opacity:1},{opacity:0}],{duration:550,easing:'ease-in-out'}).finished.then(()=>outgoing.remove(),()=>outgoing.remove());
@@ -347,7 +345,18 @@ function install(process, footer) {
     stage.classList.toggle('lt-auto-stopped', paused);
     stage.classList.toggle('lt-paused', !visible || document.hidden || dialog.open || reducedMotion.matches || !!document.querySelector('dialog[open]'));
     const video=panel.querySelector('video');
-    if(video){if(stage.classList.contains('lt-paused'))video.pause();else if(video.paused)video.play().catch(()=>{});}
+    if(!video)return;
+    if(stage.classList.contains('lt-paused')){
+      video.pause();
+      return;
+    }
+    const source=video.querySelector('source[data-src]');
+    if(source){
+      source.src=source.dataset.src;
+      source.removeAttribute('data-src');
+      video.load();
+    }
+    if(video.paused)video.play().catch(()=>{});
   }
 
   function tick(time) {
