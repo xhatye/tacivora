@@ -25,7 +25,7 @@ export const directGeminiReady=()=>supabaseHosted()
 export async function callDirectGemini({system,prompt,schema,maxOutputTokens=1400,modelId=directGeminiModels()[0].id,audio}){
  if(!directGeminiReady()||!directGeminiModels().some(model=>model.id===modelId))throw new Error('Gemini unavailable');
  if(supabaseHosted()){
-  const response=await fetch(relayUrl(),{method:'POST',redirect:'error',signal:AbortSignal.timeout(21000),
+  const response=await fetch(relayUrl(),{method:'POST',redirect:'error',signal:AbortSignal.timeout(maxOutputTokens >= 3500 && !audio ? 40000 : 21000),
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+relayKey()},
    body:JSON.stringify({system,prompt,schema,maxOutputTokens,modelId,audio:audio?Buffer.from(audio).toString('base64'):undefined})});
   if(!response.ok)throw new Error('Gemini relay refused the request');
@@ -47,4 +47,5 @@ export async function callDirectGemini({system,prompt,schema,maxOutputTokens=140
  const result=candidate.content.parts.filter(part=>!part.thought).map(part=>part.text??'').join('');
  return {output:JSON.parse(result),usage:{inputTokens:value.usageMetadata?.promptTokenCount||0,outputTokens:value.usageMetadata?.candidatesTokenCount||0},generationId:value.responseId||null};
 }
+
 
