@@ -9,7 +9,8 @@ import {VatNoteSuggestions} from './VatNoteSuggestions';
 import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import PilotControls from './PilotControls';
-import {hostedDemo} from './api';
+import {api,hostedDemo} from './api';
+import {eligiblePriorOwner,priorVatPlans} from './vat-prior-plan';
 import './workflow-workspace.css';
 type Props={data:State;initialCampaign?:string;initialVat?:boolean;initialPlan?:Pick<HandoverPlan,'client'|'campaignId'>;onCard:(card:Card)=>void;onCreate:()=>void;onOpen:(client:string,tab:string)=>void;mutate:(path:string,method:string,body:unknown,message?:string)=>Promise<any>};
 const FILTERS=[['missing','À organiser'],['blocked','Blocages'],['review','À relire'],['late','Dates dépassées']] as const;
@@ -133,11 +134,12 @@ export default function CampaignWorkspace({data,initialCampaign,initialVat,initi
  {dialog==='measure'&&<Modal title="Mesurer la reprise TVA" wide className="tw-vat-measure-dialog" onClose={()=>setDialog(null)}>
    <PilotControls vat demo={data.demo}/>
  </Modal>}
- {edit&&<PlanEditor data={data} clientId={edit.client} key={edit.client} clientName={edit.name} plan={edit.plan} defaultDue={campaign.due} members={data.members} cards={data.cards.filter(card=>card.client===edit.client&&card.status==='published'&&!card.invalidated)} onClose={()=>setEdit(null)} onSave={async value=>{await mutate('/clients/'+edit.client+'/handover-plan','PUT',{...value,campaignId:campaign.id,version:edit.plan?.version},'Plan de reprise enregistré.');setEdit(null)}}/>}
+ {edit&&<PlanEditor data={data} clientId={edit.client} campaignId={campaign.id} key={campaign.id+':'+edit.client} clientName={edit.name} plan={edit.plan} defaultDue={campaign.due} members={data.members} cards={data.cards.filter(card=>card.client===edit.client&&card.status==='published'&&!card.invalidated)} onClose={()=>setEdit(null)} onSave={async value=>{await mutate('/clients/'+edit.client+'/handover-plan','PUT',{...value,campaignId:campaign.id,version:edit.plan?.version},'Plan de reprise enregistré.');setEdit(null)}}/>}
  </>}
  </div>
 }
-export function PlanEditor({data,clientId,clientName,plan,defaultDue,members,cards,onClose,onSave}:{
+export function PlanEditor({data,clientId,campaignId,clientName,plan,defaultDue,members,cards,onClose,onSave}:{
+ campaignId?:string;
  data:State;clientId:string;
  clientName:string;
  plan?:HandoverPlan;
@@ -182,9 +184,50 @@ export function PlanEditor({data,clientId,clientName,plan,defaultDue,members,car
      }}/>}
      <DictationField clientId={clientId} voiceEnabled={canDictate(data,data.clients.find(c=>c.id===clientId))} label="Prochaine action" rows={2} disabled={busy} value={nextAction} maxLength={600} onValueChange={setAction} placeholder="Ex. Confirmer avec Julie le second envoi de pièces."/>
      <DictationField clientId={clientId} voiceEnabled={canDictate(data,data.clients.find(c=>c.id===clientId))} label="Point qui bloque la transmission" rows={2} disabled={busy} value={blocker} maxLength={1000} onValueChange={setBlocker} placeholder="Laissez vide si rien ne bloque la transmission."/>
-     <VatFields vat={vat} cards={cards} onChange={setVat} clientId={clientId} voiceEnabled={canDictate(data,data.clients.find(c=>c.id===clientId))} disabled={busy}/>
+     <VatFields vat={vat} cards={cards} onChange={setVat} clientId={clientId} voiceEnabled={canDictate(data,data.clients.find(c=>c.id===clientId))} disabled={busy}>
+       {!plan&&campaignId&&<PreviousPeriod key={JSON.stringify([data.tenant.id,data.user.id,clientId,campaignId])}
+         data={data} clientId={clientId} campaignId={campaignId}
+         ownerId={ownerId} onPick={setOwner} disabled={busy}/>}
+     </VatFields>
      <p className="muted">Le responsable choisi doit déjà avoir accès au dossier.</p>
      {error&&<p className="form-error" role="alert">{error}</p>}
    </form>
  </Modal>;
+}
+
+function PreviousPeriod({data,clientId,campaignId,ownerId,onPick,disabled}:{
+ data:State; clientId:string; campaignId:string; ownerId:string; onPick:(id:string)=>void; disabled:boolean;
+}){
+ const previous=priorVatPlans(data,clientId,campaignId);
+ const [selected,setSelected]=useState('');
+ const [participants,setParticipants]=useState<State['members']|null>(null);
+ const needOwner=previous.some(item=>item.ownerId);
+ useEffect(()=>{
+   if(!needOwner)return;
+   let active=true;
+   api<State['members']>('/clients/'+encodeURIComponent(clientId)+'/agent-participants')
+     .then(list=>{if(active)setParticipants(Array.isArray(list)?list:[])})
+     .catch(()=>{if(active)setParticipants([])});
+   return ()=>{active=false};
+ },[clientId,needOwner]);
+ if(needOwner&&!participants)return null;
+ const choices=previous.map(item=>({...item,owner:eligiblePriorOwner(participants??[],clientId,item.ownerId)}))
+   .filter(item=>item.owner||item.instruction);
+ if(!choices.length)return null;
+ const prior=choices.length===1 ? choices[0] : choices.find(item=>item.id===selected);
+ const owner=prior?.owner;
+ return <section className="vd-field-proposal" aria-label="Passation précédente" style={{minWidth:0,overflowWrap:'anywhere'}}>
+   {choices.length===1 ? <strong>Passation précédente : {prior?.label}</strong> :
+     <label>Passation précédente à consulter<select disabled={disabled} value={selected} onChange={event=>setSelected(event.target.value)}>
+       <option value="">Choisir une passation</option>
+       {choices.map(item=><option value={item.id} key={item.id}>{item.label}</option>)}
+     </select></label>}
+   {owner&&!ownerId&&<button type="button" disabled={disabled} onClick={()=>onPick(owner.id)}>Reprendre {owner.name} comme responsable</button>}
+   {owner&&ownerId===owner.id&&<span role="status">Responsable : {owner.name}</span>}
+   {prior?.instruction&&<details key={prior.id}>
+     <summary>Relire la consigne : {prior.instruction.title}</summary>
+     <p style={{whiteSpace:'pre-line'}}>{prior.instruction.content}</p>
+   </details>}
+   <small>Aucune date ni pièce n’est reprise. Vérifiez les informations de la nouvelle période.</small>
+ </section>;
 }
