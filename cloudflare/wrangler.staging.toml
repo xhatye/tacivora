@@ -6,3 +6,6 @@ preview_urls = false
 
 [vars]
 TACIVORA_STAGING_INFERENCE_ENABLED = "false"
+
+[ai]
+binding = "AI"
