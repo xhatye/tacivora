@@ -12,7 +12,7 @@ const run=(args,options={})=>{
 };
 const environment={...process.env,TACIVORA_BUILD_DIR:out,VITE_TACIVORA_EDGE_URL:'',VITE_CLERK_PUBLISHABLE_KEY:'',NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:''};
 run(['scripts/build-server.mjs'],{env:environment});
-run(['node_modules/typescript/bin/tsc','--noEmit'],{env:environment});
+run(['node_modules/typescript/bin/tsc','--noEmit','-p','tsconfig.review.json'],{env:environment});
 await build({configLoader:'runner',mode:'offline',envFile:false,define:{'import.meta.env.VITE_TACIVORA_EDGE_URL':'""','import.meta.env.VITE_CLERK_PUBLISHABLE_KEY':'""'},build:{outDir:out,rollupOptions:{input:{public:'index.html',workspace:'workspace.html'}}}});
 run(['scripts/build-seo.mjs'],{env:environment});
 run(['../node_modules/typescript/bin/tsc','--noEmit'],{cwd:'landing',env:environment});

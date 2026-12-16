@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/main.tsx",
+    "src/workspace-main.tsx",
+    "src/seo-entry.tsx",
+    "src/*.d.ts",
+    "vite.config.ts"
+  ]
+}

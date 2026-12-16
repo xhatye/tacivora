@@ -9,3 +9,5 @@ This branch is for review. It does not update live Tacivora, the public API, sig
 If the archived Pages URL becomes unavailable, use separately preserved approved media with the exact manifest hashes. `--offline` checks/install-copies the assets it has locally and reports missing paths. No implicit downloads occur as part of a standard build.
 
 This makes the recovered public interface reproducible with its verified media, not a byte-identical rebuild of all of production. See `API-SOURCE-PROVENANCE.md` for the separate, still incomplete editable backend recovery.
+
+The full review build compiled from a fresh GitHub checkout with all 92 verified assets. The review TypeScript project follows the real preview entry points, not historical unused model settings left in the repository. No production service or test suite was invoked.
