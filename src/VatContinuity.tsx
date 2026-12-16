@@ -73,10 +73,10 @@ export function CoverPlanner({options, members, onClose, onSave}: {
   </Modal>;
 }
 
-export function CoverJournal({covers, user, members, mutate,client,voiceEnabled,plan,campaign,tasks}: {
+export function CoverJournal({covers, user, members, mutate,client,voiceEnabled,plan,campaign,tasks,followUpWriteEnabled}: {
   client:Client;voiceEnabled:boolean;
   covers:VatCover[]; user:State['user']; members:State['members']; mutate:Mutate;
-  plan:HandoverPlan; campaign?:Campaign; tasks:Task[];
+  plan:HandoverPlan; campaign?:Campaign; tasks:Task[]; followUpWriteEnabled?:boolean;
 }) {
   const scoped = covers.filter(cover => coverMatchesPlan(cover,plan));
   if (!scoped.length) return null;
@@ -84,7 +84,7 @@ export function CoverJournal({covers, user, members, mutate,client,voiceEnabled,
     <h3><CalendarDays size={17}/> Remplacements</h3>
     {scoped.sort((first,second) => second.start.localeCompare(first.start)).map(cover =>
       <CoverRecord client={client} voiceEnabled={voiceEnabled} key={user.id+':'+cover.id} cover={cover} user={user} members={members}
-        mutate={mutate} plan={plan} campaign={campaign} tasks={tasks}/>)}
+        mutate={mutate} plan={plan} campaign={campaign} tasks={tasks} followUpWriteEnabled={followUpWriteEnabled}/>)}
   </section>;
 }
 
@@ -99,10 +99,10 @@ function activityDay(timestamp:string) {
   return Number.isFinite(time) ? parisDay.format(time) : '';
 }
 
-function CoverRecord({cover, user, members, mutate,client,voiceEnabled,plan,campaign,tasks}: {
+function CoverRecord({cover, user, members, mutate,client,voiceEnabled,plan,campaign,tasks,followUpWriteEnabled}: {
   client:Client;voiceEnabled:boolean;
   cover:VatCover; user:State['user']; members:State['members']; mutate:Mutate;
-  plan:HandoverPlan; campaign?:Campaign; tasks:Task[];
+  plan:HandoverPlan; campaign?:Campaign; tasks:Task[]; followUpWriteEnabled?:boolean;
 }) {
   const [text, setText] = useState('');
   const [done, setDone] = useState(false);
@@ -120,7 +120,7 @@ function CoverRecord({cover, user, members, mutate,client,voiceEnabled,plan,camp
   const status = cover.returnedAt ? (returnedDay && cover.start > returnedDay ? 'Annulé' : 'Retour confirmé') :
     active ? (cover.acknowledgedAt ? 'Prise en charge confirmée' : 'En cours') : cover.start > today ? 'Planifié' : 'Retour à confirmer';
   const openEntries = cover.entries.filter(entry => !entry.done).length;
-  const canFollowUp = canOfferFollowUp(cover,returnedDay,plan,campaign,client,user,members);
+  const canFollowUp = followUpWriteEnabled === true && canOfferFollowUp(cover,returnedDay,plan,campaign,client,user,members);
   const ownerName = members.find(member => member.id === plan.ownerId)?.name;
 
   async function change(value: {action:string; text?:string; done?:boolean; entryId?:string}) {

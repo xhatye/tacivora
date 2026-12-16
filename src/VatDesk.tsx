@@ -416,6 +416,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                 <>
                   <VatChecklist key={'checklist-'+chosen.id} tasks={vatChecklistTasks(data,chosen)} mutate={mutate}/>
                   <CoverJournal key={'journal-'+chosen.id} covers={chosenCovers?.journal || []} plan={chosen} campaign={campaign} tasks={data.tasks}
+                    followUpWriteEnabled={data.vatFollowUpWriteEnabled}
                     user={data.user} members={data.members} mutate={mutate} client={active.client} voiceEnabled={canDictate(data,active.client)}/>
                   <div className="vd-detail-actions">
                     {chosen.vat.missingDocuments && chosen.vat.documentStatus!=='received' && <Button variant="secondary" onClick={() => setDraft(true)}><Mail size={16}/> Préparer la relance</Button>}
