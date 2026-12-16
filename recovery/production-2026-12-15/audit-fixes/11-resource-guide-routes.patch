@@ -1,0 +1,137 @@
+--- a/src/PublicApp.tsx
++++ b/src/PublicApp.tsx
+@@ -1,5 +1,6 @@
+ import ResourcePage from './ResourcePage';
+ import {guides} from './resource-content';
++import {auditGuides} from './business-guides';
+ import PilotPage from './PilotPage';
+ import DataAgreementPage from './DataAgreementPage';
+ import GuidedDiscovery from './GuidedDiscovery';
+@@ -11,7 +12,7 @@
+ import './account.css';
+ export default function PublicApp(){
+  const path=window.location.pathname.replace(/\/$/,'')||'/';
+- const resource=path==='/ressources'||guides.some(g=>path==='/ressources/'+g.slug);
++ const resource=path==='/ressources'||[...guides,...auditGuides].some(g=>path==='/ressources/'+g.slug);
+  const page=resource?<PublicShell><ResourcePage path={path}/></PublicShell>:path==='/accord-traitement'?<PublicShell><DataAgreementPage/></PublicShell>:path==='/pilote'?<PublicShell><PilotPage/></PublicShell>:path==='/decouvrir'?<GuidedDiscovery/>:['/securite','/aide'].includes(path)?<PublicShell><TrustHelp page={path}/></PublicShell>:['/tarifs','/contact','/confidentialite','/mentions-legales','/conditions-vente'].includes(path)?<PublicShell><PublicPage page={path}/></PublicShell>:<PublicShell><main className="ac-public"><h1>Cette page est introuvable.</h1><p>Retrouvez le produit ou les guides de passation pour votre cabinet.</p><a href="/">Accueil Tacivora</a> · <a href="/ressources">Les ressources</a></main></PublicShell>;
+  return <>{path==='/faq'?<PublicShell><FaqPage/></PublicShell>:page}<PublicAssistant/></>
+ }
+--- a/src/ResourcePage.tsx
++++ b/src/ResourcePage.tsx
+@@ -1,7 +1,10 @@
++import {auditGuides} from './business-guides';
++import {AuditGuideLinks,BusinessGuide,ChecklistOffer} from './BusinessGuide';
+ import {guides} from './resource-content';
+ import './resources.css';
+ export default function ResourcePage({path}:{path:string}){
++ const added=auditGuides.find(g=>path==='/ressources/'+g.slug);if(added)return <BusinessGuide guide={added}/>;
+  const guide=guides.find(g=>path==='/ressources/'+g.slug);
+- if(!guide)return <main className="rs-page pv-container"><header className="rs-heading"><span className="pv-label">RESSOURCES DU CABINET</span><h1>Préparez la reprise des dossiers avec votre équipe.</h1><p>Des méthodes et des modèles pour documenter une passation, organiser une absence et accompagner un nouveau collègue.</p></header><div className="rs-grid">{guides.map((g,i)=><a className="rs-card" href={'/ressources/'+g.slug} key={g.slug}><span className="rs-number">0{i+1}</span><h2>{g.title}</h2><p>{g.description}</p><span className="rs-read">Lire le guide</span></a>)}</div><aside className="rs-cta"><h2>Testez la méthode sur un dossier fictif.</h2><p>Découvrez l’entretien, les fiches relues et les actions de reprise dans le cabinet de démonstration.</p><a className="pv-btn pv-dark" href="/demo">Essayer la démonstration</a></aside></main>;
+- return <main className="rs-page pv-container"><nav className="rs-breadcrumb" aria-label="Fil d’Ariane"><a href="/">Accueil</a><span>/</span><a href="/ressources">Ressources</a></nav><article className="rs-article"><header className="rs-heading"><span className="pv-label">GUIDE PRATIQUE · CABINETS COMPTABLES</span><h1>{guide.title}</h1><p>{guide.intro}</p></header><div className="rs-byline">Par l’équipe Tacivora · Guide d’organisation</div><nav className="rs-toc" aria-label="Sommaire"><strong>Dans ce guide</strong>{guide.sections.map((s,i)=><a key={s.title} href={'#etape-'+(i+1)}>{s.title}</a>)}</nav>{guide.sections.map((s,i)=><section id={'etape-'+(i+1)} key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}{s.items&&<ul>{s.items.map(item=><li key={item}>{item}</li>)}</ul>}</section>)}<aside className="rs-cta"><h2>Voyez comment cela fonctionne dans Tacivora.</h2><p>La démonstration est accessible sans compte, sur des données fictives.</p><a className="pv-btn pv-dark" href="/demo">Ouvrir un dossier de démonstration</a><a href="/pilote">Préparer un essai avec mon équipe</a></aside></article><section className="rs-related"><h2>Pour poursuivre</h2><div className="rs-grid">{guides.filter(g=>g.slug!==guide.slug).map(g=><a className="rs-card" key={g.slug} href={'/ressources/'+g.slug}><h3>{g.title}</h3><p>{g.description}</p></a>)}</div><a href="/tarifs">Consulter les tarifs de Tacivora</a></section></main>
++ if(!guide)return <main className="rs-page pv-container"><header className="rs-heading"><span className="pv-label">RESSOURCES DU CABINET</span><h1>Préparez la reprise des dossiers avec votre équipe.</h1><p>Des méthodes et des modèles pour documenter une passation, organiser une absence et accompagner un nouveau collègue.</p></header><div className="rs-grid">{guides.map((g,i)=><a className="rs-card" href={'/ressources/'+g.slug} key={g.slug}><span className="rs-number">0{i+1}</span><h2>{g.title}</h2><p>{g.description}</p><span className="rs-read">Lire le guide</span></a>)}</div><AuditGuideLinks/><aside className="rs-cta"><h2>Testez la méthode sur un dossier fictif.</h2><p>Découvrez l’entretien, les fiches relues et les actions de reprise dans le cabinet de démonstration.</p><a className="pv-btn pv-dark" href="/demo">Essayer la démonstration</a></aside></main>;
++ return <main className="rs-page pv-container"><nav className="rs-breadcrumb" aria-label="Fil d’Ariane"><a href="/">Accueil</a><span>/</span><a href="/ressources">Ressources</a></nav><article className="rs-article"><header className="rs-heading"><span className="pv-label">GUIDE PRATIQUE · CABINETS COMPTABLES</span><h1>{guide.title}</h1><p>{guide.intro}</p></header><div className="rs-byline">Par l’équipe Tacivora · Guide d’organisation</div><nav className="rs-toc" aria-label="Sommaire"><strong>Dans ce guide</strong>{guide.sections.map((s,i)=><a key={s.title} href={'#etape-'+(i+1)}>{s.title}</a>)}</nav>{guide.sections.map((s,i)=><section id={'etape-'+(i+1)} key={s.title}><h2>{s.title}</h2>{s.paragraphs.map(p=><p key={p}>{p}</p>)}{s.items&&<ul>{s.items.map(item=><li key={item}>{item}</li>)}</ul>}</section>)}{guide.slug==='checklist-passation-comptable'&&<ChecklistOffer/>}<aside className="rs-cta"><h2>Voyez comment cela fonctionne dans Tacivora.</h2><p>La démonstration est accessible sans compte, sur des données fictives.</p><a className="pv-btn pv-dark" href="/demo">Ouvrir un dossier de démonstration</a><a href="/pilote">Préparer un essai avec mon équipe</a></aside></article><section className="rs-related"><h2>Pour poursuivre</h2><div className="rs-grid">{guides.filter(g=>g.slug!==guide.slug).map(g=><a className="rs-card" key={g.slug} href={'/ressources/'+g.slug}><h3>{g.title}</h3><p>{g.description}</p></a>)}</div><a href="/tarifs">Consulter les tarifs de Tacivora</a></section></main>
+ }
+--- a/src/seo-entry.tsx
++++ b/src/seo-entry.tsx
+@@ -1,5 +1,6 @@
+ import {renderToString} from 'react-dom/server';
+ import PublicApp from './PublicApp';
+ import {guides} from './resource-content';
+-export {guides};
++import {auditGuides} from './business-guides';
++export {guides,auditGuides};
+ export function renderPublic(){return renderToString(<PublicApp/>)}
+--- a/scripts/build-seo.mjs
++++ b/scripts/build-seo.mjs
+@@ -9,7 +9,7 @@
+ const temporary=path.join(dir,'.seo-render.mjs');
+ await build({entryPoints:['src/seo-entry.tsx'],outfile:temporary,bundle:true,platform:'node',format:'esm',packages:'external',loader:{'.css':'empty'},jsx:'automatic',define:{'import.meta.env.VITE_TACIVORA_EDGE_URL':JSON.stringify(process.env.VITE_TACIVORA_EDGE_URL||'')}});
+ try{
+- const {renderPublic,guides}=await import(pathToFileURL(temporary).href);
++ const {renderPublic,guides,auditGuides}=await import(pathToFileURL(temporary).href);
+  const pages=[
+   {path:'/',title:'Tacivora — Logiciel de passation pour cabinets comptables',description:'Logiciel de passation pour cabinets comptables : documentez les dossiers, faites valider les fiches et recherchez les consignes avec leurs sources. Démo sans compte.'},
+   {path:'/tarifs',title:'Tarifs du logiciel de passation comptable | Tacivora',description:'Comparez les abonnements Tacivora à 149 € et 299 € par mois et par cabinet. Retrouvez les utilisateurs, passations et dossiers inclus.'},
+@@ -20,6 +20,7 @@
+   {path:'/pilote',title:'Préparer un essai en équipe au cabinet | Tacivora',description:'Préparez un essai Tacivora de 14 jours sur des dossiers fictifs : une passation, jusqu’à trois dossiers et un bilan avec votre équipe.'},
+   {path:'/ressources',title:'Guides de passation en cabinet comptable | Tacivora',description:'Guides pratiques et checklist pour transmettre un dossier comptable, préparer une absence et accompagner la reprise par un nouveau collaborateur.'},
+   ...guides.map(g=>({path:'/ressources/'+g.slug,title:g.title+' | Tacivora',description:g.description,guide:g})),
++  ...auditGuides.map(g=>({path:'/ressources/'+g.slug,title:g.title+' | Tacivora',description:g.intro,guide:g})),
+   {path:'/confidentialite',title:'Confidentialité et traitement des données | Tacivora',description:'Les informations relatives aux données, aux prestataires et au stockage de Tacivora.',noindex:true},
+   {path:'/accord-traitement',title:'Accord de traitement des données du cabinet | Tacivora',description:'Périmètre documentaire, confidentialité, prestataires et acceptation de l’accord de traitement Tacivora.',noindex:true},
+   {path:'/conditions-vente',title:'Conditions générales de vente | Tacivora',description:'Conditions des abonnements professionnels Tacivora.',noindex:true},
+--- /dev/null
++++ b/src/business-guides.ts
+@@ -0,0 +1,23 @@
++import {publicCapabilities} from '../shared/public-capabilities.mjs';
++
++export const auditGuides=[
++ {slug:'modele-fiche-passation',title:'Modèle de fiche de passation en cabinet comptable',intro:'Une fiche doit permettre au repreneur d’effectuer sa première action et de retrouver la preuve sur laquelle elle repose.',sections:[
++  ['Renseignez le contexte','Indiquez le dossier, la mission, les interlocuteurs et la date de mise à jour. Pour chaque tâche, consignez le responsable, la prochaine échéance et la source.'],
++  ['Testez la fiche avec le repreneur','Demandez à un collègue de retrouver une pièce, de nommer la prochaine relance et d’expliquer le contrôle à effectuer. Reprenez uniquement les points qui restent ambigus.']]},
++ {slug:'reprise-portefeuille-tva',title:'Reprendre un portefeuille TVA après un départ',intro:'Séparez ce qui doit être contrôlé immédiatement de ce qui relève de la documentation à long terme.',sections:[
++  ['Priorisez par échéance','Recensez les dossiers, les échéances confirmées par le cabinet, les pièces attendues et les contrôles qui restent ouverts. Attribuez chaque action à une personne.'],
++  ['Vérifiez les sources','Pour chaque exception, indiquez où retrouver la note de revue et qui peut l’expliquer. Conservez un point ouvert si la règle ou l’échéance doit être confirmée.']]},
++ {slug:'reprise-portefeuille-rachat-cabinet',title:'Intégrer un portefeuille après le rachat d’un cabinet',intro:'Le rapprochement doit transmettre les habitudes et exceptions autant que les fichiers et les accès.',sections:[
++  ['Délimitez les dossiers à reprendre','Séparez les échéances proches, les contrôles délicats et les interlocuteurs à connaître. Désignez les personnes qui transmettent, relisent et reprennent chaque groupe.'],
++  ['Vérifiez le transfert','Faites exécuter un scénario simple au repreneur sur un petit groupe. Repérez les points qui dépendent encore du cabinet cédant et attribuez-les avant d’élargir le périmètre.']]},
++ {slug:'documenter-facturation-electronique-client',title:'Documenter la facturation électronique de chaque client',intro:'Établissez une fiche de fonctionnement par client pour transmettre ses circuits de facturation et ses contrôles.',sections:[
++  ['Décrivez les flux','Indiquez la plateforme, les flux entrants et sortants, les outils reliés, les exceptions et le circuit manuel de secours. Notez qui émet, reçoit et valide chaque flux.'],
++  ['Documentez les contrôles','Précisez où consulter les rejets, qui les traite, quels accès tester et où conserver la preuve de résolution. Faites relire la fiche, puis essayez le parcours avec le repreneur.']]},
++ {slug:'ia-et-relecture-en-cabinet',title:'IA et relecture en cabinet comptable',intro:'Comment la démarche Tacivora se situe par rapport aux recommandations du livre blanc IA et data de l’Ordre Paris Île-de-France.',sections:[
++  ['Outil métier et test sur exemples','Le parcours couvre les passations et la reprise TVA. La démo permet de tester les étapes sur des dossiers fictifs avant de solliciter une mise en service.'],
++  ['Relecture et sources','Les consignes restent reliées à leurs sources. Une autre personne vérifie la fiche avant publication. Le repreneur peut signaler les éléments à préciser.'],
++  ['Confidentialité et prestataires',publicCapabilities.tools+' Le choix d’un prestataire et ses engagements contractuels doivent être vérifiés avant une ouverture plus large.']]},
++ {slug:'continuite-et-export',title:'Continuité du service et export des dossiers',intro:publicCapabilities.continuity,sections:[
++  ['Préparez votre export','Dans les paramètres, utilisez l’export du cabinet avec un compte administrateur. Testez la lecture des fichiers et gardez votre copie dans un espace contrôlé par votre cabinet.'],
++  ['Organisez une reprise','Désignez un administrateur suppléant. Vérifiez avec lui comment récupérer les consignes, leurs sources et les tâches depuis l’export. Adressez les demandes de continuité à contact@tacivora.com.']]},
++];
+--- /dev/null
++++ b/src/BusinessGuide.tsx
+@@ -0,0 +1,22 @@
++import {auditGuides} from './business-guides';
++
++export function ChecklistOffer(){
++ return <section className="rs-cta"><h2>Checklist de passation</h2><p>Un modèle CSV à ouvrir dans votre tableur pour suivre les dossiers, les sources et les prochaines actions.</p><p data-checklist-intake-unavailable>La demande de checklist est désactivée dans cette version de vérification. Aucune adresse e-mail n’est recueillie ici.</p></section>;
++}
++
++export function BusinessGuide({guide}:{guide:typeof auditGuides[number]}){
++ return <main className="rs-page pv-container" data-business-page>
++  <nav className="rs-breadcrumb" aria-label="Fil d’Ariane"><a href="/">Accueil</a><span>/</span><a href="/ressources">Ressources</a></nav>
++  <article className="rs-article"><header className="rs-heading"><h1>{guide.title}</h1><p>{guide.intro}</p></header>
++   <div className="rs-byline">Par l’équipe Tacivora · Guide d’organisation</div>
++   {guide.sections.map(([title,text])=><section key={title}><h2>{title}</h2><p>{text}</p></section>)}
++   {guide.slug==='ia-et-relecture-en-cabinet'&&<p><a href="https://www.oec-paris.fr/wp-content/uploads/2025/09/livre-blanc_IA-et-data.pdf">Lire le livre blanc IA et data de l’Ordre Paris Île-de-France</a></p>}
++   {guide.slug==='modele-fiche-passation'?<ChecklistOffer/>:<aside className="rs-cta"><a className="pv-btn pv-dark" href="/pilote#preparer">Préparer un essai en équipe</a><a href="/ressources/modele-fiche-passation">Voir le modèle de passation</a></aside>}
++  </article>
++ </main>
++}
++export function AuditGuideLinks(){
++ return <section className="rs-related" data-business-guide-links><h2>Guides par situation</h2><div className="rs-grid">
++  {auditGuides.map(guide=><a className="rs-card" href={'/ressources/'+guide.slug} key={guide.slug}><h3>{guide.title}</h3><p>{guide.intro}</p></a>)}
++ </div></section>;
++}
+--- /dev/null
++++ b/shared/public-capabilities.mjs
+@@ -0,0 +1,16 @@
++export const publicCapabilities = {
++  documentary: 'Documentez les habitudes de chaque dossier, rattachez les sources, faites relire les consignes par une autre personne et suivez la reprise.',
++  demo: 'La démonstration est gratuite, sans compte ni carte, et utilise des dossiers fictifs.',
++  realAccess: 'L’ouverture de dossiers réels en mode documentaire nécessite un accord de traitement accepté et une confirmation de mise en service. Les conditions sont vérifiées pour chaque cabinet.',
++  tools: 'IA et connecteurs en préparation pour une ouverture générale. Les essais publics de l’IA portent sur des dossiers fictifs. L’activation d’outils sur des dossiers réels dépend des autorisations et de l’annexe applicables, et doit être confirmée pour votre cabinet.',
++  connectors: 'Les connexions directes à SharePoint, OneDrive, Gmail, Pennylane, Google Drive et Outlook ne sont pas proposées en accès général. Vous pouvez importer le texte d’un document depuis vos outils.',
++  formats: 'L’ajout direct de sources accepte TXT et Markdown. L’import de documents peut aussi extraire le texte des PDF textuels et des DOCX. Les PDF numérisés nécessitent une extraction préalable.',
++  vat: 'L’import d’un portefeuille TVA sert à suivre les échéances, contrôles et responsables. Tacivora ne calcule ni ne déclare la TVA.',
++  pricing: 'Essentiel à 149 € HT et Équipe à 299 € HT par mois et par cabinet. La page Tarifs précise les capacités et les modalités de souscription en vigueur.',
++  pilot: 'Vous pouvez demander un échange de 20 minutes et préparer un essai en équipe. Une ouverture sur dossiers réels doit être confirmée avec Tacivora, après acceptation de l’accord de traitement.',
++  security: 'Le cabinet attribue les accès par dossier. Une autre personne vérifie la consigne et sa source avant publication. Le détail des prestataires et des traitements figure dans la notice de confidentialité.',
++  continuity: 'L’administrateur peut exporter les données du cabinet dans un format ouvert depuis les paramètres. Les modalités de conservation et d’effacement figurent dans la notice de confidentialité.',
++  support: 'Contactez Tacivora à contact@tacivora.com. Pour un échange sur votre organisation, utilisez le formulaire de la page pilote.',
++  unknown: 'Ce point demande une confirmation de Tacivora. Consultez le centre d’aide ou contactez-nous sans joindre de dossier client.',
++};
++export const PUBLIC_SUPPORT_EMAIL = 'contact@tacivora.com';
+--- /dev/null
++++ b/shared/public-capabilities.d.mts
+@@ -0,0 +1,2 @@
++export const publicCapabilities: Readonly<Record<'documentary'|'demo'|'realAccess'|'tools'|'connectors'|'formats'|'vat'|'pricing'|'pilot'|'security'|'continuity'|'support'|'unknown',string>>;
++export const PUBLIC_SUPPORT_EMAIL: string;
