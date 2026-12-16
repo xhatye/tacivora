@@ -64,9 +64,9 @@ export function validateFollowups(output,items){
  if(!output||!Array.isArray(output.questions)||output.questions.length>6)fail('Format de questions IA invalide.',502);
  return {questions:output.questions.map(q=>{if(!['context','cycle','specifics','controls','ongoing','handover'].includes(q.category))fail('Rubrique IA invalide.',502);return{category:q.category,question:text(q.question,600),evidence:proofs(items,q.evidence)}})};
 }
-export async function callGatewayText({modelId=AI_MODEL,system,prompt,schema,maxOutputTokens=3000}){
+export async function callGatewayText({modelId=AI_MODEL,system,prompt,schema,maxOutputTokens=3000,signal}){
  const {generateText,Output,jsonSchema}=await import('ai');
- const result=await generateText({model:modelId,system,prompt,output:Output.object({schema:jsonSchema(schema)}),maxOutputTokens,maxRetries:0,timeout:18000,providerOptions:{gateway:{only:['google']},google:{thinkingConfig:{thinkingBudget:0}}},telemetry:{isEnabled:false,recordInputs:false,recordOutputs:false}});
+ const result=await generateText({model:modelId,system,prompt,output:Output.object({schema:jsonSchema(schema)}),maxOutputTokens,maxRetries:0,timeout:18000,abortSignal:signal,providerOptions:{gateway:{only:['google']},google:{thinkingConfig:{thinkingBudget:0}}},telemetry:{isEnabled:false,recordInputs:false,recordOutputs:false}});
  return {output:result.output,usage:{inputTokens:result.usage.inputTokens||0,outputTokens:result.usage.outputTokens||0},generationId:result.providerMetadata?.gateway?.generationId||null};
 }
 export async function callGroundedModel({purpose,items,question='',audio,modelId=activeAiModels()[0].id}){

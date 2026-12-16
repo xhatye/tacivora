@@ -22,10 +22,11 @@ export const directGeminiReady=()=>supabaseHosted()
  ?Boolean(relayKey()&&relayUrlAllowed())
  :Boolean(process.env.GEMINI_API_KEY&&process.env.GOOGLE_GEMINI_BASE_URL);
 
-export async function callDirectGemini({system,prompt,schema,maxOutputTokens=1400,modelId=directGeminiModels()[0].id,audio}){
+export async function callDirectGemini({system,prompt,schema,maxOutputTokens=1400,modelId=directGeminiModels()[0].id,audio,signal}){
  if(!directGeminiReady()||!directGeminiModels().some(model=>model.id===modelId))throw new Error('Gemini unavailable');
+ const requestSignal=ms=>signal?AbortSignal.any([signal,AbortSignal.timeout(ms)]):AbortSignal.timeout(ms);
  if(supabaseHosted()){
-  const response=await fetch(relayUrl(),{method:'POST',redirect:'error',signal:AbortSignal.timeout(maxOutputTokens >= 3500 && !audio ? 40000 : 21000),
+  const response=await fetch(relayUrl(),{method:'POST',redirect:'error',signal:requestSignal(maxOutputTokens >= 3500 && !audio ? 40000 : 21000),
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+relayKey()},
    body:JSON.stringify({system,prompt,schema,maxOutputTokens,modelId,audio:audio?Buffer.from(audio).toString('base64'):undefined})});
   if(!response.ok)throw new Error('Gemini relay refused the request');
@@ -36,7 +37,7 @@ export async function callDirectGemini({system,prompt,schema,maxOutputTokens=140
  const url=base.href.replace(/\/$/,'')+'/v1beta/models/'+modelId.slice('google/'.length)+':generateContent';
  const parts=[{text:prompt}];
  if(audio)parts.push({inlineData:{mimeType:'audio/wav',data:Buffer.from(audio).toString('base64')}});
- const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),
+ const response=await fetch(url,{method:'POST',redirect:'error',signal:requestSignal(18000),
   headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
   body:JSON.stringify({systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts}],
    generationConfig:{responseMimeType:'application/json',responseJsonSchema:schema,maxOutputTokens,thinkingConfig:{thinkingLevel:audio?'LOW':'MINIMAL'}}})});

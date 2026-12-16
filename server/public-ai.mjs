@@ -2,6 +2,7 @@ import {answerPublicCapabilities} from './public-capabilities.mjs';
 import {planAgent} from './agent-planner.mjs';
 import {ontologyInput,ontologySnapshot} from '../shared/handover-ontology.mjs';
 import {interpretOntology} from './ontology-model.mjs';
+import {ontologyDeadline} from './ontology-deadline.mjs';
 import seed from '../src/demo-seed.json' with {type:'json'};
 import {demoReferenceDocuments} from '../src/demo-documents.ts';
 import {fail,text} from './cloud-store.mjs';
@@ -127,18 +128,25 @@ export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPubli
   }catch{fail('La recherche par IA n’a pas pu répondre. Réessayez dans quelques instants.',503)}
  });
  app.post('/api/public/demo-ontology-chat',async(req,res)=>{
-  requireAvailable();
-  const user=seed.users.find(user=>user.active&&user.demo&&user.id===req.body?.persona&&user.tenant==='demo-conseil');
-  if(!user)fail('Profil de démonstration introuvable.',403);
-  const input=ontologyInput({...req.body,question:publicInput(req.body?.question,2000)});
-  if(input.uploads.length)fail('Utilisez les documents proposés dans cette démonstration.');
-  for(const t of input.history)publicInput(t.text,5000);
-  const store={list:async(kind,tenant)=>(kind==='sources'?[...seed.sources,...demoReferenceDocuments]:seed[kind]??[]).filter(r=>r.tenant===tenant),
-   portfolioMembers:async tenant=>seed.users.filter(u=>u.tenant===tenant)};
-  const snapshot=await ontologySnapshot(store,user,{scope:input.scope});
-  await reserve(req,'dossier');
-  try{res.json(await interpretOntology({snapshot,input,demo:true}))}
-  catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
+  const {signal,dispose}=ontologyDeadline(res);
+  try{
+   requireAvailable();
+   const user=seed.users.find(user=>user.active&&user.demo&&user.id===req.body?.persona&&user.tenant==='demo-conseil');
+   if(!user)fail('Profil de démonstration introuvable.',403);
+   const input=ontologyInput({...req.body,question:publicInput(req.body?.question,2000)});
+   if(input.uploads.length)fail('Utilisez les documents proposés dans cette démonstration.');
+   for(const t of input.history)publicInput(t.text,5000);
+   const store={list:async(kind,tenant)=>(kind==='sources'?[...seed.sources,...demoReferenceDocuments]:seed[kind]??[]).filter(r=>r.tenant===tenant),
+    portfolioMembers:async tenant=>seed.users.filter(u=>u.tenant===tenant)};
+   const snapshot=await ontologySnapshot(store,user,{scope:input.scope});
+   signal.throwIfAborted();
+   await reserve(req,'dossier');
+   try{res.json(await interpretOntology({snapshot,input,demo:true,signal}))}
+   catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
+  }catch(error){
+   if(signal.aborted)fail('L’IA a mis trop de temps à répondre. Réessayez.',503);
+   throw error;
+  }finally{dispose()}
  });
  app.post('/api/public/demo-context-chat',async(req,res)=>{
   requireAvailable();

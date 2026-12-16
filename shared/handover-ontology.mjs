@@ -90,7 +90,7 @@ export function validateOntologyResult(output,snapshot,input){
  const clarification=questions.map(q=>str(q,400));
  if(clarification.length&&actions.length)fail('Une demande incomplète ne peut pas être exécutée.');
  const manager=['admin','manager'].includes(snapshot.actor.role),writer=manager||snapshot.actor.role==='contributor';
- const used=new Set(),created=new Set();
+ const used=new Set(),created=new Set(),updatedPlans=new Set();
  const validated=actions.map(a=>{
   if(!a||!Object.hasOwn(ontology.actions,a.type)||!writer)fail('Action non autorisée.',403);
   const dossier=snapshot.objects.find(o=>o.id===a.clientId&&o.kind==='dossier');if(!dossier)fail('Dossier du plan non accessible.',404);
@@ -112,7 +112,12 @@ export function validateOntologyResult(output,snapshot,input){
   if(targetKind){const target=snapshot.objects.find(o=>o.id===v.targetId&&o.kind===targetKind&&o.clientId===v.clientId);if(!target||target.version!==a.version)fail('L’objet à modifier a changé.',409);v.version=target.version;
    if(used.has(target.id))fail('Un objet ne peut être modifié deux fois dans le même plan.');used.add(target.id);
    if(v.type==='revise_document'&&!manager&&target.authorId!==snapshot.actor.id)fail('Seul l’auteur ou un responsable peut modifier ce document.',403);
-   if(v.type==='update_task'&&!manager&&snapshot.objects.find(o=>o.id===v.targetId)?.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
+   if(v.type==='update_task'){
+    if(!manager&&target.ownerId!==snapshot.actor.id)fail('Seul le responsable de l’action peut la modifier.',403);
+    // The model can omit nullable fields. Use the reviewed task, not create-task defaults.
+    v.done=a.done??target.done??false;
+    v.due=a.due??target.due??null;
+   }
   }
   if(v.type==='import_document'){if(!input.uploads.some(u=>u.id===v.targetId)||used.has(v.targetId))fail('Pièce jointe invalide.');used.add(v.targetId)}
   if(v.type==='prepare_handover'){
@@ -129,7 +134,13 @@ export function validateOntologyResult(output,snapshot,input){
   }
   if(v.campaignId==='@new'){if(!created.has(v.clientId)||v.type==='prepare_handover')fail('La passation doit être créée avant ses actions.')}
   else if(v.campaignId){const c=snapshot.objects.find(o=>o.id===v.campaignId&&o.kind==='handover'&&o.clientIds.includes(v.clientId)&&['collecte','revue'].includes(o.status));if(!c)fail('Passation absente ou clôturée.',409)}
-  if(v.type==='update_handover_plan'&&!v.campaignId)fail('Choisissez une passation.');
+  if(v.type==='update_handover_plan'){
+   if(!v.campaignId)fail('Choisissez une passation.');
+   // A dossier can appear in more than one handover; each pair identifies one plan.
+   const key=JSON.stringify([v.clientId,v.campaignId]);
+   if(updatedPlans.has(key))fail('Proposez une seule modification du plan par dossier et passation.');
+   updatedPlans.add(key);
+  }
   return v;
  });
  for(const a of validated)for(const e of a.evidence.filter(e=>e.id.startsWith('upload:')))if(!validated.some(b=>b.type==='import_document'&&b.targetId===e.id&&b.clientId===a.clientId))fail('Le document cité doit être classé dans le même dossier.');
@@ -142,10 +153,29 @@ export async function saveOntologyRun(store,user,snapshot,input,result){
   fingerprint:await digest(snapshot),scope:input.scope,input,result});
 }
 
+// Returning an old receipt is a read of its affected dossiers, even though no write is replayed.
+export function checkOntologyRunReadScope(run,snapshot){
+ const actions=run.result?.actions,objects=run.status==='applied'?run.applied?.objects:[];
+ if(!Array.isArray(actions)||!Array.isArray(objects))fail('Le reçu du plan n’est pas disponible.',409);
+ if(run.status==='applied'&&!['admin','manager','contributor'].includes(snapshot.actor.role))
+  fail('Votre rôle ne permet plus d’ouvrir ce reçu.',403);
+ const allowed=new Set(snapshot.objects.filter(o=>o.kind==='dossier').map(o=>o.id));
+ const dossiers=run.scope&&run.scope!=='@cabinet'?[run.scope]:[];
+ for(const action of actions){
+  dossiers.push(action.clientId);
+  if(action.type==='prepare_handover'){
+   if(!Array.isArray(action.clientIds)||!action.clientIds.length)fail('Le périmètre du plan n’est pas disponible.',409);
+   dossiers.push(...action.clientIds);
+  }
+ }
+ for(const object of objects)dossiers.push(object.clientId);
+ if(dossiers.some(id=>!allowed.has(id)))fail('Un dossier du plan n’est plus accessible.',403);
+}
+
 export async function applyOntologyRun(store,user,id,snapshot){
  const run=await store.get(id,'ontology-runs',user.tenant);
  if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
- if(run.status==='applied')return run.applied;
+ if(run.status==='applied'){checkOntologyRunReadScope(run,snapshot);return run.applied;}
  if(Date.parse(run.expires)<Date.now())fail('Cette proposition a expiré. Demandez une nouvelle préparation.',409);
  if(run.fingerprint!==await digest(snapshot))fail('Les dossiers ou les accès ont changé. Demandez une nouvelle préparation.',409);
  const result=validateOntologyResult(run.result,snapshot,run.input);
