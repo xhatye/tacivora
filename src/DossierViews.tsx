@@ -3,7 +3,7 @@ import {flexRender,getCoreRowModel,getSortedRowModel,useReactTable,type ColumnDe
 import {Columns3,FolderOpen,LayoutGrid,List,Plus,Search,SlidersHorizontal,Trash2,X} from 'lucide-react';
 import {Badge,Button,Empty,Heading,dateFr} from './ui';
 import {WorkspaceIcon} from './WorkspaceIcons';
-import {defaultDossierFilter,dossierWork,filterDossiers,parsePersonalViews,workspaceScope,DOSSIER_COLUMNS,type DossierFilter,type PersonalView} from './workspace-views';
+import {defaultDossierFilter,indexDossierWork,filterDossiers,parsePersonalViews,workspaceScope,DOSSIER_COLUMNS,type DossierFilter,type PersonalView} from './workspace-views';
 import type {Client,State,View} from './types';
 
 type Props={data:State;navigate:(view:View,id?:string)=>void;onCreate:()=>void};
@@ -14,7 +14,8 @@ function DossierView({data,navigate,onCreate}:Props){
  const [saved,setSaved]=useState<PersonalView[]>(()=>{try{return parsePersonalViews(localStorage.getItem(key))}catch{return []}});
  const [filter,setFilter]=useState<DossierFilter>(defaultDossierFilter),[active,setActive]=useState(''),[name,setName]=useState(''),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
  const writable=['admin','manager'].includes(data.user.role);
- const clients=useMemo(()=>filterDossiers(data,filter),[data,filter]);
+ const workFor=useMemo(()=>indexDossierWork(data),[data]);
+ const clients=useMemo(()=>filterDossiers(data,filter,workFor),[data,filter,workFor]);
  function patch(value:Partial<DossierFilter>){setFilter(old=>({...old,...value}));setActive('');setMessage('')}
  function persist(rows:PersonalView[]){try{localStorage.setItem(key,JSON.stringify(rows));setSaved(rows);return true}catch{setMessage('La vue n’a pas pu être enregistrée sur cet appareil.');return false}}
  function save(){const title=name.trim().slice(0,48);if(!title||saved.length>=12)return;const id=crypto.randomUUID();if(persist([...saved,{id,name:title,filter}])){setActive(id);setSaving(false);setName('');setMessage('Vue enregistrée sur cet appareil.')}}
@@ -23,10 +24,10 @@ function DossierView({data,navigate,onCreate}:Props){
   {id:'reference',accessorKey:'reference',header:labels.reference,cell:({getValue})=><code>{getValue<string>()}</code>},
   {id:'owner',accessorFn:c=>c.owner||'À attribuer',header:labels.owner},
   {id:'status',accessorKey:'status',header:labels.status,cell:({getValue})=><Badge status={getValue<string>()}/>},
-  {id:'validated',accessorFn:c=>dossierWork(data,c).validated,header:labels.validated},
-  {id:'pending',accessorFn:c=>dossierWork(data,c).pending,header:labels.pending},
+  {id:'validated',accessorFn:c=>workFor(c).validated,header:labels.validated},
+  {id:'pending',accessorFn:c=>workFor(c).pending,header:labels.pending},
   {id:'updated',accessorKey:'updated',header:labels.updated,cell:({getValue})=><time>{dateFr(getValue<string>())}</time>},
- ],[data,navigate]);
+ ],[workFor,navigate]);
  const sorting=useMemo<SortingState>(()=>[{id:filter.sort,desc:filter.descending}],[filter.sort,filter.descending]);
  const columnVisibility=useMemo(()=>Object.fromEntries(DOSSIER_COLUMNS.map(c=>[c,filter.columns.includes(c)])),[filter.columns]);
  const table=useReactTable({data:clients,columns,state:{sorting,columnVisibility},autoResetPageIndex:false,onSortingChange:updater=>{const next=typeof updater==='function'?updater(sorting):updater;if(next[0])patch({sort:next[0].id as DossierFilter['sort'],descending:next[0].desc})},enableSortingRemoval:false,getCoreRowModel:getCoreRowModel(),getSortedRowModel:getSortedRowModel(),getRowId:c=>c.id});
@@ -41,6 +42,6 @@ function DossierView({data,navigate,onCreate}:Props){
  <details className="product-columns"><summary><Columns3 size={15}/>Colonnes</summary><div>{DOSSIER_COLUMNS.filter(id=>id!=='pending'||data.user.role!=='reader').map(id=><label key={id}><input type="checkbox" checked={filter.columns.includes(id)} onChange={e=>patch({columns:e.target.checked?[...filter.columns,id]:filter.columns.filter(c=>c!==id)})}/>{labels[id]}</label>)}</div></details>
  <div className="wl-layout" role="group" aria-label="Affichage des dossiers"><button aria-label="Vue en liste" aria-pressed={filter.layout==='list'} onClick={()=>patch({layout:'list'})}><List size={16}/></button><button aria-label="Vue en grille" aria-pressed={filter.layout==='grid'} onClick={()=>patch({layout:'grid'})}><LayoutGrid size={16}/></button></div></div>
  <div className="product-result-line"><span role="status">{clients.length} dossier{clients.length!==1?'s':''} dans votre périmètre</span>{active&&<button onClick={()=>{if(persist(saved.filter(v=>v.id!==active))){setActive('');setMessage('Vue supprimée. Les dossiers sont conservés.')}}}><Trash2 size={13}/>Supprimer cette vue</button>}{(filter.query||filter.status!=='all'||filter.owner!=='all'||filter.work!=='all')&&<button onClick={()=>{setFilter(defaultDossierFilter());setActive('')}}><SlidersHorizontal size={13}/>Réinitialiser les filtres</button>}</div>{message&&<p className="product-view-message" role="status">{message}</p>}
- {filter.layout==='list'?<div className="tw-library-table product-data-table" role="region" aria-label="Liste des dossiers clients" tabIndex={0}><table><thead>{table.getHeaderGroups().map(group=><tr key={group.id}>{group.headers.map(header=><th key={header.id} scope="col" aria-sort={header.column.getIsSorted()==='asc'?'ascending':header.column.getIsSorted()==='desc'?'descending':'none'}><button onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header,header.getContext())}{header.column.getIsSorted()&&<span>{header.column.getIsSorted()==='asc'?'Croissant':'Décroissant'}</span>}</button></th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(row=><tr key={row.id}>{row.getVisibleCells().map(cell=><td key={cell.id}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</td>)}</tr>)}</tbody></table></div>:<div className="product-client-grid">{table.getRowModel().rows.map(({original:c})=>{const work=dossierWork(data,c);return <button key={c.id} onClick={()=>navigate('clients',c.id)}><header><WorkspaceIcon clientId={c.id} size={22}/><Badge status={c.status}/></header><strong>{c.name}</strong><span>{c.reference} · {c.sector}</span><footer><span>{c.owner||'À attribuer'}</span><span>{work.validated} consigne{work.validated!==1?'s':''}</span></footer></button>})}</div>}
+ {filter.layout==='list'?<div className="tw-library-table product-data-table" role="region" aria-label="Liste des dossiers clients" tabIndex={0}><table><thead>{table.getHeaderGroups().map(group=><tr key={group.id}>{group.headers.map(header=><th key={header.id} scope="col" aria-sort={header.column.getIsSorted()==='asc'?'ascending':header.column.getIsSorted()==='desc'?'descending':'none'}><button onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header,header.getContext())}{header.column.getIsSorted()&&<span>{header.column.getIsSorted()==='asc'?'Croissant':'Décroissant'}</span>}</button></th>)}</tr>)}</thead><tbody>{table.getRowModel().rows.map(row=><tr key={row.id}>{row.getVisibleCells().map(cell=><td key={cell.id}>{flexRender(cell.column.columnDef.cell,cell.getContext())}</td>)}</tr>)}</tbody></table></div>:<div className="product-client-grid">{table.getRowModel().rows.map(({original:c})=>{const work=workFor(c);return <button key={c.id} onClick={()=>navigate('clients',c.id)}><header><WorkspaceIcon clientId={c.id} size={22}/><Badge status={c.status}/></header><strong>{c.name}</strong><span>{c.reference} · {c.sector}</span><footer><span>{c.owner||'À attribuer'}</span><span>{work.validated} consigne{work.validated!==1?'s':''}</span></footer></button>})}</div>}
  {!clients.length&&<Empty icon={<FolderOpen/>} title="Aucun dossier pour ces critères" description="Modifiez les filtres ou créez un dossier selon vos droits." action={<Button variant="secondary" onClick={()=>{setFilter(defaultDossierFilter());setActive('')}}>Afficher tous les dossiers</Button>}/>}</div>;
 }

@@ -16,14 +16,31 @@ export function parsePersonalViews(raw:string|null):PersonalView[]{
   });
  }catch{return []}
 }
-export function dossierWork(data:State,client:Client){
- const cards=data.cards.filter(c=>c.client===client.id&&c.status!=='archived');
- return {validated:cards.filter(c=>c.status==='published'&&!c.invalidated).length,pending:data.user.role==='reader'?0:cards.filter(c=>c.status!=='published'||c.invalidated).length,open:data.tasks.filter(t=>t.client===client.id&&!t.done).length+data.points.filter(p=>p.client===client.id&&p.status==='open').length};
+// Build once per data snapshot; filters, table columns and the grid share the counts.
+export function indexDossierWork(data:State){
+ const rows=new Map(data.clients.map(client=>[client.id,{validated:0,pending:0,open:0}]));
+ const forClient=(id:string|null)=>id===null?undefined:rows.get(id);
+ for(const card of data.cards){
+  const row=forClient(card.client);
+  if(!row||card.status==='archived')continue;
+  if(card.status==='published'&&!card.invalidated)row.validated++;
+  else if(data.user.role!=='reader')row.pending++;
+ }
+ for(const task of data.tasks){
+  const row=forClient(task.client);
+  if(row&&!task.done)row.open++;
+ }
+ for(const point of data.points){
+  const row=forClient(point.client);
+  if(row&&point.status==='open')row.open++;
+ }
+ return (client:Client)=>rows.get(client.id)??{validated:0,pending:0,open:0};
 }
-export function filterDossiers(data:State,filter:DossierFilter){
+export function filterDossiers(data:State,filter:DossierFilter,workFor=indexDossierWork(data)){
+ const query=normalizeSearch(filter.query);
  return data.clients.filter(c=>{
-  const work=dossierWork(data,c);
-  return (filter.status==='all'||c.status===filter.status)&&(filter.owner==='all'||c.owner===filter.owner)&&(filter.work==='all'||filter.work==='pending'&&work.pending>0||filter.work==='open'&&work.open>0)&&normalizeSearch(c.name+' '+c.sector+' '+c.reference+' '+c.owner).includes(normalizeSearch(filter.query));
+  const work=workFor(c);
+  return (filter.status==='all'||c.status===filter.status)&&(filter.owner==='all'||c.owner===filter.owner)&&(filter.work==='all'||filter.work==='pending'&&work.pending>0||filter.work==='open'&&work.open>0)&&(!query||normalizeSearch(c.name+' '+c.sector+' '+c.reference+' '+c.owner).includes(query));
  });
 }
 export function visibleKnowledge(data:State,review=false):Card[]{
