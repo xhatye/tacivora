@@ -256,3 +256,4 @@
   .dossier-instruction .badge { grid-column: 1; justify-self: start; }
   .dossier-instruction-arrow { grid-column: 2; grid-row: 1; }
 }
+.dossier-task-details{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 var(--dossier-padding) 9px calc(var(--dossier-padding) + 23px);color:var(--ui-muted,var(--muted));font-size:12px;line-height:1.5}
