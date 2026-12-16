@@ -29,12 +29,13 @@ export function VatSummary({plan,card,onCard}:{plan:HandoverPlan;card?:Card;onCa
  </section>;
 }
 
-export function VatFields({vat,cards,onChange,clientId,voiceEnabled,disabled}:{vat:VatHandover|null;cards:Card[];onChange:(value:VatHandover|null)=>void;clientId:string;voiceEnabled:boolean;disabled?:boolean}){
+export function VatFields({vat,cards,onChange,clientId,voiceEnabled,disabled,children}:{children?:React.ReactNode;vat:VatHandover|null;cards:Card[];onChange:(value:VatHandover|null)=>void;clientId:string;voiceEnabled:boolean;disabled?:boolean}){
  const proposal=vat&&!vat.deadline?vatDeadlineProposal(cards.find(card=>card.id===vat.cardId)):null;
  return <div className="tw-vat-fields"><fieldset>
   <legend>Reprise TVA</legend>
   <label className="tw-vat-check"><input type="checkbox" checked={!!vat} onChange={event=>onChange(event.target.checked?{...emptyVat}:null)}/> Suivre la TVA pour ce dossier</label>
   {vat&&<>
+   {children}
    <div className="tw-vat-field-row">
     <label>Période de TVA<input value={vat.period} maxLength={80} placeholder="Ex. novembre 2026" onChange={event=>onChange({...vat,period:event.target.value})}/></label>
     <label>Échéance TVA confirmée<input type="date" value={vat.deadline||''} onChange={event=>onChange({...vat,deadline:event.target.value||null})}/></label>
