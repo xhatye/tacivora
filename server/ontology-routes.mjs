@@ -1,41 +1,38 @@
-import {registerModelConsent,selectChatModel,providerAdapter} from './chat-models.mjs';
 import {ontologyInput,ontologySnapshot,saveOntologyRun,applyOntologyRun} from '../shared/handover-ontology.mjs';
 import {interpretOntology} from './ontology-model.mjs';
 import {fail} from './cloud-store.mjs';
 
 export function registerOntologyRoutes(app,{tenantWork,access,reserve,model=interpretOntology}){
- registerModelConsent(app,tenantWork,access);
- const snapshot=async(store,user,scope,state)=>ontologySnapshot(store,user,{scope,allowClient:async c=>access(store,user,c,state)});
+ const snapshot=async(store,user,scope)=>ontologySnapshot(store,user,{scope,allowClient:async c=>access(store,user,c)});
  app.post('/api/ontology/chat',async(req,res)=>{
   const input=ontologyInput(req.body);
   const prepared=await tenantWork(req.accountId,async(db,store,user)=>{
    const state=await access(store,user);
-   const modelId=selectChatModel(state,req.body.modelId);
-   const option=state.chatModels?.find(m=>m.id===modelId&&m.enabled);
-   const graph=await snapshot(store,user,input.scope,state);
-   await reserve(db,user.tenant,store,option);
-   return {snapshot:graph,modelId,binding:option?.binding};
+   const graph=await snapshot(store,user,input.scope);
+   await reserve(db,user.tenant);
+   return {snapshot:graph,modelId:state.model};
   });
-  let result;try{result=await model({...prepared,input},prepared.binding?providerAdapter(prepared.modelId):undefined)}catch(e){console.error('ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
+  let result;try{result=await model({...prepared,input})}catch(e){console.error('ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
   const run=await tenantWork(req.accountId,async(_db,store,user)=>{
-   const state=await access(store,user);
-   if(prepared.binding&&(!state.realDataEnabled||!state.chatModels?.some(m=>m.enabled&&m.id===prepared.modelId&&m.binding===prepared.binding)))fail('Autorisation du modèle modifiée.',403);
-   const current=await snapshot(store,user,input.scope,state);
+   await access(store,user);
+   const current=await snapshot(store,user,input.scope);
    if(JSON.stringify(current)!==JSON.stringify(prepared.snapshot))fail('Les dossiers ou les accès ont changé pendant la préparation.',409);
    return saveOntologyRun(store,user,current,input,result);
   });
-  res.json({...result,modelId:prepared.modelId,runId:run.id});
+  res.json({...result,runId:run.id});
  });
  app.post('/api/ontology/runs/:id/apply',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   if(req.body?.confirmed!==true)fail('Confirmez le plan à enregistrer.');
   const run=await store.get(req.params.id,'ontology-runs',user.tenant);
   if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
-  const state=await access(store,user);const graph=await snapshot(store,user,run.scope,state);
-  return applyOntologyRun(store,user,run.id,graph);
+  await access(store,user);const graph=await snapshot(store,user,run.scope);
+  // Server-only rollback guard for newly written point links.
+  const persistPointLinks=true; // Writer candidate after validation only.
+  return applyOntologyRun(store,user,run.id,graph,{persistPointLinks});
  })));
  app.get('/api/ontology/runs/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   const run=await store.get(req.params.id,'ontology-runs',user.tenant);if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
-  const state=await access(store,user);const graph=await snapshot(store,user,run.scope,state),ids=new Set(graph.objects.filter(o=>o.kind==='dossier').map(o=>o.id));
+  await access(store,user);const graph=await snapshot(store,user,run.scope),ids=new Set(graph.objects.filter(o=>o.kind==='dossier').map(o=>o.id));
   if(run.result.actions.some(a=>!ids.has(a.clientId)))fail('Un dossier du plan n’est plus accessible.',403);
   return {status:run.status,applied:run.applied,expires:run.expires};
  })));
