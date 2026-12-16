@@ -34,6 +34,7 @@ export default function WorkbenchHome(props:Props) {
   const {data,navigate,onCard,onNewClient,onAsk,onSource} = props;
   const [tab,setTab] = useState<typeof tabs[number]['id']>(()=>tabs.find(item=>item.id===props.initialTab)?.id??'home');
   const [queueFilter,setQueueFilter] = useState('all');
+  const [queueExpanded,setQueueExpanded] = useState(false);
   const writable = data.user.role!=='reader';
   const model = dashboardModel(data);
   const recent = data.cards.filter(card=>card.status!=='archived').sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,5);
@@ -59,12 +60,12 @@ export default function WorkbenchHome(props:Props) {
         <div className="desk-home-grid">
           <section className="tw-panel tw-work-queue" aria-labelledby="desk-queue-title">
             <header><span className="desk-icon"><ClipboardList size={17}/></span><h2 id="desk-queue-title">À suivre</h2><span className="tw-counter">{queue.length}</span>
-              <select className="home-priority-filter" aria-label="Filtrer les actions" value={queueFilter} onChange={event=>setQueueFilter(event.target.value)}>
+              <select className="home-priority-filter" aria-label="Filtrer les actions" value={queueFilter} onChange={event=>{setQueueFilter(event.target.value);setQueueExpanded(false)}}>
                 {[['all','Toutes les actions'],...(writable?[['review','Fiches à relire']]:[]),['point','Points ouverts'],['task','Actions de reprise'],['handover','Questions']].map(([id,label])=><option key={id} value={id}>{label}</option>)}
               </select>
             </header>
-            <div className="tw-queue-list">
-              {queue.slice(0,4).map(item=><button type="button" key={item.id} onClick={()=>open(item)}>
+            <div className="tw-queue-list" id="desk-queue-list">
+              {(queueExpanded?queue:queue.slice(0,4)).map(item=><button type="button" key={item.id} onClick={()=>open(item)}>
                 <span className={'tw-queue-mark '+item.kind}>{item.kind==='review'?<ShieldCheck size={16}/>:item.kind==='handover'?<MessageSquare size={16}/>:<FileText size={16}/>}</span>
                 <span className="tw-queue-copy">
                   <small>{priorityLabels[item.kind]}{item.overdue?' · date dépassée':''}</small>
@@ -74,7 +75,7 @@ export default function WorkbenchHome(props:Props) {
               </button>)}
               {!queue.length&&<div className="tw-queue-empty"><Check size={20}/><strong>Aucun élément à traiter</strong></div>}
             </div>
-            {queue.length>4&&<button className="tw-panel-bottom" type="button" onClick={()=>setTab('operations')}>Voir les {queue.length} actions</button>}
+            {queue.length>4&&<button className="tw-panel-bottom" type="button" aria-controls="desk-queue-list" aria-expanded={queueExpanded} onClick={()=>setQueueExpanded(expanded=>!expanded)}>{queueExpanded?'Afficher moins':`Voir les ${queue.length} actions`}</button>}
           </section>
         </div>
         <details className="home-secondary-details"><summary>Échéances et fiches récentes</summary><div className="home-secondary-content">
