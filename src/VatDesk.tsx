@@ -1,6 +1,6 @@
 import {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import {
-  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, ClipboardList, FileCheck2,
+  ArrowLeft, ArrowRight, CalendarDays, Check, ChevronRight, CircleAlert, ClipboardList, FileCheck2, FileQuestion,
   FileSpreadsheet, FolderOpen, ListFilter, Mail, Search, Timer, UserRound, Users,
 } from 'lucide-react';
 import {api, hostedDemo} from './api';
@@ -12,10 +12,11 @@ import DictationField from './DictationField';
 import {canDictate} from './VoiceInput';
 import PilotControls from './PilotControls';
 import type {Card, HandoverPlan, State, Task} from './types';
-import {Button, Modal, dateFr} from './ui';
+import {Button, Modal} from './ui';
 import {portfolioRows, vatCardExcerpt, vatMissingDetails, vatSourceCard, vatStatus} from './workbench-model';
 import {CoverJournal, CoverPlanner, readinessItems, VatParticipants, type ReadinessFilter} from './VatContinuity';
-import {coverIsActive, parisToday, type PortfolioImportResult} from './vat-portfolio';
+import {parisToday, type PortfolioImportResult} from './vat-portfolio';
+import {vatChecklistTasks, vatCoverIndex, vatDateLabel} from './vat-desk-model';
 import './vat-desk.css';
 import './vat-continuity.css';
 
@@ -71,22 +72,20 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
   const owner = view.owner || (!manager && !exercise ? 'mine' : 'all');
   const campaigns = data.campaigns;
   const today = parisToday();
-  const activeCovers = new Map((data.vatCovers || []).filter(cover => coverIsActive(cover,today))
-    .map(cover => [cover.planId,cover]));
+  const covers = vatCoverIndex(data, today);
+  const covering = (plan?: HandoverPlan) => plan && covers.get(plan.id)?.journal.some(cover =>
+    cover.replacementId === data.user.id && !cover.returnedAt);
   const candidates = campaigns.filter(campaign => !closed(campaign.status) && data.handoverPlans?.some(plan =>
     plan.campaignId === campaign.id && plan.vat &&
-    (owner !== 'mine' || plan.ownerId === data.user.id || campaign.readerId === data.user.id ||
-      activeCovers.get(plan.id)?.replacementId === data.user.id ||
-      data.vatCovers?.some(cover => cover.planId===plan.id && cover.replacementId===data.user.id && !cover.returnedAt))));
+    (owner !== 'mine' || plan.ownerId === data.user.id || campaign.readerId === data.user.id || covering(plan))));
   const campaign = campaigns.find(item => item.id === view.campaign) ||
     (exercise ? campaigns.find(item => item.id === 'campaign-main') : undefined) || candidates[0] || campaigns[0];
   const all = campaign ? portfolioRows(data, campaign, {filter: 'vat', sort: view.sort}) : [];
   const matchesOwner = (row: VatRow) => {
     if (owner === 'all') return true;
     const assigned = row.plan?.ownerId;
-    const replacement = row.plan && activeCovers.get(row.plan.id)?.replacementId;
-    return owner === 'mine' ? assigned === data.user.id || replacement === data.user.id || campaign?.readerId === data.user.id ||
-      Boolean(data.vatCovers?.some(cover => cover.planId===row.plan?.id && cover.replacementId===data.user.id && !cover.returnedAt)) :
+    const replacement = row.plan && covers.get(row.plan.id)?.active?.replacementId;
+    return owner === 'mine' ? assigned === data.user.id || campaign?.readerId === data.user.id || Boolean(covering(row.plan)) :
       assigned === owner || replacement === owner;
   };
   const ownerRows = all.filter(matchesOwner);
@@ -108,6 +107,8 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
   const active = rows.find(row => row.client.id === view.selected) || (!exercise ? rows[0] : undefined);
   const chosen = active?.plan;
   const linkedCard = vatSourceCard(chosen, data.cards);
+  const chosenCovers = chosen && covers.get(chosen.id);
+  const replacement = chosenCovers?.active;
   const editable = manager && campaign && !closed(campaign.status);
   const [edit, setEdit] = useState<VatRow>();
   const [importOpen, setImportOpen] = useState(initialImportOpen);
@@ -293,8 +294,10 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
           {batchNotice && <p role="status" className="vd-batch-notice">{batchNotice}</p>}
           {rows.length ? <ul>{rows.map(row => {
             const plan = row.plan!;
-            const flag = vatStatus(plan);
-            const cover = activeCovers.get(plan.id);
+            const flag = vatStatus(plan, today);
+            const cover = covers.get(plan.id)?.active;
+            const proof = vatSourceCard(plan, data.cards);
+            const summaryId = 'vat-row-' + plan.id;
             const isActive = row.client.id === active?.client.id;
             return <li key={row.client.id} className={isActive ? 'is-selected' : undefined}>
               {bulkMode && <input type="checkbox" aria-label={'Sélectionner '+row.client.name+' pour la réattribution'}
@@ -303,15 +306,17 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                   setMarked(previous => checked ? [...previous,row.client.id] : previous.filter(id => id !== row.client.id));
                 }}/>}
               <button className="vd-row" type="button" aria-label={'Ouvrir '+row.client.name} aria-controls="vat-desk-detail"
-                aria-pressed={isActive} onClick={() => openRow(row)}>
-                <span className="vd-row-main">
+                aria-describedby={summaryId+' '+summaryId+'-state'} aria-pressed={isActive} onClick={() => openRow(row)}>
+                <span className="vd-row-main" id={summaryId}>
                   <span className="vd-row-title"><FolderOpen size={17}/><strong>{row.client.name}</strong></span>
                   <span className="vd-row-action">{plan.nextAction || 'Prochaine action à définir'}</span>
-                  <span className="vd-row-owner"><UserRound size={14}/>{cover ? nameOf(cover.replacementId)+' · Remplacement' : nameOf(plan.ownerId)}</span>
+                  {plan.blocker && <span className="vd-row-blocker"><CircleAlert size={14} aria-hidden="true"/><span>Blocage : {plan.blocker}</span></span>}
+                  <span className="vd-row-owner"><UserRound size={14} aria-hidden="true"/>{cover ? nameOf(cover.replacementId)+' · Remplacement' : nameOf(plan.ownerId)}</span>
                 </span>
-                <span className="vd-row-state">
-                  <strong>{plan.vat?.deadline ? dateFr(plan.vat.deadline) : 'À confirmer'}</strong>
-                  <span className={'vd-tag'+(flag || row.blocked ? ' is-warning' : '')}>{row.blocked ? 'Blocage signalé' : flag?.label || (plan.vat?.completed ? 'Traitée' : incomplete(row) ? 'À compléter' : 'À suivre')}</span>
+                <span className="vd-row-state" id={summaryId+'-state'}>
+                  <strong>{vatDateLabel(plan.vat?.deadline)}</strong>
+                  <span className={'vd-tag'+(flag ? ' is-warning' : '')}>{flag?.label || (plan.vat?.completed ? 'Traitée' : incomplete(row) ? 'À compléter' : row.blocked ? 'Bloquée' : 'À suivre')}</span>
+                  <span className="vd-row-proof">{proof ? <><FileCheck2 size={14} aria-hidden="true"/>Fiche validée</> : <><FileQuestion size={14} aria-hidden="true"/>Fiche à lier</>}</span>
                 </span>
                 <ChevronRight size={16} className="vd-row-chevron"/>
               </button>
@@ -332,10 +337,18 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
               <section className="vd-next">
                 <h3>Prochaine action</h3>
                 <p>{chosen.nextAction || 'Prochaine action à définir'}</p>
-                <div className="vd-next-meta">
-                  <span><UserRound size={15}/>{nameOf(chosen.ownerId)}</span>
-                  <span><CalendarDays size={15}/>{chosen.vat.deadline ? dateFr(chosen.vat.deadline) : 'Échéance à confirmer'}</span>
-                </div>
+                <dl className="vd-next-meta">
+                  <div><dt>{replacement ? 'En remplacement' : 'Responsable'}</dt>
+                    <dd>{nameOf(replacement ? replacement.replacementId : chosen.ownerId)}
+                      {replacement && <small>Titulaire : {nameOf(chosen.ownerId)}</small>}
+                    </dd>
+                  </div>
+                  <div><dt>Échéance TVA</dt><dd>{vatDateLabel(chosen.vat.deadline)}
+                    <small>Période : {chosen.vat.period || 'À confirmer'}</small>
+                  </dd></div>
+                </dl>
+                {chosen.blocker && <div className="vd-blocker"><CircleAlert size={16} aria-hidden="true"/><span><strong>Blocage : </strong>{chosen.blocker}</span></div>}
+                {linkedCard && !proofOpen && <div className="vd-proof-label">Fiche validée · {linkedCard.title}</div>}
                 {linkedCard && <button className="vd-proof-trigger" type="button" aria-expanded={proofOpen} aria-controls="vat-inline-source" onClick={() => {
                   setProofOpen(!proofOpen);
                   if (!proofOpen) setExerciseProof(linkedCard.id);
@@ -345,7 +358,7 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                   <strong>{linkedCard.title}</strong>
                   <blockquote>{vatCardExcerpt(linkedCard.content, [chosen.nextAction,chosen.vat.missingDocuments])}</blockquote>
                   {!exercise && <div className="vd-source-links"><button type="button" onClick={() => onCard(linkedCard)}>Ouvrir la fiche <ArrowRight size={14}/></button>
-                    {data.sources.filter(source => source.client === active.client.id && linkedCard.sourceIds.includes(source.id)).map(source =>
+                    {data.sources.filter(source => !source.deleted && source.client === active.client.id && linkedCard.sourceIds.includes(source.id)).map(source =>
                       <button type="button" key={source.id} onClick={() => onSource(source.id)}>{source.name} <ArrowRight size={14}/></button>)}
                     <button type="button" onClick={async () => {
                       const link=new URL(data.demo?'/demo/':'/espace',window.location.origin);
@@ -362,15 +375,13 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
               </section>
 
               <dl className="vd-facts">
-                <div><dt>Période de TVA</dt><dd>{chosen.vat.period || 'À confirmer'}</dd></div>
                 <div><dt>{chosen.vat.documentStatus?'Pièces à suivre':'Pièces manquantes'}</dt><dd>
                   {chosen.vat.documentStatus&&<span className="vd-tag">{vatDocumentStatus[chosen.vat.documentStatus]}</span>}
                   {chosen.vat.missingDocuments&&<span className="vd-documents">{chosen.vat.missingDocuments}</span>}
                   {!chosen.vat.documentStatus&&!chosen.vat.missingDocuments&&'Aucune signalée'}
                 </dd></div>
-                <div><dt>Dernier contrôle{chosen.vat.lastCheckDate ? ' · '+dateFr(chosen.vat.lastCheckDate) : ''}</dt><dd>{chosen.vat.lastCheck || 'À renseigner'}</dd></div>
+                <div><dt>Dernier contrôle{chosen.vat.lastCheckDate ? ' · '+vatDateLabel(chosen.vat.lastCheckDate) : ''}</dt><dd>{chosen.vat.lastCheck || 'À renseigner'}</dd></div>
                 {chosen.vat.watchPoint && <div><dt>Point de vigilance</dt><dd>{chosen.vat.watchPoint}</dd></div>}
-                {chosen.blocker && <div><dt>Blocage</dt><dd>{chosen.blocker}</dd></div>}
               </dl>
 
               {incomplete(active) && <div className="vd-missing"><strong>À vérifier avant la reprise</strong>
@@ -403,9 +414,9 @@ export default function VatDesk({data, view, update, exercise, openProofOnLoad, 
                   </section>}
                 </> :
                 <>
-                  <VatChecklist key={active.client.id} tasks={data.tasks.filter(task => task.client === active.client.id && task.ownerId === data.user.id)} mutate={mutate}/>
-                  <CoverJournal key={chosen.id} covers={(data.vatCovers || []).filter(cover => cover.client === active.client.id)}
-                    user={data.user} members={data.members} mutate={mutate} clientId={active.client.id} voiceEnabled={canDictate(data,active.client)}/>
+                  <VatChecklist key={'checklist-'+chosen.id} tasks={vatChecklistTasks(data,chosen)} mutate={mutate}/>
+                  <CoverJournal key={'journal-'+chosen.id} covers={chosenCovers?.journal || []} plan={chosen} campaign={campaign} tasks={data.tasks}
+                    user={data.user} members={data.members} mutate={mutate} client={active.client} voiceEnabled={canDictate(data,active.client)}/>
                   <div className="vd-detail-actions">
                     {chosen.vat.missingDocuments && chosen.vat.documentStatus!=='received' && <Button variant="secondary" onClick={() => setDraft(true)}><Mail size={16}/> Préparer la relance</Button>}
                     <Button variant="secondary" onClick={() => onOpen(active.client.id,'handover')}><ArrowRight size={16}/> Vérifier la reprise</Button>

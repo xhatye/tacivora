@@ -107,6 +107,11 @@
 .vd-cover-log > div > label { display:flex; align-items:center; gap:8px; }
 .vd-cover-log textarea { resize:vertical; min-height:70px; }
 .vd-cover-confirm { border:1px solid var(--vd-border); border-radius:10px; background:var(--vd-quiet); padding:12px; }
+.vd-cover-entries .vd-follow-up-action { grid-column:1/-1; justify-self:start; max-width:100%; white-space:normal; }
+.vd-follow-up-original { padding:12px; border:1px solid var(--flow-border); border-radius:10px; }
+.vd-follow-up-original blockquote { margin:6px 0 10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.vd-follow-up-title { display:grid; gap:6px; min-width:0; font-weight:600; }
+.vd-follow-up-title small { color:var(--flow-muted); font-weight:400; }
 @media(max-width:1150px){
 }
 @media(max-width:510px){

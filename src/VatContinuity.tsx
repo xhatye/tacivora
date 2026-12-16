@@ -1,9 +1,10 @@
 import DictationField from './DictationField';
-import {useId, useState, type FormEvent} from 'react';
+import {useEffect, useId, useRef, useState, type FormEvent} from 'react';
 import {CalendarDays, Check} from 'lucide-react';
 import {Button, Modal} from './ui';
-import type {State, VatCover} from './types';
+import type {Campaign, Client, HandoverPlan, State, Task, VatCover, VatCoverEntry} from './types';
 import {coverIsActive, parisToday, validPortfolioDate} from './vat-portfolio';
+import {canOfferFollowUp, coverMatchesPlan, followUpTitleMax, matchesFollowUpTask} from './vat-followup-ui';
 
 type Mutate = (path: string, method: string, body?: unknown, message?: string) => Promise<unknown>;
 type PlanOption = {id: string; clientId: string; name:string; ownerId:string};
@@ -72,15 +73,18 @@ export function CoverPlanner({options, members, onClose, onSave}: {
   </Modal>;
 }
 
-export function CoverJournal({covers, user, members, mutate,clientId,voiceEnabled}: {
- clientId:string;voiceEnabled:boolean;
+export function CoverJournal({covers, user, members, mutate,client,voiceEnabled,plan,campaign,tasks}: {
+  client:Client;voiceEnabled:boolean;
   covers:VatCover[]; user:State['user']; members:State['members']; mutate:Mutate;
+  plan:HandoverPlan; campaign?:Campaign; tasks:Task[];
 }) {
-  if (!covers.length) return null;
+  const scoped = covers.filter(cover => coverMatchesPlan(cover,plan));
+  if (!scoped.length) return null;
   return <section className="vd-cover-journal" aria-label="Remplacements">
     <h3><CalendarDays size={17}/> Remplacements</h3>
-    {[...covers].sort((first,second) => second.start.localeCompare(first.start)).map(cover =>
-      <CoverRecord clientId={clientId} voiceEnabled={voiceEnabled} key={cover.id} cover={cover} user={user} members={members} mutate={mutate}/>)}
+    {scoped.sort((first,second) => second.start.localeCompare(first.start)).map(cover =>
+      <CoverRecord client={client} voiceEnabled={voiceEnabled} key={user.id+':'+cover.id} cover={cover} user={user} members={members}
+        mutate={mutate} plan={plan} campaign={campaign} tasks={tasks}/>)}
   </section>;
 }
 
@@ -95,9 +99,10 @@ function activityDay(timestamp:string) {
   return Number.isFinite(time) ? parisDay.format(time) : '';
 }
 
-function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
- clientId:string;voiceEnabled:boolean;
+function CoverRecord({cover, user, members, mutate,client,voiceEnabled,plan,campaign,tasks}: {
+  client:Client;voiceEnabled:boolean;
   cover:VatCover; user:State['user']; members:State['members']; mutate:Mutate;
+  plan:HandoverPlan; campaign?:Campaign; tasks:Task[];
 }) {
   const [text, setText] = useState('');
   const [done, setDone] = useState(false);
@@ -115,6 +120,8 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
   const status = cover.returnedAt ? (returnedDay && cover.start > returnedDay ? 'Annulé' : 'Retour confirmé') :
     active ? (cover.acknowledgedAt ? 'Prise en charge confirmée' : 'En cours') : cover.start > today ? 'Planifié' : 'Retour à confirmer';
   const openEntries = cover.entries.filter(entry => !entry.done).length;
+  const canFollowUp = canOfferFollowUp(cover,returnedDay,plan,campaign,client,user,members);
+  const ownerName = members.find(member => member.id === plan.ownerId)?.name;
 
   async function change(value: {action:string; text?:string; done?:boolean; entryId?:string}) {
     if (busy) return;
@@ -147,11 +154,14 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
         <div><strong>{entry.text}</strong><small>{entry.author} · {coverDate(activityDay(entry.at))}</small></div>
         {canLog && !entry.done ? <Button variant="secondary" disabled={busy} onClick={() => void change({action:'resolve',entryId:entry.id})}>Marquer fait</Button> :
           <span className="vd-flow-tag">{entry.done ? 'Fait' : 'À reprendre'}</span>}
+        {cover.returnedAt && returnedDay && validPortfolioDate(cover.start) && returnedDay >= cover.start && entry.done === false &&
+          <CoverFollowUp cover={cover} entry={entry} ownerName={ownerName} canCreate={canFollowUp}
+            task={tasks.find(task => matchesFollowUpTask(task,cover,entry))} mutate={mutate}/>}
       </li>)}</ul> : <p>Aucune action consignée.</p>}
       {active && isReplacement && !cover.acknowledgedAt && <Button variant="secondary" disabled={busy}
         onClick={() => void change({action:'acknowledge'})}><Check size={16}/> Confirmer la prise en charge</Button>}
       {canLog && <form className="vd-cover-log" onSubmit={event => {event.preventDefault();void change({action:'add',text,done});}}>
-        <DictationField clientId={clientId} voiceEnabled={voiceEnabled} label="Action ou point à transmettre" value={text} rows={2} maxLength={600} disabled={busy} required onValueChange={setText} placeholder="Ex. Julie a été relancée. Attendre le justificatif de l’avoir."/>
+        <DictationField clientId={client.id} voiceEnabled={voiceEnabled} label="Action ou point à transmettre" value={text} rows={2} maxLength={600} disabled={busy} required onValueChange={setText} placeholder="Ex. Julie a été relancée. Attendre le justificatif de l’avoir."/>
         <div><label><input type="checkbox" checked={done} disabled={busy} onChange={event => setDone(event.target.checked)}/> Action réalisée</label>
           <Button type="submit" variant="secondary" disabled={busy || !text.trim()}>Ajouter au journal</Button></div>
       </form>}
@@ -168,6 +178,82 @@ function CoverRecord({cover, user, members, mutate,clientId,voiceEnabled}: {
       {error && <p role="alert" className="form-error">{error}</p>}
     </div>
   </details>;
+}
+
+function CoverFollowUp({cover,entry,ownerName,canCreate,task,mutate}: {
+  cover:VatCover; entry:VatCoverEntry; ownerName?:string; canCreate:boolean; task?:Task; mutate:Mutate;
+}) {
+  const id = useId();
+  const [formOpen,setFormOpen] = useState(false);
+  const [title,setTitle] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [receipt,setReceipt] = useState<Task>();
+  const committing = useRef(false);
+  const statusRef = useRef<HTMLSpanElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const value = title.trim();
+  const valid = value.length > 0 && title.length <= followUpTitleMax;
+  const saved = task ?? receipt;
+
+  function open() {
+    setError(''); setTitle(''); setFormOpen(true);
+  }
+  async function save(event:FormEvent) {
+    event.preventDefault();
+    if (!valid || committing.current || saved || !canCreate) return;
+    committing.current = true;
+    setBusy(true); setError('');
+    try {
+      const path = '/vat-covers/' + encodeURIComponent(cover.id) + '/entries/' + encodeURIComponent(entry.id) + '/follow-up';
+      const result = await mutate(path,'POST',{title:value,confirmed:true}) as {task?:Task} | undefined;
+      if (!result?.task || !matchesFollowUpTask(result.task,cover,entry)) throw new Error('Impossible de vérifier la tâche. Actualisez avant de réessayer.');
+      setReceipt(result.task);
+      setFormOpen(false);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Impossible de créer la tâche.');
+    } finally {
+      committing.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (receipt && !formOpen) statusRef.current?.focus({preventScroll:true});
+  }, [receipt,formOpen]);
+  useEffect(() => {
+    if (error) errorRef.current?.focus({preventScroll:true});
+  }, [error]);
+
+  return <>
+    {saved && <span className="vd-follow-up-action vd-flow-tag" ref={statusRef} tabIndex={-1} role="status">
+      {saved.done ? 'Suivi terminé' : 'Suivi créé'}
+    </span>}
+    {!saved && canCreate && <Button variant="secondary" className="vd-follow-up-action" onClick={open}>Créer une tâche de suivi</Button>}
+    {formOpen && <Modal title="Créer une tâche de suivi" className="vd-flow-dialog" onClose={() => {
+      if (!committing.current) setFormOpen(false);
+    }} footer={<>
+      <Button variant="secondary" disabled={busy} onClick={() => setFormOpen(false)}>Annuler</Button>
+      <button type="submit" form={id} className="button" disabled={!valid||busy||!canCreate||!!saved}>
+        {busy ? 'Création…' : 'Confirmer la création'}
+      </button>
+    </>}>
+      <form id={id} className="vd-flow-form" aria-busy={busy} onSubmit={event => void save(event)}>
+        <div className="vd-follow-up-original">
+          <h3>Note du journal</h3><blockquote>{entry.text}</blockquote>
+          <p>{ownerName ? 'Responsable : ' + ownerName + '. ' : ''}Aucune échéance n’est reprise. La note restera inchangée.</p>
+        </div>
+        <label className="vd-follow-up-title">Titre de la tâche
+          <input data-modal-focus required disabled={busy||!canCreate||!!saved} value={title} maxLength={followUpTitleMax}
+            aria-describedby={id+'-hint'} onChange={event => setTitle(event.target.value)}/>
+          <small id={id+'-hint'}>Résumez l’action en {followUpTitleMax} caractères maximum.</small>
+        </label>
+        {saved && <p role="status">Une tâche de suivi existe déjà pour cette note.</p>}
+        {!canCreate && !saved && <p role="status">Ce suivi ne peut plus être créé depuis ce journal.</p>}
+        {error && <p ref={errorRef} tabIndex={-1} role="alert" className="form-error">{error}</p>}
+      </form>
+    </Modal>}
+  </>;
 }
 
 export const readinessItems = [
