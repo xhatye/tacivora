@@ -2,6 +2,13 @@ import {HandoverService} from '../server/generated/handover-service.mjs';
 
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const projectedAssignee=(objects,id,clientId)=>id&&objects.find(o=>o.kind==='member'&&o.id===id&&o.access.includes(clientId));
+const pointProofRefs=refs=>[...new Map((Array.isArray(refs)?refs:[]).flatMap(ref=>{
+ const {kind,id,version}=ref??{};
+ if(!['card','source'].includes(kind)||typeof id!=='string'||!id||!Number.isSafeInteger(version)||version<1)return [];
+ return [[JSON.stringify([kind,id,version]),{kind,id,version}]];
+})).values()];
+const currentPointProof=(row,ref,tenant,client)=>row&&row.tenant===tenant&&row.client===client&&
+ row.version===ref.version&&(ref.kind==='card'?row.status==='published'&&!row.invalidated:!row.deleted);
 const clean=r=>{const{id,tenant,client,version,created,updated,...value}=r;return value};
 const str=(v,max=1000)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail('Une valeur du plan est vide ou trop longue.');return v.trim()};
 const digest=async v=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(v))))].map(v=>v.toString(16).padStart(2,'0')).join('');
@@ -11,7 +18,7 @@ export const ontology={version:'handover-1',objects:{
  dossier:'Dossier client du cabinet',member:'Membre actif avec ses accès',source:'Document versionné',
  instruction:'Consigne à relire ou validée',task:'Action attribuée',point:'Information manquante',
  handover:'Passation avec ses participants',plan:'Prochaine action, responsable et blocage du dossier',
-},relations:{belongsTo:'objet → dossier',cites:'consigne/action → document ou consigne',
+},relations:{belongsTo:'objet → dossier',cites:'consigne/action/point → document ou consigne',
  assignedTo:'action/plan → membre',includes:'passation → dossiers',participates:'passation → membres'},
  actions:{
  import_document:'Classer une pièce jointe dans un dossier existant',
@@ -42,10 +49,13 @@ export async function ontologySnapshot(store,user,{scope,allowClient=async()=>tr
   (user.role!=='reader'||r.status==='published'&&!r.invalidated));
  const published=cards.filter(r=>r.status==='published'&&!r.invalidated);
  for(const r of cards){add('instruction',r,{name:r.title,status:r.status,invalidated:!!r.invalidated,sourceIds:r.sourceIds??[]});texts[r.id]=r.content??''}
- for(const r of(await store.list('sources',user.tenant)).filter(r=>ids.has(r.client)&&!r.deleted&&
-  (user.role!=='reader'||published.some(c=>c.sourceIds?.includes(r.id))))){
-  add('source',r,{name:r.name,authorId:r.authorId});texts[r.id]=r.text??'';
- }
+ const sources=(await store.list('sources',user.tenant)).filter(r=>ids.has(r.client)&&!r.deleted&&
+  (user.role!=='reader'||published.some(c=>c.sourceIds?.includes(r.id))));
+ for(const r of sources){add('source',r,{name:r.name,authorId:r.authorId});texts[r.id]=r.text??''}
+ const pointCards=new Map(published.map(r=>[r.id,r]));
+ const readerSources=new Set(published.filter(r=>r.tenant===user.tenant)
+  .flatMap(r=>(r.sourceIds??[]).map(id=>JSON.stringify([r.client,id]))));
+ const pointSources=new Map(sources.filter(r=>user.role!=='reader'||readerSources.has(JSON.stringify([r.client,r.id]))).map(r=>[r.id,r]));
  for(const[kind,table,fields]of[
   ['task','tasks',['title','done','ownerId','campaignId','due','evidence','evidenceList','sourceIds']],
   ['point','points',['title','status','owner','due']],
@@ -53,7 +63,12 @@ export async function ontologySnapshot(store,user,{scope,allowClient=async()=>tr
  ])for(const r of(await store.list(table,user.tenant)).filter(r=>ids.has(r.client))){
   const values=Object.fromEntries(fields.map(k=>[k,r[k]??null]));
   // Preserve the original fingerprint for name-only points and never guess an assignee by label.
-  if(kind==='point'&&projectedAssignee(objects,r.ownerId,r.client))values.ownerId=r.ownerId;
+  if(kind==='point'){
+   if(projectedAssignee(objects,r.ownerId,r.client))values.ownerId=r.ownerId;
+   const proofRefs=pointProofRefs(r.proofRefs).filter(ref=>currentPointProof(
+    (ref.kind==='card'?pointCards:pointSources).get(ref.id),ref,user.tenant,r.client));
+   if(proofRefs.length)values.proofRefs=proofRefs;
+  }
   add(kind,r,values);
  }
  for(const r of(await store.list('campaigns',user.tenant)).filter(r=>r.clientIds?.length&&r.clientIds.every(id=>ids.has(id))))
@@ -62,7 +77,7 @@ export async function ontologySnapshot(store,user,{scope,allowClient=async()=>tr
  objects.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
  const relations=objects.flatMap(o=>[
   ...(o.clientId?[{type:'belongsTo',from:o.id,to:o.clientId}]:[]),
-  ...[...new Set([...(o.sourceIds??[]),...(o.evidenceList??[]).map(e=>e.id),...(o.evidence?.id?[o.evidence.id]:[])])].filter(id=>objects.some(n=>n.id===id)).map(to=>({type:'cites',from:o.id,to})),
+  ...[...new Set([...(o.sourceIds??[]),...(o.proofRefs??[]).map(ref=>ref.id),...(o.evidenceList??[]).map(e=>e.id),...(o.evidence?.id?[o.evidence.id]:[])])].filter(id=>objects.some(n=>n.id===id)).map(to=>({type:'cites',from:o.id,to})),
   ...(o.ownerId?[{type:'assignedTo',from:o.id,to:o.ownerId}]:[]),
   ...(o.clientIds??[]).map(to=>({type:'includes',from:o.id,to})),
   ...[o.contributorId,o.readerId,o.validatorId].filter(Boolean).map(to=>({type:'participates',from:o.id,to})),
@@ -173,8 +188,15 @@ export async function applyOntologyRun(store,user,id,snapshot){
   }else if(a.type==='create_task')row=await store.put('tasks',user.tenant,a.clientId,{title:a.title,ownerId:a.ownerId,due:a.due,done:false,campaignId,...metadata,evidence:evidence[0]??null,evidenceList:evidence});
   else if(a.type==='create_point'){
    const assignee=projectedAssignee(snapshot.objects,a.ownerId,a.clientId);
+   // Store versions rather than excerpts, including the exact stored version of any imported document.
+   const proofRefs=[];
+   for(const ref of pointProofRefs(evidence)){
+    const source=await store.get(ref.id,ref.kind==='card'?'cards':'sources',user.tenant);
+    if(currentPointProof(source,ref,user.tenant,a.clientId))proofRefs.push(ref);
+   }
    row=await store.put('points',user.tenant,a.clientId,{title:a.title,owner:assignee?.name??'À attribuer',
-    ...(assignee?{ownerId:assignee.id}:{}),due:a.due,status:'open',...metadata});
+    ...(assignee?{ownerId:assignee.id}:{}),due:a.due,status:'open',engine:'ai',ontologyRunId:run.id,authorId:user.id,
+    ...(proofRefs.length?{proofRefs}:{})});
   }
   else if(a.type==='update_task'||a.type==='close_point'){
    const old=await store.get(a.targetId,a.type==='update_task'?'tasks':'points',user.tenant);

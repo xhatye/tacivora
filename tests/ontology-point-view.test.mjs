@@ -6,10 +6,15 @@ import {randomUUID} from 'node:crypto';
 import {createStore} from '../server/store.mjs';
 import {createApp} from '../server/app.mjs';
 
-const point = {title:'Vérifier le justificatif', owner:'Alex', ownerId:'former-member', due:null, status:'open'};
+const reference = {id:'source-example',kind:'source',version:1};
+const point = {title:'Vérifier le justificatif', owner:'Alex', ownerId:'former-member', due:null, status:'open',
+  proofRefs:[reference], evidence:[{...reference,quote:'Extrait fictif plus long.'}],
+  evidenceList:[{...reference,quote:'Extrait fictif plus long.'}], sourceIds:[reference.id]};
 function display(row) {
   assert.equal(row.owner,'Alex');
   assert.equal(Object.hasOwn(row,'ownerId'),false, 'ordinary responses leave out the internal member ID');
+  for(const field of ['proofRefs','evidence','evidenceList','sourceIds'])
+    assert.equal(Object.hasOwn(row,field),false, 'ordinary responses leave out '+field);
 }
 async function serve(app,t) {
   const server = app.listen(0,'127.0.0.1');
@@ -98,7 +103,9 @@ test('hosted routes keep the internal ID only in storage and the administrator�
   display((await request('/clients/'+client+'/export?format=json')).points.find(p=>p.id===row.id));
   const changed=await request('/points/'+row.id,admin,{version:row.version,status:'closed'});
   display(changed); assert.equal(changed.status,'closed');
-  assert.equal((await store.get(row.id,'points',tenant)).ownerId,inactive);
+  const stored=await store.get(row.id,'points',tenant);
+  assert.equal(stored.ownerId,inactive);
+  assert.deepEqual(stored.proofRefs,[reference]);
   assert.equal((await fetch(base+'/cabinet/export',{headers:{'x-qa-user':reader}})).status,403);
   assert.equal((await request('/cabinet/export',admin)).records.find(r=>r.id===row.id).payload.ownerId,inactive);
 });
