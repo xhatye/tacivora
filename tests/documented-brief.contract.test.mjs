@@ -64,18 +64,32 @@ const fixtures=()=>({
   ],
 });
 function harness(t){
- const tables=fixtures(), reads=[], queries=[], headers=new Map();
+ const tables=fixtures(), reads=[], queries=[], headers=new Map(), writes=[];
  const user={id:ACTOR,tenant:TENANT,role:'reader',active:true,access:[CLIENT],name:'Acteur de test'};
  const routes=new Map();
- const app={get:(p,cb)=>routes.set('GET '+p,cb),post:(p,cb)=>routes.set('POST '+p,cb),patch:(p,cb)=>routes.set('PATCH '+p,cb)};
+ const app={get:(p,cb)=>routes.set('GET '+p,cb),post:(p,cb)=>routes.set('POST '+p,cb),patch:(p,cb)=>routes.set('PATCH '+p,cb),put:(p,cb)=>routes.set('PUT '+p,cb)};
  const scoped=(kind,tenant)=>{assert.equal(tenant,TENANT,'requested tenant must come from the authenticated actor');return structuredClone(tables[kind]??[])};
  const store={
   get:async(id,kind,tenant)=>{reads.push([kind,id]);return scoped(kind,tenant).find(x=>x.id===id)??null},
   list:async(kind,tenant)=>{reads.push([kind]);return scoped(kind,tenant)},
   portfolioMembers:async tenant=>scoped('members',tenant).filter(x=>x.active),
   member:async(id,tenant)=>scoped('members',tenant).find(x=>x.id===id&&x.active)??null,
-  put:async()=>assert.fail('GET wrote a dataset record'),update:async()=>assert.fail('GET updated a dataset record'),
-  remove:async()=>assert.fail('GET deleted a dataset record'),audit:async()=>assert.fail('GET persisted an event')
+  put:async(kind,tenant,client,value,id)=>{
+   assert.equal(kind,'vat-review-receipts');assert.equal(tenant,TENANT);assert.equal(client,CLIENT);
+   assert.match(id,/^vat-period-review:[0-9a-f]{64}$/);assert.equal(value.authorId,user.id);
+   assert.ok(!(tables[kind]??[]).some(row=>row.id===id),'no duplicate receipt');
+   const row={...value,id,tenant,client,version:1};(tables[kind]??=[]).push(row);writes.push({op:'put',row});
+   return structuredClone(row);
+  },
+  update:async(row,expected,value)=>{
+   assert.equal(row.version,expected);
+   const ix=tables['vat-review-receipts'].findIndex(r=>r.id===row.id&&r.version===expected);
+   assert.ok(ix>=0,'existing baseline only');
+   const next={...value,id:row.id,tenant:row.tenant,client:row.client,version:expected+1};
+   tables['vat-review-receipts'][ix]=next;writes.push({op:'update',row:next});
+   return structuredClone(next);
+  },
+  remove:async()=>assert.fail('no dataset removal'),audit:async()=>assert.fail('no side effect on the business log')
  };
  const db={query:async(sql,params)=>{
   queries.push([sql,params]);assert.match(sql.trim(),/^select\b/i,'GET never writes or reserves AI quota');
@@ -85,22 +99,24 @@ function harness(t){
  let realAllowed=false;
  t.mock.method(globalThis,'fetch',async()=>assert.fail('No hosted model/network call is allowed'));
  registerAiRoutes(app,{tenantWork:async(id,fn)=>{
-  if(id!==ACTOR||!user.active)throw asError('Fictional unauthenticated member',401);
+  if(id!==user.id||!user.active)throw asError('Fictional unauthenticated member',401);
   return fn(db,store,user);
  },budgetNamespace:'synthetic-brief-qa',realCabinetAllowed:async()=>realAllowed});
- const get=async(query={campaignId:JAN,planId:PLAN},params={id:CLIENT},options={})=>{
-  const cb=routes.get('GET '+PATH);assert.equal(typeof cb,'function','new read-only endpoint not mounted');
+ const request=async(method,query,params,options)=>{
+  const cb=routes.get(method+' '+PATH);assert.equal(typeof cb,'function','documented brief endpoint not mounted');
   const set=(key,v)=>{if(typeof key==='string')headers.set(key.toLowerCase(),v);else for(const [k,val] of Object.entries(key))headers.set(k.toLowerCase(),val);return res};
   const res={json:value=>structuredClone(value),set,setHeader:set,header:set,status:()=>res};
-  return cb({accountId:ACTOR,params,query,...options},res);
+  return cb({accountId:user.id,params,query,...options},res);
  };
- return {tables,user,routes,reads,queries,headers,get,allowReal:()=>{realAllowed=true}};
+ const get=(query={campaignId:JAN,planId:PLAN},params={id:CLIENT},options={})=>request('GET',query,params,options);
+ const put=(reviewToken,patch={},params={id:CLIENT})=>request('PUT',null,params,{body:{campaignId:JAN,planId:PLAN,confirmed:true,reviewToken,...patch}});
+ return {tables,user,routes,reads,queries,headers,writes,get,put,allowReal:()=>{realAllowed=true}};
 }
 const forbidden=[TEXT,RAW,WRONG,'@example.invalid','fictif-source-autre','fictif-source-stale','fictif-source-revoquee','fictif-source-en-attente','fictif-source-non-validee','fictif-consigne-archivee','fictif-consigne-brouillon','fictif-consigne-invalidee'];
 function verifyOutput(response){
  const raw=JSON.stringify(response);
  for(const marker of forbidden)assert(!raw.includes(marker),'output should omit '+marker);
- assert.deepEqual(Object.keys(response).sort(),['blocker','campaignId','clientId','contract','deadline','evidence','missingDocuments','nextStep','owner','period','planId','planVersion','status']);
+ assert.deepEqual(Object.keys(response).filter(k=>k!=='comparison').sort(),['blocker','campaignId','clientId','contract','deadline','evidence','missingDocuments','nextStep','owner','period','planId','planVersion','status']);
  for(const evidence of response.evidence)
   assert.deepEqual(Object.keys(evidence).sort(),['id','kind','title','version']);
 }
@@ -118,6 +134,8 @@ test('exact open January case: correct active replacement despite same name, sep
  assert.equal(output.nextStep?.kind,'resolve-blocker');assert.ok(output.nextStep.text.trim());
  assert.deepEqual(new Set(output.evidence.map(e=>e.id)),new Set([CARD,VALID]));
  assert.ok(output.evidence.every(e=>e.version===4));
+ assert.equal(output.comparison.state,'no-baseline');
+ assert.match(output.comparison.reviewToken,/^[a-f0-9]{64}$/);
  assert.deepEqual(h.tables,self,'read-only state preserved');
  assert.ok(h.routes.has('POST '+PATH),'older AI opt-in route remains available');
 });
@@ -193,4 +211,78 @@ test('AI ranking provider receives only fixed labels, urgency, and assigned indi
  assert.deepEqual(order,[0,1]);
  await assert.rejects(rankResumptionBrief(input,async()=>({output:{order:[0,1],comment:'Unrecognized extra synthetic text'}})),{status:502});
  await assert.rejects(rankResumptionBrief(input,async()=>({output:{order:[0,2]}})),{status:502});
+});
+
+test('only an explicit fresh confirmation establishes your own exact VAT baseline, repeating is idempotent',async t=>{
+ const h=harness(t);
+ h.tables['handover-receipts']=[common({id:'historic-own',authorId:ACTOR,confirmedAt:DATE,
+  cardVersions:[{id:CARD,version:4}],snapshot:'legacy snapshot',answers:['a private legacy answer']})];
+ h.tables['vat-covers'][0].acknowledgedAt=DATE;
+ const before=await h.get(),token=before.comparison.reviewToken;
+ assert.equal(before.comparison.state,'no-baseline');
+ assert.deepEqual(h.writes,[]);
+ await assert.rejects(h.put(token,{confirmed:false}),{status:400});
+ await assert.rejects(h.put(token,{content:'do not accept extra data'}),{status:400});
+ const after=await h.put(token);
+ assert.match(h.headers.get('cache-control'),/no-store/);
+ assert.equal(after.comparison.state,'unchanged');
+ assert.equal(h.writes.length,1);assert.equal(h.writes[0].op,'put');
+ const baseline=h.writes[0].row;
+ assert.equal(baseline.period,before.period);assert.equal(baseline.authorId,ACTOR);
+ assert.deepEqual(baseline.evidence.map(r=>Object.keys(r).sort()),[['id','kind','version'],['id','kind','version']]);
+ assert(!JSON.stringify(baseline).includes('Relancer'));assert(!JSON.stringify(baseline).includes('Alex'));
+ assert.deepEqual(await h.put(token),after);
+ assert.deepEqual(await h.get(),after);
+ assert.equal(h.writes.length,1);
+ h.user.id='another-author';
+ assert.equal((await h.get()).comparison.state,'no-baseline');
+ await assert.rejects(h.put(token),{status:409});
+ h.user.id=ACTOR;
+ h.tables['handover-plans'][0].vat.period='Janvier 2027';
+ assert.equal((await h.get()).comparison.state,'no-baseline');
+ await assert.rejects(h.put(token),{status:409});
+ assert.equal(h.writes.length,1);
+});
+
+test('reports only an authorized updated proof, removes old metadata, preserves versions and handles uncertain plan changes',async t=>{
+ const h=harness(t);
+ const token=(await h.get()).comparison.reviewToken;
+ await h.put(token);
+ const plan=h.tables['handover-plans'][0], linked=h.tables.cards[0];
+ plan.version++;plan.vat.deadline='2026-12-29';
+ const unknown=(await h.get()).comparison;
+ assert.equal(unknown.state,'unknown');assert.equal(unknown.planVersionChanged,true);
+ assert.deepEqual(unknown.changes,[]);assert.ok(!JSON.stringify(unknown).includes('2026-12-20'));
+ await assert.rejects(h.put(token),{status:409});
+ linked.version++;
+ const newer=(await h.get()).comparison;
+ assert.equal(newer.state,'changed');
+ assert.deepEqual(newer.changes,[{kind:'proof-version-changed',evidence:{kind:'card',id:CARD,title:linked.title,version:5}}]);
+ assert.equal(h.writes.length,1);
+ const accepted=await h.put(newer.reviewToken);
+ assert.equal(accepted.comparison.state,'unchanged');assert.equal(h.writes[1].op,'update');
+ linked.invalidated=true;
+ const removed=(await h.get()).comparison;
+ assert.equal(removed.state,'unknown');
+ assert.equal(removed.reviewToken,null);
+ assert.deepEqual(removed.changes,[{kind:'proof-unavailable',evidence:null}]);
+ assert(!JSON.stringify(removed).includes(CARD));assert(!JSON.stringify(removed).includes(VALID));
+ await assert.rejects(h.put(newer.reviewToken),{status:409});
+ assert.equal(h.writes.length,2);
+});
+
+test('fresh authorization, no guessing missing or overlong months, and no new proof writes for completed work',async t=>{
+ const h=harness(t),open=await h.get();
+ h.user.access=[];await assert.rejects(h.put(open.comparison.reviewToken),{status:404});
+ h.user.access=[CLIENT];
+ h.tables.clients[0].dataScope='real';
+ await assert.rejects(h.put(open.comparison.reviewToken),{status:403});
+ h.tables.clients[0].dataScope='fictional';
+ const vat=h.tables['handover-plans'][0].vat;
+ vat.period='x'.repeat(81);assert.equal((await h.get()).comparison,undefined);
+ await assert.rejects(h.put(open.comparison.reviewToken),{status:409});
+ vat.period=open.period;vat.completed=true;
+ assert.equal((await h.get()).comparison,undefined);
+ await assert.rejects(h.put(open.comparison.reviewToken),{status:409});
+ assert.equal(h.writes.length,0);
 });

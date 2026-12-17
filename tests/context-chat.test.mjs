@@ -58,7 +58,7 @@ test('cabinet context checks workspace scope and revision rights before returnin
    [{client:'fictional',status:'published',sourceIds:['source']}]:[],
  };
  const db={query:async()=>({rows:[]})};
- registerAiRoutes({get:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{}},{
+ registerAiRoutes({get:()=>{},put:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{}},{
   tenantWork:(_account,work)=>work(db,store,user),
   contextModel:async options=>{call=options;return {engine:'ai',answer:'Réponse',references:[]}},
  });

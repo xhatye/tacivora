@@ -1,0 +1,2 @@
+# Personal VAT period review
+Rebuild the exact R15 workspace and add the tested review panel. Confirmation stores one personal reference for the exact tenant, user, client, campaign, plan, and period. An old dossier-wide receipt is not a baseline. Only current authorized proof references are returned. This never updates VAT status, validates a filing, sends documents to an AI model, or changes the existing workflow. Demo memory is temporary. Frontend and Edge can be reverted separately; no schema migration.
