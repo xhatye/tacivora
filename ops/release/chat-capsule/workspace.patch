@@ -1,0 +1,111 @@
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -174,7 +174,15 @@
+       setSelection({scope:clientId,id:threadId});
+     }catch(error){
+       setQuestion(value);
+-      setAssistantError((error as Error).message);
++      const message=(error as Error).message;
++      const status=(error as {status?:number}).status;
++      const scopedDemoHandover=data.demo===true&&client?.id===request.clientId&&(
++        (status===400&&message==='La passation doit être créée avant ses actions.')||
++        (status===409&&message==='Passation absente ou clôturée.')
++      );
++      setAssistantError(scopedDemoHandover
++        ?'Cette proposition ne désigne pas une passation accessible dans ce dossier. Rien n’a été enregistré. Précisez la passation à utiliser.'
++        :message);
+     }finally{
+       setPending('');
+     }
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -257,13 +257,13 @@
+ function featureStore(){return{grantNewClient:async(user:Row,clientId:string)=>{user.access=[...new Set([...(user.access||[]),clientId])]},portfolioMembers:async(tenant:string)=>db.users.filter(m=>m.tenant===tenant&&m.active),member:async(id:string,tenant:string)=>db.users.find(m=>m.id===id&&m.tenant===tenant&&m.active)||null,get:async(id:string,kind:string,tenant:string)=>db[kind]?.find(r=>r.id===id&&r.tenant===tenant)||null,list:async(kind:string,tenant:string)=>(db[kind]||[]).filter(r=>r.tenant===tenant),put:async(kind:string,tenant:string,client:string|null,data:Row,id=crypto.randomUUID())=>{db[kind]??=[];const row={...data,id,tenant,client,version:1,created:new Date().toISOString(),updated:new Date().toISOString()};db[kind].unshift(row);return row},update:async(row:Row,version:number,data:Row)=>update(row,version,data),audit:async(user:Row,action:string,target:string,detail='')=>{db.audit??=[];db.audit.unshift({id:crypto.randomUUID(),tenant:user.tenant,client:null,actor:user.name,actorId:user.id,action,target,detail,version:1,created:new Date().toISOString(),updated:new Date().toISOString()})}}}
+ async function workflowRequest(u:Row,path:string,method:string,b:Row):Promise<{handled:boolean;result?:any}>{const parts=path.split('/').filter(Boolean),store=featureStore(),service=new HandoverService(store,u),before=structuredClone(db);try{let result:any;
+ if(path==='/ontology/chat'&&method==='POST'){
+- const input=ontologyInput(b),snapshot=await ontologySnapshot(store,u,{scope:input.scope});
++ const input=ontologyInput(b),snapshot=await ontologySnapshot(store,u,{scope:input.scope,projectSharedCampaigns:true});
+  const generated=await askPublicAi('demo-ontology-chat',{...b,persona:u.id},AbortSignal.timeout(60000));
+  const checked=validateOntologyResult(generated,snapshot,input),run=await saveOntologyRun(store,u,snapshot,input,checked);
+  result={...checked,runId:run.id};
+ }else if(parts[0]==='ontology'&&parts[1]==='runs'){
+  const run=await store.get(parts[2],'ontology-runs',u.tenant);if(!run||run.authorId!==u.id)throw Error('Proposition introuvable.');
+- const snapshot=await ontologySnapshot(store,u,{scope:run.scope});
++ const snapshot=await ontologySnapshot(store,u,{scope:run.scope,projectSharedCampaigns:true});
+  if(parts[3]==='apply'&&method==='POST'){if(b.confirmed!==true)throw Error('Confirmez les modifications.');result=await applyOntologyRun(store,u,run.id,snapshot)}
+  else if(method==='GET')result={status:run.status,applied:run.applied,expires:run.expires};else return{handled:false};
+ }else if(parts[0]==='clients'&&parts[2]==='agent-actions'&&method==='POST')result=await service.applyAgentPlan(parts[1],b);
+--- a/shared/handover-ontology.mjs
++++ b/shared/handover-ontology.mjs
+@@ -23,9 +23,10 @@
+  revise_document:'Enregistrer une nouvelle version du document et invalider les consignes dépendantes',
+ }};
+ 
+-export async function ontologySnapshot(store,user,{scope,allowClient=async()=>true}={}){
+- const clients=(await store.list('clients',user.tenant)).filter(c=>c.tenant===user.tenant&&
+-  (user.role==='admin'||user.access?.includes(c.id))&&(!scope||c.id===scope));
++export async function ontologySnapshot(store,user,{scope,allowClient=async()=>true,projectSharedCampaigns=false}={}){
++ const accessible=(await store.list('clients',user.tenant)).filter(c=>c.tenant===user.tenant&&
++  (user.role==='admin'||user.access?.includes(c.id)));
++ const clients=scope?accessible.filter(c=>c.id===scope):accessible;
+  if(scope&&!clients.length)fail('Dossier introuvable ou non accessible.',404);
+  const allowed=[];for(const c of clients)if(await allowClient(c))allowed.push(c);
+  if(scope&&!allowed.length)fail('L’IA n’est pas autorisée pour ce dossier.',403);
+@@ -50,8 +51,29 @@
+   ['point','points',['title','status','owner','due']],
+   ['plan','handover-plans',['campaignId','ownerId','nextAction','due','blocker']],
+  ])for(const r of(await store.list(table,user.tenant)).filter(r=>ids.has(r.client)))add(kind,r,Object.fromEntries(fields.map(k=>[k,r[k]??null])));
+- for(const r of(await store.list('campaigns',user.tenant)).filter(r=>r.clientIds?.length&&r.clientIds.every(id=>ids.has(id))))
+-  add('handover',r,{name:r.name,clientIds:r.clientIds,status:r.status,contributorId:r.contributorId,readerId:r.readerId,validatorId:r.validatorId,due:r.due});
++ // Only the two public demo reads explicitly opt in. A selected dossier may
++ // link to an existing portfolio handover, without expanding the graph.
++ const canProject=projectSharedCampaigns===true&&scope&&user.demo===true&&user.active===true&&user.tenant==='demo-conseil';
++ const cabinetClients=canProject?new Map(accessible.map(c=>[c.id,c])):null;
++ const allowedForCampaign=new Map([...ids].map(id=>[id,true]));
++ const memberIds=new Set(objects.filter(o=>o.kind==='member').map(o=>o.id));
++ for(const r of await store.list('campaigns',user.tenant)){
++  if(!Array.isArray(r.clientIds)||!r.clientIds.length)continue;
++  if(r.clientIds.every(id=>ids.has(id))){
++   add('handover',r,{name:r.name,clientIds:r.clientIds,status:r.status,contributorId:r.contributorId,readerId:r.readerId,validatorId:r.validatorId,due:r.due});
++   continue;
++  }
++  if(!cabinetClients||r.tenant!==user.tenant||!['collecte','revue'].includes(r.status)||!r.clientIds.includes(scope)||
++     new Set(r.clientIds).size!==r.clientIds.length||!r.clientIds.every(id=>cabinetClients.has(id)))continue;
++  for(const id of r.clientIds)if(!allowedForCampaign.has(id)){
++   try{allowedForCampaign.set(id,Boolean(await allowClient(cabinetClients.get(id))))}
++   catch(error){if(![403,404].includes(error?.status))throw error;allowedForCampaign.set(id,false)}
++  }
++  if(!r.clientIds.every(id=>allowedForCampaign.get(id)===true))continue;
++  const member=id=>memberIds.has(id)?id:null;
++  add('handover',{id:r.id,version:r.version},{name:r.name,clientIds:[scope],status:r.status,
++   contributorId:member(r.contributorId),readerId:member(r.readerId),validatorId:member(r.validatorId),due:r.due});
++ }
+  if(objects.length>400)fail('Ce périmètre est trop large. Choisissez un dossier dans le chat.',413);
+  objects.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
+  const relations=objects.flatMap(o=>[
+--- a/src/workspace-minimal.css
++++ b/src/workspace-minimal.css
+@@ -144,12 +144,21 @@
+   background:transparent;color:var(--ui-text);text-align:start;
+   font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;
+ }
+-.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-reply,
+-.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange>.chat-progress {
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-reply {
+   width:100%;min-width:0;box-sizing:border-box;margin:0;padding:16px;
+   border:1px solid var(--ui-field-border);border-radius:10px;
+   background:var(--ui-quiet);color:var(--ui-text);overflow-wrap:anywhere;
+ }
++/* Reserve the existing waiting space without drawing a full-width card. */
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange[data-pending=true]>.chat-progress {
++  min-height:58px;margin:0;padding:0;border:0;border-radius:0;
++  background:transparent;box-shadow:none;
++}
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange[data-pending=true]>.chat-progress>.chat-progress-dots {
++  box-sizing:border-box;height:26px;padding-inline:9px;
++  border:1px solid var(--ui-border);border-radius:999px;
++  background:var(--ui-quiet);
++}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text {font-size:14px;line-height:1.7;margin:0 0 10px;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text:last-child {margin-bottom:0;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-limit-note {font-size:11px;line-height:1.5;margin:0 0 7px;color:var(--ui-muted);}

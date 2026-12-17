@@ -131,3 +131,9 @@ test('explicit three-kind exercise rejects three actions that omit the instructi
  assert.deepEqual((await fixed.result).actions.map(x=>x.type),['create_task','create_instruction','create_point']);
  assert.match(JSON.parse(fixed.calls[2].prompt).validationError,/une tâche, une consigne en brouillon et un point ouvert/);
 });
+
+test('natural explicit three-kind list cannot silently omit two requested changes',async t=>{
+ const fixed=await fixture(t,[asAnswer([actions[0]]),asAnswer(actions)],{question:original});
+ assert.deepEqual((await fixed.result).actions.map(x=>x.type),['create_task','create_instruction','create_point']);
+ assert.match(JSON.parse(fixed.calls[2].prompt).validationError,/une tâche, une consigne en brouillon et un point ouvert/);
+});
