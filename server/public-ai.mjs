@@ -1,4 +1,5 @@
 import {answerPublicCapabilities} from './public-capabilities.mjs';
+import {publicCapabilities} from '../shared/public-capabilities.mjs';
 import {planAgent} from './agent-planner.mjs';
 import {ontologyInput,ontologySnapshot} from '../shared/handover-ontology.mjs';
 import {interpretOntology} from './ontology-model.mjs';
@@ -15,6 +16,28 @@ import {organizeWithModel} from './instruction-ai.mjs';
 import {answerWithContext,contextRefs} from './context-chat.mjs';
 import {PUBLIC_AI_DAILY,PUBLIC_AI_MONTHLY,PUBLIC_AI_KEYS,publicAiWindows} from './ai-usage.mjs';
 import {INSTRUCTION_LIMIT} from './generated/instruction.mjs';
+
+// These fixed standalone product questions do not require a fictitious
+// cabinet, document selection, or an actionable plan.
+const quickHelpQuestions=new Set([
+ 'a quoi sert tacivora',
+ 'comment utiliser la demo',
+ 'comment utiliser cette demonstration',
+ 'que puis-je faire dans cette demo',
+ 'what is tacivora',
+ 'how do i use this demo',
+ 'bonjour. en une phrase, a quoi sert tacivora dans ce cabinet fictif ? ne propose aucune action',
+]);
+const quickHelpFields=new Set(['persona','scope','question','context','uploads','history']);
+const quickHelpTopics=Object.freeze(['documentary','demo']);
+const quickHelpParagraphs=new Set(quickHelpTopics.map(topic=>publicCapabilities[topic]));
+function isQuickHelp(body,input){
+ if(body.scope!=='@cabinet'||input.scope!==null||input.context.length||input.uploads.length||input.history.length||
+  Object.keys(body).some(key=>!quickHelpFields.has(key)))return false;
+ const normalized=input.question.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/\s+/g,' ').replace(/[?.!]+$/,'').trim();
+ return quickHelpQuestions.has(normalized);
+}
 
 function publicInput(value,max){
  const input=text(value,max);
@@ -48,7 +71,7 @@ async function prepareVatExample(example){
  return {text:draft,model:gemmaModel.label,engine:'ai'};
 }
 
-export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPublicCapabilities,dossierModel=callGroundedModel,vatDraftModel=prepareVatExample,instructionModel=organizeWithModel,contextModel=answerWithContext,agentModel=planAgent,available=aiAvailable}){
+export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPublicCapabilities,ontologyModel=interpretOntology,dossierModel=callGroundedModel,vatDraftModel=prepareVatExample,instructionModel=organizeWithModel,contextModel=answerWithContext,agentModel=planAgent,available=aiAvailable}){
  function requireAvailable(){if(!available())fail('L’assistant IA est momentanément indisponible.',503)}
  const connectionQuotas={
   general:'La limite quotidienne de l’assistant public et des brouillons TVA est atteinte.',
@@ -133,11 +156,22 @@ export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPubli
   const input=ontologyInput({...req.body,question:publicInput(req.body?.question,2000)});
   if(input.uploads.length)fail('Utilisez les documents proposés dans cette démonstration.');
   for(const t of input.history)publicInput(t.text,5000);
+  if(isQuickHelp(req.body,input)){
+   await reserve(req,'dossier');
+   try{
+    const reply=await siteModel({question:input.question,history:[],topicScope:quickHelpTopics});
+    const paragraphs=Array.isArray(reply?.paragraphs)?reply.paragraphs.filter(p=>quickHelpParagraphs.has(p)):[];
+    if(reply?.engine!=='ai'||paragraphs.length<1||paragraphs.length>2)throw Error('Unapproved product help response');
+    return res.json({engine:'ai',answer:paragraphs.join('\n\n'),questions:[],actions:[],references:[]});
+   }catch(error){console.error('demo-product-help-failed',error.name,error.status??0);
+    fail('L’aide IA de la démo est momentanément indisponible. Aucune modification n’a été enregistrée.',503);
+   }
+  }
   const store={list:async(kind,tenant)=>(kind==='sources'?[...seed.sources,...demoReferenceDocuments]:seed[kind]??[]).filter(r=>r.tenant===tenant),
    portfolioMembers:async tenant=>seed.users.filter(u=>u.tenant===tenant)};
   const snapshot=await ontologySnapshot(store,user,{scope:input.scope});
   await reserve(req,'dossier');
-  try{res.json(await interpretOntology({snapshot,input,demo:true}))}
+  try{res.json(await ontologyModel({snapshot,input,demo:true}))}
   catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);
    if(e.name==='TimeoutError')fail('L’IA de démo a mis trop de temps à répondre. Aucune modification n’a été enregistrée. Réessayez avec une demande plus courte.',503);
    if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)
