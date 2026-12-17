@@ -94,7 +94,7 @@ export function ontologyInput(body){
  if(uploads.reduce((n,u)=>n+u.text.length,0)>100000)fail('Les documents sont trop volumineux.');
  if(!Array.isArray(body.context??[])||(body.context??[]).length>8)fail('Contexte invalide.');
  const context=(body.context??[]).map(r=>({id:str(r.id,100),kind:r.kind,version:r.version}));
- return {question,scope,history,uploads,context};
+ return {question,scope,history,uploads,context,...(body.taskDeadlineClearPreview===true?{taskDeadlineClearPreview:true}:{})};
 }
 
 export function ontologyEvidence(ref,snapshot,uploads=[]){
@@ -126,6 +126,19 @@ export function validateOntologyResult(output,snapshot,input){
     if(typeof v.blocker==='string'&&v.blocker.length<=1000&&!v.blocker.trim())v.blocker=plan.blocker??'';
    }
   }
+  if(v.type==='update_task'){
+   const matching=snapshot.objects.filter(o=>o.id===v.targetId&&o.kind==='task'&&o.clientId===v.clientId);
+   if(matching.length!==1||matching[0].version!==a.version)fail('L’objet à modifier a changé.',409);
+   const target=matching[0];
+   // The strict provider schema emits null even for unchanged nullable fields.
+   if(a.clearDeadline!=null&&typeof a.clearDeadline!=='boolean')fail('Suppression d’échéance invalide.');
+   if(a.clearDeadline===true){
+    if(input.taskDeadlineClearPreview!==true)fail('Actualisez Tacivora avant de proposer une suppression d’échéance.',409);
+    if(a.due!==null)fail('Une suppression explicite ne peut pas définir une autre échéance.');
+    v.clearDeadline=true;
+   }else if(a.due==null)v.due=target.due??null;
+   if(a.done==null)v.done=target.done??false;
+  }else if(a.clearDeadline===true)fail('Cette action ne peut pas supprimer une échéance.');
   if(v.evidence.length>8)fail('Trop de références.');
   if(v.evidence.some(r=>!r.id.startsWith('upload:')&&snapshot.objects.find(o=>o.id===r.id)?.clientId!==v.clientId))fail('Référence issue d’un autre dossier.');
   if(v.due!==null&&(!/^\d{4}-\d{2}-\d{2}$/.test(v.due)||!Number.isFinite(Date.parse(v.due))||new Date(v.due).toISOString().slice(0,10)!==v.due))fail('Date invalide.');
@@ -171,7 +184,7 @@ export async function saveOntologyRun(store,user,snapshot,input,result){
   fingerprint:await digest(snapshot),scope:input.scope,input,result});
 }
 
-export async function applyOntologyRun(store,user,id,snapshot,{persistPointLinks=false}={}){
+export async function applyOntologyRun(store,user,id,snapshot,{persistPointLinks=false,taskDeadlineClearPreview=false}={}){
  const run=await store.get(id,'ontology-runs',user.tenant);
  if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);
  if(run.status==='applied')return run.applied;
@@ -179,9 +192,14 @@ export async function applyOntologyRun(store,user,id,snapshot,{persistPointLinks
  if(run.fingerprint!==await digest(snapshot))fail('Les dossiers ou les accès ont changé. Demandez une nouvelle préparation.',409);
  const result=validateOntologyResult(run.result,snapshot,run.input);
  if(!result.actions.length)fail('Cette réponse ne contient pas d’action.');
+ if(taskDeadlineClearPreview!==true&&result.actions.some(action=>action.clearDeadline===true))
+  fail('Actualisez Tacivora pour relire la suppression d’échéance avant de la confirmer.',409);
  // A pending proposal made before deployment may have displayed different values.
- if(result.actions.some((action,i)=>action.type==='update_handover_plan'&&
-  (action.due!==run.result.actions[i].due||action.blocker!==run.result.actions[i].blocker)))
+ if(result.actions.some((action,i)=>{
+  const prior=run.result.actions[i];
+  return (action.type==='update_handover_plan'&&(action.due!==prior.due||action.blocker!==prior.blocker))
+   ||(action.type==='update_task'&&(action.due!==prior.due||action.done!==prior.done||action.clearDeadline!==prior.clearDeadline));
+ }))
   fail('La proposition a changé. Demandez une nouvelle préparation.',409);
  const service=new HandoverService(store,user),campaigns=new Map(),uploads=new Map(),saved=[];
  // The caller must execute this whole function in one transaction / demo snapshot.
