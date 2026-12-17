@@ -1,0 +1,589 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -52,7 +52,7 @@
+ import './product-workspace.css';
+ import {WorkspaceAppearance,useWorkspaceAppearance} from "./WorkspaceAppearance";
+ import {lazy,Suspense,useState,useEffect,useLayoutEffect,useCallback,useMemo,useRef,type FormEvent} from 'react';
+-import {ArrowUpRight,House,Repeat2,FolderClosed,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
++import {House,Repeat2,FolderClosed,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
+ import {api,loadState,hostedDemo} from './api';
+ import Landing from './Landing';
+ import CloudSettings from './CloudSettings';
+@@ -233,9 +233,23 @@
+   },[state?.handoverPlans,view]);
+   async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setDockLeaving(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
+-  async function source(id:string,passageId?:string){try{setSelectedSource({...await api<Source>('/sources/'+id),passageId})}catch(e){notify((e as Error).message,true)}}
++  async function source(id:string,passageId?:string,expected?:{version:number;client:string;tenant:string}){
++    try{
++      const current=await api<Source>('/sources/'+encodeURIComponent(id));
++      if(expected&&(current?.id!==id||current.version!==expected.version||current.client!==expected.client||
++        current.tenant!==expected.tenant||current.deleted||current.status!=='ready')){
++        notify('Le justificatif a changé. Actualisez le dossier puis relancez la vérification.',true);
++        return;
++      }
++      setSelectedSource({...current,passageId});
++    }catch(e){notify((e as Error).message,true)}
++  }
++  const [verifiedCard,setVerifiedCard]=useState<{id:string;client:string;tenant:string;version:number}|null>(null);
+   if(boot)return <div className="boot"><Brand/><Loading/></div>;
+   if(!state)return <Landing onStart={()=>persona()} busy={busy} error={toast?.error?toast.text:null}/>;
++  const exactVerifiedCard=verifiedCard&&state.clients.some(row=>row.id===verifiedCard.client&&row.tenant===verifiedCard.tenant)
++    ? state.cards.find(row=>row.id===verifiedCard.id&&row.client===verifiedCard.client&&row.tenant===verifiedCard.tenant&&
++      row.version===verifiedCard.version&&row.status==='published'&&!row.invalidated) : undefined;
+   const pending=state.cards.filter(c=>c.status==='review'||c.status==='draft'||c.invalidated).length;
+   const selectedClient=view==='clients'?state.clients.find(c=>c.id===clientId):undefined;
+   function openCapturedCard(card:Card){navigate('clients',card.client||undefined,'cards');setSelectedCard(card)}
+@@ -333,7 +347,7 @@
+             update={patch=>setVatView(previous=>({...previous,...patch}))} exercise={exercise}
+             exerciseFixture={Boolean(exerciseState && exerciseState!==state && state.demo===true && exerciseState.demo===true)}
+             initialImportOpen={openVatImport}
+-            onOverview={()=>navigate('campaigns')} onCard={setSelectedCard} onSource={source}
++            onOverview={()=>navigate('campaigns')} onCard={setSelectedCard} onVerifiedCard={card=>setVerifiedCard({id:card.id,client:card.client??'',tenant:card.tenant,version:card.version})} onSource={source}
+             onOpen={(id,tab)=>navigate('clients',id,tab)} openProofOnLoad={new URLSearchParams(window.location.search).get('preuve')==='1'&&Boolean(vatView.selected)} onInterview={id=>{
+               const client=state.clients.find(item=>item.id===id);
+               if(client){setInterviewCategory('cycle');setInterviewClient(client)}
+@@ -356,13 +370,10 @@
+             event.stopPropagation();
+             closeDock(true);
+           }}}>
+-          {renderDock&&<header><strong>Chat</strong><div className="workspace-chat-dock-actions">
+-            <button type="button" aria-label="Ouvrir le chat en plein écran" title="Plein écran" onClick={()=>navigate('assistant')}><ArrowUpRight size={17} aria-hidden="true"/></button>
+-            <button type="button" aria-label="Fermer le chat latéral" title="Fermer" onClick={()=>closeDock(true)}><X size={18} aria-hidden="true"/></button>
+-          </div></header>}
+           <DossierAssistant key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id,state.user.role,state.demo,chatEntrance.key])}
+             initialClientId={chatEntrance.client||(!chatVisited&&dockedChat?clientId||undefined:undefined)}
+             homeQuestion={homeQuestion} data={state} docked={renderDock} visible={!mobileNav&&(fullChat||dockedChat)}
++            onExpandDock={()=>navigate('assistant')} onCloseDock={()=>closeDock(true)}
+             onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
+             onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>
+         </div>}
+@@ -380,6 +391,8 @@
+     </Modal>}
+     {modal==='profiles'&&state.demo&&<Modal title="Votre compte de démonstration" subtitle="Les profils et leurs données sont fictifs." onClose={()=>setModal(null)}><Button variant="secondary full" onClick={()=>{setModal(null);navigate('profile')}}>Modifier mon profil et mes préférences</Button><h3 className="ws-persona-label">Explorer les rôles</h3><div className="persona-list">{state.members.filter(member=>['user-lea','user-camille','user-thomas','user-nora'].includes(member.id)).map(u=><button key={u.id} onClick={()=>persona(u.id)} disabled={busy}><Avatar user={u}/><span><strong>{u.name}</strong><small>{ROLE_LABELS[u.role]}</small></span>{state.user.id===u.id?<Check size={20}/>:null}</button>)}</div><Button variant="ghost full" onClick={async()=>{await api('/logout','POST');window.location.assign('/')}}><LogOut size={16}/>Quitter l’espace démo</Button></Modal>}
+     {modal==='profiles'&&!state.demo&&<Modal title="Votre compte personnel" subtitle={state.tenant.name} onClose={()=>setModal(null)}><div className="ac-profile-summary"><Avatar user={state.user}/><div><strong>{state.user.name}</strong><p>{state.user.email}</p></div></div><Button variant="secondary full" onClick={()=>{setModal(null);navigate('profile')}}>Modifier mon profil et mes préférences</Button><Button variant="ghost full" onClick={onExit}><LogOut size={16}/>Se déconnecter</Button></Modal>}
++    {verifiedCard&&<Modal title={exactVerifiedCard?.title??'Justificatif indisponible'} subtitle={exactVerifiedCard?'Fiche validée · version '+exactVerifiedCard.version+' · lecture seule':undefined}
++      onClose={()=>setVerifiedCard(null)}><p className="dossier-brief-proof-body">{exactVerifiedCard?.content??'La fiche ou vos droits ont changé. Actualisez le dossier puis relancez la vérification.'}</p></Modal>}
+     {selectedCard&&!selectedSource&&<CardModal card={state.cards.find(c=>c.id===selectedCard.id)||selectedCard} data={state} onClose={()=>setSelectedCard(null)} mutate={mutate} onSource={source}/>}
+     {selectedSource&&<SourceDocument key={selectedSource.id+':'+selectedSource.version} source={selectedSource} voiceEnabled={canDictate(state,state.clients.find(c=>c.id===selectedSource.client))} initialPassageId={selectedSource.passageId} user={state.user} mutate={mutate} onClose={()=>setSelectedSource(null)}/>}
+     {interviewClient&&<InterviewModal initialCategory={interviewCategory} data={state} client={interviewClient} mutate={mutate} onClose={()=>setInterviewClient(null)} notify={notify}/>}
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,6 +1,7 @@
+ import {canUseDossierAi} from './feature-access';
++import {verifiedVatShortcut} from './vat-handoff-context';
+ import {useEffect,useRef,useState} from 'react';
+-import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,Sparkle,X} from 'lucide-react';
++import {ArrowUpRight,ChevronDown,ChevronRight,FileText,Globe,History,Pencil,Plus,Sparkle,X} from 'lucide-react';
+ import {Button,Heading,Modal,dateFr} from './ui';
+ import type {Card,Citation,State,View} from './types';
+ import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
+@@ -23,6 +24,7 @@
+ import ChatAnswer from './ChatAnswer';
+ import AiUsageMeter from './AiUsageMeter';
+ import './sourced-search.css';
++import './chat-dock-header.css';
+ 
+ type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
+ 
+@@ -30,11 +32,13 @@
+   data:State;
+   initialClientId?:string;
+   docked?:boolean;
++  onExpandDock?:()=>void;
++  onCloseDock?:()=>void;
+   visible?:boolean;
+   homeQuestion?:HomeQuestion|null;
+   onCard:(card:Card)=>void;
+   onSource?:(id:string)=>void;
+-  navigate:(view:View,client?:string,tab?:string)=>void;
++  navigate:(view:View,client?:string,tab?:string,planId?:string)=>void;
+   mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>;
+   notify:(message:string,error?:boolean)=>void;
+   onDraft?:(text:string,clientId?:string)=>void;
+@@ -49,7 +53,7 @@
+   return <p>{card.content.slice(0,start)}<mark>{quote}</mark>{card.content.slice(start+quote.length)}</p>;
+ }
+ 
+-export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,docked=false,visible=true}:Props){
++export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,docked=false,visible=true,onExpandDock,onCloseDock}:Props){
+   const storageKey=chatHistoryKey(data);
+   const [threads,setThreads]=useState(()=>readChatThreads(storageKey));
+   const history=visibleChatThreads(threads,data);
+@@ -76,6 +80,8 @@
+   const [pointDraft,setPointDraft]=useState<{clientId:string;clientName:string;title:string;turnId?:string}|null>(null);
+   const [savingPoint,setSavingPoint]=useState(false);
+   const [pointError,setPointError]=useState('');
++  const dockMenu=useRef<HTMLDetailsElement>(null);
++  const dockTitle=useRef<HTMLElement>(null);
+   const messages=useRef<HTMLDivElement>(null);
+   const composer=useRef<SearchComposerHandle>(null);
+   const citationTrigger=useRef<HTMLButtonElement>(null);
+@@ -83,6 +89,7 @@
+   const received=useRef<HomeQuestion|null>(null);
+   const client=data.clients.find(item=>item.id===selection.scope);
+   const cabinet=selection.scope===CABINET_SCOPE||!client;
++  const vatShortcut=cabinet?null:verifiedVatShortcut(data,client);
+   const clientId=client?.id??CABINET_SCOPE;
+   const clients=new Map(data.clients.map(item=>[item.id,item]));
+   const cards=data.cards.filter(card=>card.client&&clients.has(card.client)&&(cabinet||card.client===clientId)&&card.status==='published'&&!card.invalidated);
+@@ -96,6 +103,20 @@
+   const filteredHistory=history.filter(thread=>(showArchived||!thread.archived)&&
+     (!historyFolder||(thread.folder??thread.scope)===historyFolder)&&
+     normalizeGuideText(thread.title).includes(normalizeGuideText(historyQuery)));
++
++  function closeDockMenu(restoreFocus=false){
++    if(dockMenu.current)dockMenu.current.open=false;
++    if(restoreFocus)dockTitle.current?.focus({preventScroll:true});
++  }
++
++  useEffect(()=>{
++    if(!docked||!visible)return;
++    const dismiss=(event:PointerEvent)=>{
++      if(event.target instanceof Node&&!dockMenu.current?.contains(event.target))closeDockMenu();
++    };
++    document.addEventListener('pointerdown',dismiss);
++    return ()=>document.removeEventListener('pointerdown',dismiss);
++  },[docked,visible]);
+ 
+   useEffect(()=>{
+     if(!homeQuestion||homeQuestion.clientId!==clientId||homeQuestion===received.current)return;
+@@ -223,12 +244,39 @@
+       <button type="button" className="button secondary" disabled={!!pending||dictating}
+         onClick={()=>selectThread(clientId,null)} aria-label="Nouveau chat" title="Nouveau chat"><Plus size={17} aria-hidden="true"/></button>
+     </div>}/>}
+-    {docked&&<div className="workspace-docked-history" aria-label="Conversations du chat">
+-      <span title={client?.name??'Tout le cabinet'}>{client?.name??'Tout le cabinet'}</span>
+-      <button type="button" className="text-button" onClick={()=>setShowHistory(true)}><History size={15} aria-hidden="true"/> Historique</button>
+-      <button type="button" className="icon-button" disabled={!!pending||dictating} onClick={()=>selectThread(clientId,null)}
+-        aria-label="Nouveau chat" title="Nouveau chat"><Plus size={16} aria-hidden="true"/></button>
+-    </div>}
++    {docked&&<header className="docked-chat-header">
++      <details className="docked-chat-menu" ref={dockMenu} onBlur={event=>{
++        if(event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget))return;
++        closeDockMenu();
++      }} onKeyDown={event=>{
++        if(event.key!=='Escape'||!event.currentTarget.open)return;
++        event.preventDefault();
++        event.stopPropagation();
++        closeDockMenu(true);
++      }}>
++        <summary ref={dockTitle} title="Options du chat IA"><span>Chat IA</span><ChevronDown size={14} aria-hidden="true"/></summary>
++        <div className="docked-chat-menu-panel" role="group" aria-label="Options du chat IA">
++          <p className="docked-chat-menu-scope" title={client?.name??'Tout le cabinet'}>
++            {client?.name??'Tout le cabinet'}
++          </p>
++          <button type="button" onClick={()=>{closeDockMenu(true);setShowHistory(true)}}>
++            <History size={16} aria-hidden="true"/> Historique
++          </button>
++          <button type="button" disabled={!!pending||dictating}
++            onClick={()=>{closeDockMenu(true);selectThread(clientId,null)}}>
++            <Plus size={16} aria-hidden="true"/> Nouveau chat
++          </button>
++        </div>
++      </details>
++      <div className="docked-chat-frame-actions">
++        {onExpandDock&&<button type="button" aria-label="Ouvrir le chat en plein écran" title="Plein écran" onClick={onExpandDock}>
++          <ArrowUpRight size={17} aria-hidden="true"/>
++        </button>}
++        {onCloseDock&&<button type="button" aria-label="Fermer le chat latéral" title="Fermer" onClick={onCloseDock}>
++          <X size={18} aria-hidden="true"/>
++        </button>}
++      </div>
++    </header>}
+     <div className={'assistant-layout'+(previewCard?' has-citation-preview':'')}>
+       <div className="chat-context-column">
+         <nav className="chat-history" aria-label="Historique des chats">
+@@ -262,7 +310,9 @@
+             <div className="chat-welcome">
+               <h2>{cabinet?'Sur quoi travaillons-nous ?':'Que souhaitez-vous préparer ?'}</h2>
+               <div className="chat-agent-starters">
+-                {['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer.');composer.current?.focusDraft(false)}}>Préparer une reprise</button>}
++                {vatShortcut
++                  ?<button type="button" onClick={()=>navigate('vat',undefined,undefined,vatShortcut.planId??undefined)}>{vatShortcut.planId?'Ouvrir cette reprise TVA':'Choisir une reprise TVA'}</button>
++                  :['admin','manager'].includes(data.user.role)&&<button type="button" onClick={()=>{setQuestion('Prépare la reprise'+(client?' de '+client.name:'')+' avec les tâches à effectuer.');composer.current?.focusDraft(false)}}>Préparer une reprise</button>}
+                 <button type="button" onClick={()=>{setQuestion('Quelles pièces restent à vérifier'+(client?' pour '+client.name:'')+' ?');composer.current?.focusDraft(false)}}>Vérifier les pièces</button>
+                 <button type="button" onClick={()=>{setQuestion('Résume les consignes des documents que je sélectionne.');composer.current?.focusDraft(false)}}>Croiser les documents</button>
+               </div>
+--- /dev/null
++++ b/src/chat-dock-header.css
+@@ -0,0 +1,48 @@
++/* Side-chat commands share one neutral row. The full-page Chat is unchanged. */
++/* The header replaces the old outer bar, so it starts at the same top edge
++   as the main workspace header rather than inside the content padding. */
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state]>.dossier-assistant {
++  padding-block-start:0;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat .docked-chat-header {
++  position:relative;z-index:5;display:flex;flex:0 0 auto;align-items:center;
++  justify-content:space-between;gap:8px;min-height:50px;min-width:0;
++  padding:3px 0 3px 4px;background:transparent;border:0;
++}
++.tc-workbench .docked-chat-menu {position:static;min-width:0;}
++.tc-workbench .docked-chat-menu>summary {
++  display:flex;align-items:center;gap:5px;min-height:44px;
++  padding:0 8px;border-radius:8px;color:var(--ui-text);
++  font-size:14px;font-weight:650;line-height:1.3;list-style:none;cursor:pointer;
++}
++.tc-workbench .docked-chat-menu>summary::-webkit-details-marker {display:none;}
++.tc-workbench .docked-chat-menu>summary>svg {flex:none;color:var(--ui-muted);}
++.tc-workbench .docked-chat-menu[open]>summary>svg {transform:rotate(180deg);}
++.tc-workbench .docked-chat-frame-actions {display:flex;flex:none;gap:2px;}
++.tc-workbench .docked-chat-frame-actions>button {
++  display:grid;place-items:center;min-width:44px;min-height:44px;
++  padding:0;border:0;border-radius:8px;background:transparent;color:var(--ui-text);
++}
++.tc-workbench .docked-chat-menu>summary:hover,
++.tc-workbench .docked-chat-menu[open]>summary,
++.tc-workbench .docked-chat-frame-actions>button:hover {background:var(--ui-hover);}
++.tc-workbench .docked-chat-menu-panel {
++  position:absolute;z-index:5;inset-block-start:calc(100% + 2px);inset-inline-start:4px;
++  width:min(248px,calc(100% - 8px));max-height:calc(100dvh - 96px);
++  padding:5px;overflow:auto;overscroll-behavior:contain;
++  border:1px solid var(--ui-border);border-radius:11px;
++  background:var(--ui-surface);box-shadow:0 10px 24px #0002;
++}
++.tc-workbench .docked-chat-menu-panel>.docked-chat-menu-scope {
++  margin:0;padding:7px 10px 4px;
++  overflow-wrap:anywhere;color:var(--ui-muted);font-size:12px;
++}
++.tc-workbench .docked-chat-menu-panel>button {
++  display:flex;align-items:center;gap:8px;width:100%;min-height:44px;
++  padding:6px 10px;border:0;border-radius:7px;
++  background:transparent;color:var(--ui-text);font-size:13px;text-align:start;
++}
++.tc-workbench .docked-chat-menu-panel>button:enabled:hover {background:var(--ui-hover);}
++.tc-workbench :is(.docked-chat-menu>summary,.docked-chat-frame-actions>button,.docked-chat-menu-panel>button):focus-visible {
++  outline:2px solid var(--ui-accent);outline-offset:1px;
++}
+--- a/src/RepriseBriefCard.tsx
++++ b/src/RepriseBriefCard.tsx
+@@ -1,4 +1,4 @@
+-import {useId} from 'react';
++import {useId,type ReactNode} from 'react';
+ import {ArrowRight, ClipboardList} from 'lucide-react';
+ import {deadlineDay, formatDeadline} from './dashboard-model';
+ import {buildRepriseBrief, type BriefReference, type RepriseBrief} from './reprise-brief-model';
+@@ -10,6 +10,7 @@
+   client: Client;
+   planId?: string;
+   onLocateEvidence?: (kind: BriefReference['kind']) => void;
++  verification?:ReactNode;
+ };
+ type Item = RepriseBrief['priorities'][number];
+ const limit = 3;
+@@ -26,7 +27,7 @@
+     && !source.deleted)?.name;
+ }
+ 
+-export default function RepriseBriefCard({data, client, planId, onLocateEvidence}: Props) {
++export default function RepriseBriefCard({data, client, planId, onLocateEvidence, verification}: Props) {
+   const id = useId();
+   const brief = buildRepriseBrief(data, {clientId: client.id, planId});
+   if (!brief) return null;
+@@ -92,5 +93,6 @@
+         {renderItems(brief.recent, 'Aucune mise à jour récente à afficher.', true)}
+       </div>
+     </div>
++    {verification}
+   </section>;
+ }
+--- a/src/VatDesk.tsx
++++ b/src/VatDesk.tsx
+@@ -13,6 +13,7 @@
+ import PilotControls from './PilotControls';
+ import RepriseBriefCard from './RepriseBriefCard';
+ import RepriseBriefAi from './RepriseBriefAi';
++import VatHandoffVerification from './VatHandoffVerification';
+ import type {Card, HandoverPlan, State, Task} from './types';
+ import {Button, Modal} from './ui';
+ import {portfolioRows, vatCardExcerpt, vatMissingDetails, vatSourceCard, vatStatus} from './workbench-model';
+@@ -48,7 +49,8 @@
+   initialImportOpen?: boolean;
+   onOverview: () => void;
+   onCard: (card: Card) => void;
+-  onSource: (id: string) => void;
++  onVerifiedCard: (card: Card) => void;
++  onSource: (id: string, passageId?: string, expected?: {version:number;client:string;tenant:string}) => void;
+   onOpen: (id: string, tab: string) => void;
+   onInterview: (id: string) => void;
+   onRefresh: () => Promise<State>;
+@@ -60,7 +62,7 @@
+   all: 'Tous', priority: 'Prioritaires', incomplete: 'À compléter', review: 'À relire',
+ };
+ 
+-export default function VatDesk({data, view, update, exercise, exerciseFixture, openProofOnLoad, initialImportOpen=false, onOverview, onCard, onSource, onOpen, onInterview, onRefresh, mutate}: Props) {
++export default function VatDesk({data, view, update, exercise, exerciseFixture, openProofOnLoad, initialImportOpen=false, onOverview, onCard, onVerifiedCard, onSource, onOpen, onInterview, onRefresh, mutate}: Props) {
+   const [filtersOpen,setFiltersOpen] = useState(false);
+   const actionMenu = useRef<HTMLDetailsElement>(null);
+   useEffect(() => {
+@@ -388,7 +390,13 @@
+               </dl>
+ 
+               <RepriseBriefCard data={data} client={active.client} planId={chosen.id}
+-                onLocateEvidence={exercise ? undefined : kind => onOpen(active.client.id, kind==='card'?'cards':'sources')}/>
++                onLocateEvidence={exercise ? undefined : kind => onOpen(active.client.id, kind==='card'?'cards':'sources')}
++                verification={exercise && exerciseFixture!==true ? undefined : <VatHandoffVerification data={data} client={active.client} plan={chosen}
++                  onEvidence={ref=>{
++                    if (ref.kind==='source') { onSource(ref.id,undefined,{version:ref.version,client:active.client.id,tenant:active.client.tenant}); return; }
++                    const card=data.cards.find(row=>row.id===ref.id&&row.version===ref.version&&row.client===active.client.id&&row.tenant===active.client.tenant);
++                    if (card) onVerifiedCard(card);
++                  }}/>}/>
+               {(!exercise || exerciseFixture === true) && <RepriseBriefAi data={data} client={active.client} plan={chosen} simulationOnly={exercise}/>}
+ 
+               {incomplete(active) && <div className="vd-missing"><strong>À vérifier avant la reprise</strong>
+--- /dev/null
++++ b/src/VatHandoffVerification.tsx
+@@ -0,0 +1,74 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {ArrowRight,ShieldCheck} from 'lucide-react';
++import {api} from './api';
++import {formatDeadline} from './dashboard-model';
++import {evidenceOnScreen,fictionalVatHandoffContext,readVatHandoffContext,type HandoffEvidence,type VatHandoffContext} from './vat-handoff-context';
++import type {Client,HandoverPlan,State} from './types';
++
++type Props={data:State;client:Client;plan:HandoverPlan;onEvidence:(ref:HandoffEvidence)=>void};
++export default function VatHandoffVerification(props:Props){
++ const {data,client,plan}=props;
++ if((!data.demo&&data.resumptionContextEnabled!==true)||
++  client.tenant!==data.user.tenant||client.id!==plan.client||plan.tenant!==client.tenant||!plan.vat||
++  (data.user.role!=='admin'&&!data.user.access?.includes(client.id)))return null;
++ return <Verification key={JSON.stringify([data.demo,data.user.id,data.user.role,client.tenant,client.id,plan.campaignId,plan.id,plan.version])} {...props}/>;
++}
++function Verification({data,client,plan,onEvidence}:Props) {
++ const details=useId();
++ const controller=useRef<AbortController|null>(null);
++ const [result,setResult]=useState<VatHandoffContext|null>(null);
++ const [error,setError]=useState('');
++ const [pending,setPending]=useState(false);
++ useEffect(()=>()=>controller.current?.abort(),[]);
++ async function check(){
++  if(controller.current)return;
++  if(data.demo){
++   const local=fictionalVatHandoffContext(data,client,plan);
++   setResult(local);
++   setError(local?'':'La reprise fictive n’est pas disponible.');
++   return;
++  }
++  const request=new AbortController();
++  const timeout=setTimeout(()=>request.abort(new Error('Délai dépassé')),8000);
++  controller.current=request;
++  setPending(true);setError('');setResult(null);
++  try{
++   const query=new URLSearchParams({campaignId:plan.campaignId,planId:plan.id});
++   const answer=await api<unknown>('/clients/'+encodeURIComponent(client.id)+'/resumption-brief?'+query,'GET',undefined,request.signal);
++   const verified=readVatHandoffContext(answer,client,plan);
++   if(!verified)throw Error('Contexte non concordant');
++   if(!request.signal.aborted)setResult(verified);
++  }catch{
++   if(!request.signal.aborted||request.signal.reason?.message==='Délai dépassé')
++    setError('Impossible de vérifier cette reprise. Actualisez le dossier puis réessayez.');
++  }finally{
++   clearTimeout(timeout);
++   if(controller.current===request){controller.current=null;setPending(false);}
++  }
++ }
++ const proofs=result?.evidence.filter(ref=>evidenceOnScreen(data,client,ref))??[];
++ return <div className="dossier-brief-verification">
++  <button type="button" className="dossier-link" aria-controls={details} aria-expanded={!!result}
++    disabled={pending} onClick={()=>result?setResult(null):void check()}>
++   <ShieldCheck size={16} aria-hidden="true"/>{pending?'Vérification en cours…':result?'Masquer la vérification':'Vérifier la reprise'}
++  </button>
++  <div id={details} aria-live="polite">
++   {error&&<p>{error}</p>}
++   {result?.status==='closed'&&<p>Cette reprise est close. Aucune action n’est proposée.</p>}
++   {result?.status==='open'&&<div className="dossier-brief-verification-result">
++    <strong>{data.demo?'Simulation locale · données fictives':'Vérifié dans le dossier · lecture seule'}</strong>
++    <dl>
++     <div><dt>Responsable</dt><dd>{result.owner?result.owner.name+(result.owner.kind==='replacement'?' · Remplacement en cours':''):'À confirmer'}</dd></div>
++     <div><dt>Échéance</dt><dd>{result.deadline?<time dateTime={result.deadline}>{formatDeadline(result.deadline)}</time>:'Non renseignée'}</dd></div>
++     <div><dt>Blocage</dt><dd>{result.blocker??'Aucun signalé'}</dd></div>
++     {result.missingDocuments&&<div><dt>Pièces manquantes</dt><dd>{result.missingDocuments}</dd></div>}
++     {result.nextStep&&<div><dt>Prochaine étape</dt><dd>{result.nextStep.text}</dd></div>}
++    </dl>
++    {proofs.length>0?<ul className="dossier-brief-evidence" aria-label="Justificatifs vérifiés">{proofs.map(ref=>
++      <li key={ref.kind+':'+ref.id+':'+ref.version}><button type="button" className="dossier-link"
++        onClick={()=>{if(evidenceOnScreen(data,client,ref))onEvidence(ref);}}>{ref.title} · v{ref.version}<ArrowRight size={13} aria-hidden="true"/></button></li>
++    )}</ul>:<p>Aucun justificatif vérifié disponible pour votre accès.</p>}
++   </div>}
++  </div>
++ </div>;
++}
+--- /dev/null
++++ b/src/vat-handoff-context.ts
+@@ -0,0 +1,90 @@
++import type {Client, HandoverPlan, State} from './types';
++
++const id = (v:unknown): v is string => typeof v === 'string' && /^[a-zA-Z0-9._:-]{1,120}$/.test(v);
++const version = (v:unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 1;
++const string = (v:unknown,max:number): v is string => typeof v==='string' && v.trim().length>0 && v.length<=max;
++const nullable = (v:unknown,max:number): v is string|null => v===null || string(v,max);
++const object = (v:unknown): v is Record<string,unknown> => !!v && typeof v==='object' && !Array.isArray(v);
++const kinds = ['resolve-blocker','review-documents','clarify-owner','recorded','clarify-next-action'] as const;
++type StepKind = typeof kinds[number];
++export type HandoffEvidence={kind:'card'|'source';id:string;version:number;title:string};
++export type VatHandoffContext={
++ contract:'vat-handoff-v1';clientId:string;campaignId:string;planId:string;planVersion:number;
++ period:string|null;status:'open'|'closed';owner:{name:string;kind:'plan'|'replacement'}|null;
++ deadline:string|null;blocker:string|null;missingDocuments:string|null;
++ nextStep:{kind:StepKind;text:string}|null;evidence:HandoffEvidence[];
++};
++function day(value:unknown):value is string|null {
++ if(value===null)return true;
++ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
++ const n=Date.parse(value);return Number.isFinite(n)&&new Date(n).toISOString().slice(0,10)===value;
++}
++export function readVatHandoffContext(raw:unknown,client:Client,plan:HandoverPlan):VatHandoffContext|null {
++ if(!object(raw)||raw.contract!=='vat-handoff-v1'||raw.clientId!==client.id||raw.campaignId!==plan.campaignId||
++  raw.planId!==plan.id||raw.planVersion!==plan.version||!version(raw.planVersion)||
++  (raw.status!=='open'&&raw.status!=='closed')||!nullable(raw.period,100)||!day(raw.deadline)||
++  !nullable(raw.blocker,5000)||!nullable(raw.missingDocuments,5000)||!Array.isArray(raw.evidence)||raw.evidence.length>24)return null;
++ const owner=raw.owner;
++ if(owner!==null&&(!object(owner)||!string(owner.name,250)||(owner.kind!=='plan'&&owner.kind!=='replacement')))return null;
++ const step=raw.nextStep;
++ if(step!==null&&(!object(step)||!kinds.includes(step.kind as StepKind)||!string(step.text,5000)))return null;
++ if(raw.status==='closed'&&(owner!==null||raw.deadline!==null||raw.blocker!==null||raw.missingDocuments!==null||step!==null||raw.evidence.length))return null;
++ const keys=new Set<string>();
++ const evidence:HandoffEvidence[]=[];
++ for(const ref of raw.evidence){
++  if(!object(ref)||(ref.kind!=='card'&&ref.kind!=='source')||!id(ref.id)||!version(ref.version)||!string(ref.title,300))return null;
++  const key=ref.kind+':'+ref.id;
++  if(keys.has(key))return null;
++  keys.add(key);evidence.push({kind:ref.kind,id:ref.id,version:ref.version,title:ref.title});
++ }
++ return {contract:'vat-handoff-v1',clientId:client.id,campaignId:plan.campaignId,planId:plan.id,planVersion:plan.version,
++  period:raw.period,status:raw.status,owner:owner?{name:owner.name as string,kind:owner.kind as 'plan'|'replacement'}:null,
++  deadline:raw.deadline,blocker:raw.blocker,missingDocuments:raw.missingDocuments,
++  nextStep:step?{kind:step.kind as StepKind,text:step.text as string}:null,evidence};
++}
++
++export function evidenceOnScreen(data:State,client:Client,ref:HandoffEvidence) {
++ const cards=data.cards.filter(row=>row.client===client.id&&row.tenant===client.tenant&&row.status==='published'&&!row.invalidated);
++ if(ref.kind==='card')return cards.some(row=>row.id===ref.id&&row.version===ref.version);
++ const source=data.sources.some(row=>row.client===client.id&&row.tenant===client.tenant&&row.id===ref.id&&
++   row.version===ref.version&&row.status==='ready'&&!row.deleted);
++ return source&&(data.user.role!=='reader'||cards.some(row=>row.sourceIds.includes(ref.id)&&row.sourceVersions?.[ref.id]===ref.version));
++}
++
++
++export function verifiedVatShortcut(data:State,client:Client|undefined):{planId:string|null}|null {
++ if(!client||data.demo||data.resumptionContextEnabled!==true||client.tenant!==data.user.tenant||
++  ['archived','archivé','archivée'].includes(String(client.status).toLowerCase())||
++  (data.user.role!=='admin'&&!data.user.access?.includes(client.id)))return null;
++ const campaigns=new Set(data.campaigns.filter(row=>row.tenant===client.tenant&&row.clientIds.includes(client.id)&&
++  ['collecte','revue','prête'].includes(row.status)).map(row=>row.id));
++ const plans=(data.handoverPlans??[]).filter(row=>row.tenant===client.tenant&&row.client===client.id&&
++   campaigns.has(row.campaignId)&&id(row.id)&&row.vat&&row.vat.completed!==true);
++ if(!plans.length)return null;
++ return {planId:plans.length===1?plans[0].id:null};
++}
++
++export function fictionalVatHandoffContext(data:State,client:Client,plan:HandoverPlan):VatHandoffContext|null {
++ if(data.demo!==true||client.tenant!==data.user.tenant||client.id!==plan.client||client.tenant!==plan.tenant||
++   !plan.vat||!version(plan.version)||(data.user.role!=='admin'&&!data.user.access?.includes(client.id)))return null;
++ const campaigns=data.campaigns.filter(row=>row.id===plan.campaignId&&row.tenant===client.tenant&&row.clientIds.includes(client.id));
++ if(campaigns.length!==1)return null;
++ const scope={contract:'vat-handoff-v1' as const,clientId:client.id,campaignId:plan.campaignId,planId:plan.id,planVersion:plan.version,period:plan.vat.period||null};
++ if(!['collecte','revue','prête'].includes(campaigns[0].status)||plan.vat.completed===true)
++  return {...scope,status:'closed',owner:null,deadline:null,blocker:null,missingDocuments:null,nextStep:null,evidence:[]};
++ const blocker=plan.blocker?.trim()||null, missing=plan.vat.documentStatus!=='received'?plan.vat.missingDocuments?.trim()||null:null;
++ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'}).format(new Date());
++ const covers=(data.vatCovers??[]).filter(row=>row.client===client.id&&row.tenant===client.tenant&&row.campaignId===plan.campaignId&&
++  row.planId===plan.id&&!row.returnedAt&&day(row.start)&&day(row.end)&&row.start<=today&&row.end>=today);
++ const replacement=covers.length===1&&covers[0].ownerId===plan.ownerId&&covers[0].replacementId!==plan.ownerId?covers[0].replacementId:null;
++ const ownerId=covers.length===0?plan.ownerId:replacement;
++ const byOwner=data.members.filter(x=>x.id===ownerId&&x.tenant===client.tenant&&(!('active' in x)||x.active!==false)&&(x.role==='admin'||x.access?.includes(client.id)));
++ const owner=byOwner.length===1?{name:byOwner[0].name,kind:replacement?'replacement' as const:'plan' as const}:null;
++ const nextStep:VatHandoffContext['nextStep']=blocker?{kind:'resolve-blocker',text:'Vérifier et lever le blocage indiqué.'}:
++  missing?{kind:'review-documents',text:'Vérifier les pièces attendues avant de poursuivre.'}:
++  !owner?{kind:'clarify-owner',text:'Vérifier qui reprend cette passation.'}:
++  plan.nextAction?.trim()?{kind:'recorded',text:plan.nextAction.trim()}:{kind:'clarify-next-action',text:'Préciser la prochaine action avec le responsable.'};
++ const card=data.cards.find(row=>row.id===plan.vat?.cardId&&row.tenant===client.tenant&&row.client===client.id&&row.status==='published'&&!row.invalidated&&version(row.version));
++ return readVatHandoffContext({...scope,status:'open',owner,deadline:day(plan.vat.deadline)?plan.vat.deadline:null,blocker,missingDocuments:missing,nextStep,
++  evidence:card?[{kind:'card',id:card.id,version:card.version,title:card.title}]:[]},client,plan);
++}
+--- a/src/reprise-brief.css
++++ b/src/reprise-brief.css
+@@ -82,3 +82,18 @@
+ .dossier-brief-ai .dossier-link { min-height: 44px; }
+ .dossier-brief-ai .dossier-brief-order { margin: 0; padding-inline-start: 1.4em; list-style: decimal; }
+ .dossier-brief-order li + li { margin-top: 4px; }
++
++.dossier-brief-verification {
++  border-top: 1px solid var(--ui-rule);
++  padding: 3px var(--brief-padding) 8px;
++  color: var(--ui-secondary);
++  font-size: 13px;
++}
++.dossier-brief-verification .dossier-link { min-height: 44px; }
++.dossier-brief-verification-result {padding: 6px 0 2px;}
++.dossier-brief-verification-result > strong {color: var(--ui-text);}
++.dossier-brief-verification-result dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px 14px;margin:9px 0;}
++.dossier-brief-verification-result dt {font-size:12px;}
++.dossier-brief-verification-result dd {margin:2px 0 0;color:var(--ui-text);overflow-wrap:anywhere;}
++
++.dossier-brief-proof-body {white-space:pre-wrap;overflow-wrap:anywhere;}
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -19,7 +19,7 @@
+ export type HandoverQuestion=RecordBase&{authorId:string;author:string;ownerId?:string;question:string;status:string;answer?:string};
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
+ export const ROLE_LABELS:Record<Role,string>={admin:'Administration',manager:'Responsable de mission',contributor:'Transmission',reader:'Reprise'};
+--- /dev/null
++++ b/tests/vat-handoff-context-ui.test.mjs
+@@ -0,0 +1,50 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readVatHandoffContext,evidenceOnScreen,verifiedVatShortcut} from '../src/vat-handoff-context.ts';
++const client={id:'dossier-exemple',tenant:'cabinet-exemple'};
++const plan={id:'plan-janvier',campaignId:'janvier',version:4};
++const proof={id:'fiche',version:3,kind:'card',title:'Collecte des justificatifs'};
++const source={id:'document',version:2,kind:'source',title:'Preuve fictive'};
++const result={contract:'vat-handoff-v1',clientId:client.id,campaignId:plan.campaignId,planId:plan.id,planVersion:plan.version,
++ period:'01/2026',status:'open',owner:{name:'Ari (fictif)',kind:'replacement'},deadline:'2026-01-21',
++ blocker:'Pièce en attente',missingDocuments:null,nextStep:{kind:'resolve-blocker',text:'Vérifier la pièce'},
++ evidence:[proof,source]};
++test('accepts only exact plan and version, valid dates and unique proof ids',()=>{
++ assert.deepEqual(readVatHandoffContext(result,client,plan),result);
++ for(const wrong of [{clientId:'autre'},{campaignId:'février'},{planId:'plan-2'},{planVersion:3},
++  {deadline:'2026-02-31'},{evidence:[proof,proof]},{evidence:[{...proof,version:0}]},{nextStep:{kind:'submit-vat',text:'Non'}},
++  {owner:{name:'x',kind:'former'}},{status:'closed'}]){
++  assert.equal(readVatHandoffContext({...result,...wrong},client,plan),null);
++ }
++ const closed={...result,status:'closed',owner:null,deadline:null,blocker:null,nextStep:null,evidence:[]};
++ assert.deepEqual(readVatHandoffContext(closed,client,plan),closed);
++});
++test('projection ignores extra fields and never follows provider-supplied link targets',()=>{
++ const raw={...result,owner:{...result.owner,email:'fictif@example.invalid'},prompt:'fiction',
++  evidence:[{...proof,href:'https://example.invalid/'},source]};
++ assert.deepEqual(readVatHandoffContext(raw,client,plan),result);
++});
++test('proof click requires current authorized projection and exact evidence version',()=>{
++ const row={...proof,client:client.id,tenant:client.tenant,status:'published',sourceIds:[source.id],sourceVersions:{[source.id]:source.version}};
++ const file={...source,client:client.id,tenant:client.tenant,status:'ready'};
++ const data={user:{role:'reader'},cards:[row],sources:[file]};
++ assert.equal(evidenceOnScreen(data,client,proof),true);
++ assert.equal(evidenceOnScreen(data,client,source),true);
++ assert.equal(evidenceOnScreen({...data,cards:[]},client,source),false);
++ assert.equal(evidenceOnScreen({...data,cards:[{...row,sourceVersions:{[source.id]:1}}]},client,source),false);
++ assert.equal(evidenceOnScreen({...data,sources:[{...file,deleted:true}]},client,source),false);
++ assert.equal(evidenceOnScreen({...data,sources:[{...file,tenant:'autre'}]},client,source),false);
++ assert.equal(evidenceOnScreen({...data,cards:[{...row,invalidated:true}]},client,proof),false);
++});
++
++test('chat shortcut never guesses the period, never appears for demo or revoked access',()=>{
++ const campaign={id:plan.campaignId,tenant:client.tenant,clientIds:[client.id],status:'revue'};
++ const data={resumptionContextEnabled:true,user:{tenant:client.tenant,role:'reader',access:[client.id]},
++  campaigns:[campaign],handoverPlans:[{...plan,tenant:client.tenant,client:client.id,vat:{completed:false}}]};
++ assert.deepEqual(verifiedVatShortcut(data,client),{planId:plan.id});
++ assert.deepEqual(verifiedVatShortcut({...data,handoverPlans:[...data.handoverPlans,
++  {...data.handoverPlans[0],id:'autre-plan'}]},client),{planId:null});
++ assert.equal(verifiedVatShortcut({...data,demo:true},client),null);
++ assert.equal(verifiedVatShortcut({...data,user:{...data.user,access:[]}},client),null);
++ assert.equal(verifiedVatShortcut({...data,campaigns:[{...campaign,status:'clôturée'}]},client),null);
++});

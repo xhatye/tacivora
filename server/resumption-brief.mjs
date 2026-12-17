@@ -1,4 +1,5 @@
 import {checkAccess,fail} from './cloud-store.mjs';
+import {vatHandoffContext} from './vat-handoff-context.mjs';
 import {callGatewayText} from './grounded-ai.mjs';
 import {callDirectGemini,usesDirectGemini} from './gemini-provider.mjs';
 
@@ -75,7 +76,13 @@ export async function rankResumptionBrief({facts,modelId},generate=usesDirectGem
  return order;
 }
 
-export function registerResumptionBrief(app,{tenantWork,enable=resumptionBriefEnabled,requireAi,reserve,rank=rankResumptionBrief}){
+export function registerResumptionBrief(app,{tenantWork,enable=resumptionBriefEnabled,requireAi,requireContext,reserve,rank=rankResumptionBrief}){
+ app.get('/api/clients/:id/resumption-brief',async(req,res)=>{
+  const {campaignId,planId}=req.query??{};
+  res.set('Cache-Control','private, no-store');
+  return res.json(await tenantWork(req.accountId,async(_db,store,user)=>vatHandoffContext(store,user,
+   {clientId:req.params.id,campaignId,planId},requireContext)));
+ });
  app.post('/api/clients/:id/resumption-brief',async(req,res)=>{
   const {campaignId,planId,processingConsent}=req.body??{};
   if(!recordID(campaignId)||!recordID(planId)||!recordID(req.params.id))fail('Choisissez précisément la reprise TVA.',400);

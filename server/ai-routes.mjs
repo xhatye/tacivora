@@ -62,6 +62,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   return dossier?true:state;
  }});
  registerResumptionBrief(app,{tenantWork,reserve:(db,tenant)=>reserve(db,tenant,budgetNamespace),
+  requireContext:(store,user,dossier)=>requireDossierFeatures(store,user,dossier,realCabinetAllowed),
   requireAi:async(store,user,dossier)=>{
    await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
    const state=await requireEnabled(store,user,realCabinetAllowed,dossier);
