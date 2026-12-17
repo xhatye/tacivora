@@ -7,6 +7,7 @@ import {activeAiModels,isAiModel,PROMPT_VERSION,hash,boundContext,validateDraft,
 import {organizeWithModel} from './instruction-ai.mjs';
 import {answerWithContext,contextRefs} from './context-chat.mjs';
 import {planAgent} from './agent-planner.mjs';
+import {parseChatAttachmentPreview,previewContextFromExcerpts,readChatAttachmentAnswer} from '../shared/chat-attachment-preview.mjs';
 import {requireCurrentConversationHandoverEvidence} from '../shared/conversation-handover.mjs';
 import {checkHandoverProposalRequest,requireApprovedHandoverNote,handoverActionExcerpts,narrowHandoverActionProposal} from '../shared/guided-handover-actions.mjs';
 import {registerOntologyRoutes} from './ontology-routes.mjs';
@@ -110,6 +111,29 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
    if(hash(JSON.stringify(await prepare(store,user)))!==hash(JSON.stringify(ctx)))fail('La note ou les droits ont changé. Relancez la proposition.',409);
   });
   res.json(narrowHandoverActionProposal(proposed,ctx.items));
+ });
+ app.post('/api/clients/:id/chat-attachment-preview',async(req,res)=>{
+  const input=parseChatAttachmentPreview(req.body),client=req.params.id;
+  const authorize=async(store,user)=>{
+   requireRole(user,['admin','manager','contributor']);
+   const dossier=await checkAccess(store,user,client);
+   if(['archived','archivé','archivée'].includes(String(dossier.status??'').toLowerCase()))fail('Ce dossier n’est plus disponible.',404);
+   await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
+   const modelId=(await requireEnabled(store,user,realCabinetAllowed,dossier)).model;
+   return {modelId,actor:user.id,tenant:user.tenant,version:dossier.version};
+  };
+  const authorized=await tenantWork(req.accountId,async(db,store,user)=>{
+   const next=await authorize(store,user);
+   await reserve(db,user.tenant,budgetNamespace,store);
+   return next;
+  });
+  let result;
+  try{result=await contextModel({question:input.question,items:previewContextFromExcerpts(input.excerpts),editable:false,modelId:authorized.modelId});}
+  catch{fail('La lecture des extraits est indisponible. Rien n’a été enregistré dans le dossier.',503);}
+  await tenantWork(req.accountId,async(_db,store,user)=>{
+   if(hash(JSON.stringify(await authorize(store,user)))!==hash(JSON.stringify(authorized)))fail('Le dossier ou vos droits ont changé. Relancez la lecture.',409);
+  });
+  res.json(readChatAttachmentAnswer(result,input.excerpts));
  });
  app.post('/api/chat/context',async(req,res)=>{
   const question=text(req.body?.question,1000),refs=contextRefs(req.body?.context);
