@@ -5,6 +5,8 @@ const root = new URL('../', import.meta.url);
 const edge = new URL('artifacts/supabase-edge/supabase/functions/tacivora-api/', root);
 const lock = JSON.parse(await readFile(new URL('package-lock.json', root), 'utf8'));
 const ca = await readFile(new URL('server/certs/supabase-ca.crt', root), 'utf8');
+const resumptionBriefProfile = process.env.TACIVORA_RESUMPTION_AI_PROFILE ?? 'off';
+if (!['off','opt-in'].includes(resumptionBriefProfile)) throw new Error('Invalid brief deployment profile.');
 const result = await build({
   entryPoints: ['server/supabase-edge.mjs'],
   absWorkingDir: import.meta.dirname + '/..',
@@ -15,7 +17,10 @@ const result = await build({
   target: 'es2024',
   format: 'esm',
   banner: {js: 'import { Buffer } from "node:buffer";'},
-  define: {'process.env.TACIVORA_POSTGRES_CA': JSON.stringify(ca)},
+  define: {
+    'process.env.TACIVORA_POSTGRES_CA': JSON.stringify(ca),
+    __TACIVORA_RESUMPTION_AI_RELEASE__: JSON.stringify(resumptionBriefProfile === 'opt-in'),
+  },
   plugins: [{
     name: 'exclude-unavailable-host-integrations',
     setup(plugin) {

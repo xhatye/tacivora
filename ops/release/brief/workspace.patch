@@ -1,0 +1,678 @@
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -6,6 +6,7 @@
+ import DictationField from './DictationField';
+ import {canDictate} from './VoiceInput';
+ import HandoverPanel from './HandoverPanel';
++import RepriseBriefCard from './RepriseBriefCard';
+ import SourceWorkspace from './SourceWorkspace';
+ import {Badge, Button, Progress, dateFr, moveBetweenTabs} from './ui';
+ import {WorkspaceIconPicker} from './WorkspaceIcons';
+@@ -160,6 +161,7 @@
+     <div className="dossier-body" role="tabpanel" id={id+'-panel'} aria-labelledby={id+'-'+tab}>
+       {tab==='ontology'&&<Suspense fallback={<p role="status">Chargement des relations…</p>}><DossierRelations data={data} clientId={client.id} onCard={onCard} onSource={onSource} onSteps={()=>openTab('checklist')} onSummary={()=>openTab('summary')} mutate={mutate}/></Suspense>}
+       {tab==='summary'&&<div className="dossier-overview">
++        <RepriseBriefCard data={data} client={client} onLocateEvidence={kind => openTab(kind==='card'?'cards':'sources')}/>
+         <section className="dossier-surface dossier-priority" aria-labelledby={id+'-priority'}>
+           <div className="dossier-section-heading">
+             <h2 id={id+'-priority'}>À reprendre</h2>
+--- a/src/VatDesk.tsx
++++ b/src/VatDesk.tsx
+@@ -11,6 +11,8 @@
+ import DictationField from './DictationField';
+ import {canDictate} from './VoiceInput';
+ import PilotControls from './PilotControls';
++import RepriseBriefCard from './RepriseBriefCard';
++import RepriseBriefAi from './RepriseBriefAi';
+ import type {Card, HandoverPlan, State, Task} from './types';
+ import {Button, Modal} from './ui';
+ import {portfolioRows, vatCardExcerpt, vatMissingDetails, vatSourceCard, vatStatus} from './workbench-model';
+@@ -384,6 +386,10 @@
+                 {chosen.vat.watchPoint && <div><dt>Point de vigilance</dt><dd>{chosen.vat.watchPoint}</dd></div>}
+               </dl>
+ 
++              <RepriseBriefCard data={data} client={active.client} planId={chosen.id}
++                onLocateEvidence={exercise ? undefined : kind => onOpen(active.client.id, kind==='card'?'cards':'sources')}/>
++              {!exercise&&<RepriseBriefAi data={data} client={active.client} plan={chosen}/> }
++
+               {incomplete(active) && <div className="vd-missing"><strong>À vérifier avant la reprise</strong>
+                 <ul>{vatMissingDetails(chosen,linkedCard).map(item => <li key={item}>{item}</li>)}</ul></div>}
+ 
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -5,7 +5,7 @@
+ export type User={id:string;name:string;email?:string;role:Role;initials:string;tenant?:string;access?:string[];version?:number};
+ export type Client=RecordBase&{name:string;initials:string;sector:string;legal:string;owner:string;status:string;reference:string;dataScope?:'fictional'|'real'};
+ export type Campaign=RecordBase&{name:string;description:string;clientIds:string[];contributorId:string;readerId:string;validatorId:string;due:string;status:string;teamPending?:boolean};
+-export type Card=RecordBase&{title:string;category:string;content:string;richContent?:RichCardNode|null;status:string;authorId:string;author:string;validator?:string;validatorId?:string;sourceIds:string[];reviewDue?:string;publishedAt?:string;invalidated?:boolean;generated?:boolean;engine?:string;model?:string;evidence?:{id:string;quote:string}[]};
++export type Card=RecordBase&{title:string;category:string;content:string;richContent?:RichCardNode|null;status:string;authorId:string;author:string;validator?:string;validatorId?:string;sourceIds:string[];sourceVersions?:Record<string,number>;reviewDue?:string;publishedAt?:string;invalidated?:boolean;generated?:boolean;engine?:string;model?:string;evidence?:{id:string;quote:string}[]};
+ export type Source=RecordBase&{name:string;type:string;status:string;text?:string;deleted?:boolean;authorId?:string};
+ export type SourcePassage=RecordBase&{sourceId:string;sourceVersion:number;start:number;end:number;tags:string[];theme?:string|null;note:string;authorId:string;author:string;sourceName:string;current:boolean;excerpt:string|null};
+ export type Interview=RecordBase&{authorId:string;answers:Record<string,string>;followupAnswers?:Record<string,string>;templateId?:string;templateVersion?:number};
+--- /dev/null
++++ b/src/RepriseBriefCard.tsx
+@@ -0,0 +1,96 @@
++import {useId} from 'react';
++import {ArrowRight, ClipboardList} from 'lucide-react';
++import {deadlineDay, formatDeadline} from './dashboard-model';
++import {buildRepriseBrief, type BriefReference, type RepriseBrief} from './reprise-brief-model';
++import type {Client, State} from './types';
++import './reprise-brief.css';
++
++type Props = {
++  data: State;
++  client: Client;
++  planId?: string;
++  onLocateEvidence?: (kind: BriefReference['kind']) => void;
++};
++type Item = RepriseBrief['priorities'][number];
++const limit = 3;
++
++function availableEvidence(data: State, client: Client, ref: BriefReference) {
++  const validCards = data.cards.filter(card => card.client === client.id
++    && card.tenant === client.tenant && card.status === 'published' && !card.invalidated);
++  if (ref.kind === 'card') {
++    return validCards.find(card => card.id === ref.id && card.version === ref.version)?.title;
++  }
++  if (data.user.role === 'reader' && !validCards.some(card => card.sourceIds.includes(ref.id) && card.sourceVersions?.[ref.id] === ref.version)) return;
++  return data.sources.find(source => source.client === client.id && source.tenant === client.tenant
++    && source.id === ref.id && source.version === ref.version && source.status === 'ready'
++    && !source.deleted)?.name;
++}
++
++export default function RepriseBriefCard({data, client, planId, onLocateEvidence}: Props) {
++  const id = useId();
++  const brief = buildRepriseBrief(data, {clientId: client.id, planId});
++  if (!brief) return null;
++
++  function renderItems(items: Item[], empty: string, recent = false) {
++    if (!items.length) return <p className="dossier-brief-empty">{empty}</p>;
++    return <ul className="dossier-brief-list">{items.slice(0, limit).map(item => {
++      const day = deadlineDay(recent ? item.updated : item.due);
++      const overdue = !recent && item.status === 'overdue';
++      const refs = item.evidence.flatMap(ref => {
++        const name = availableEvidence(data, client, ref);
++        return name ? [{ref, name}] : [];
++      }).slice(0, 2);
++      return <li key={item.kind + ':' + item.id}>
++        <strong>{item.title}</strong>
++        {item.detail && item.detail !== item.title && <p>{item.detail}</p>}
++        {(item.owner || day || overdue) && <div className="dossier-brief-meta">
++          {item.owner && <span>{item.owner}</span>}
++          {day && <time dateTime={day} className={overdue ? 'dossier-brief-overdue' : undefined}>
++            {recent ? 'Le ' : overdue ? 'En retard depuis le ' : 'Échéance : '}{formatDeadline(day)}
++          </time>}
++          {overdue && !day && <span className="dossier-brief-overdue">En retard</span>}
++        </div>}
++        {!!refs.length && <ul className="dossier-brief-evidence" aria-label="Justificatifs">
++          {refs.map(({ref, name}) => {
++            const tab = ref.kind === 'source' ? 'Documents' : 'Consignes';
++            return <li key={ref.kind + ':' + ref.id + ':' + ref.version}>
++              <span>{name}</span>
++              {onLocateEvidence && <button type="button" className="dossier-link" aria-label={'Voir dans ' + tab + ' : ' + name}
++                  onClick={() => { if (availableEvidence(data, client, ref)) onLocateEvidence(ref.kind); }}>
++                Voir dans {tab}<ArrowRight size={13} aria-hidden="true"/>
++              </button>}
++            </li>;
++          })}
++        </ul>}
++      </li>;
++    })}</ul>;
++  }
++
++  const priorities = brief.priorities.filter(item => !item.blocked);
++  const blockers = brief.priorities.filter(item => item.blocked);
++  return <section className="dossier-surface dossier-brief" aria-labelledby={id}>
++    <div className="dossier-brief-heading">
++      <div>
++        <h2 id={id}><ClipboardList size={17} aria-hidden="true"/>Brief de reprise</h2>
++        <p>{brief.plan
++          ? 'Passation TVA · ' + (brief.plan.period || 'Période à préciser')
++          : 'Les points à retenir dans ce dossier, sans rien modifier.'}</p>
++      </div>
++      <span className="dossier-brief-label">Lecture seule</span>
++    </div>
++    <div className="dossier-brief-grid">
++      <div>
++        <h3>Priorités</h3>
++        {renderItems(priorities, 'Aucune priorité ouverte.')}
++      </div>
++      {brief.plan && <div>
++        <h3>Blocages</h3>
++        {renderItems(blockers, 'Aucun blocage signalé pour cette passation.')}
++      </div>}
++      <div>
++        <h3>Changements récents</h3>
++        {renderItems(brief.recent, 'Aucune mise à jour récente à afficher.', true)}
++      </div>
++    </div>
++  </section>;
++}
+--- /dev/null
++++ b/src/reprise-brief.css
+@@ -0,0 +1,73 @@
++.dossier-surface.dossier-brief {
++  --brief-padding: var(--dossier-padding, 12px);
++  grid-column: 1 / -1;
++  border: 1px solid var(--ui-border);
++  border-top: 2px solid var(--ui-accent);
++  border-radius: var(--dossier-radius, 12px);
++  background: var(--ui-surface);
++  min-width: 0;
++  overflow-wrap: anywhere;
++}
++.dossier-brief-heading {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  flex-wrap: wrap;
++  gap: 6px 12px;
++  padding: 12px var(--brief-padding);
++}
++.dossier-brief .dossier-brief-heading h2 {
++  display: flex;
++  align-items: center;
++  gap: 8px;
++  margin: 0;
++  color: var(--ui-text);
++  font-size: 17px;
++  line-height: 1.25;
++}
++.dossier-brief-heading svg { color: var(--ui-accent); }
++.dossier-brief .dossier-brief-heading p { margin: 4px 0 0; color: var(--ui-secondary); font-size: 13px; }
++.dossier-brief-label {
++  display: inline-flex;
++  padding: 3px 8px;
++  border: 1px solid var(--ui-border);
++  border-radius: 999px;
++  background: var(--ui-quiet);
++  color: var(--ui-secondary);
++  font-size: 12px;
++}
++.dossier-brief-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
++  gap: 12px;
++  padding: 0 var(--brief-padding) var(--brief-padding);
++}
++.dossier-brief-grid > div {
++  min-width: 0;
++  padding: 10px 12px;
++  border: 1px solid var(--ui-rule);
++  border-radius: 8px;
++  background: var(--ui-quiet);
++}
++.dossier-brief .dossier-brief-grid h3 { margin: 0; color: var(--ui-text); font-size: 13px; font-weight: 650; }
++.dossier-brief .dossier-brief-grid p { margin: 4px 0 0; color: var(--ui-secondary); font-size: 13px; }
++.dossier-brief :is(.dossier-brief-list, .dossier-brief-evidence) { margin: 0; padding: 0; list-style: none; }
++.dossier-brief-list > li { padding-top: 8px; }
++.dossier-brief-list > li + li { margin-top: 8px; border-top: 1px solid var(--ui-rule); }
++.dossier-brief-list strong { color: var(--ui-text); font-size: 14px; font-weight: 650; }
++.dossier-brief-meta {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 3px 8px;
++  margin-top: 4px;
++  color: var(--ui-secondary);
++  font-size: 12px;
++}
++.dossier-brief-meta .dossier-brief-overdue { color: var(--ui-warning); font-weight: 650; }
++.dossier-brief .dossier-brief-evidence { margin-top: 4px; color: var(--ui-secondary); font-size: 12px; }
++.dossier-brief-evidence > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
++.dossier-brief-evidence .dossier-link { min-height: 36px; font-size: 12px; }
++@media (max-width: 760px) {
++  .dossier-brief-grid { gap: 8px; }
++  .dossier-brief-evidence .dossier-link { min-height: 44px; }
++}
+--- /dev/null
++++ b/src/reprise-brief-model.ts
+@@ -0,0 +1,175 @@
++import {deadlineDay} from './dashboard-model.ts';
++import type {RecordBase, State, Task} from './types.ts';
++import {coverMatchesPlan, matchesFollowUpTask} from './vat-followup-ui.ts';
++import {coverIsActive, parisToday, validPortfolioDate} from './vat-portfolio.ts';
++
++export type BriefReference = {kind: 'source' | 'card'; id: string; version: number; title: string};
++export type BriefStatus = 'overdue' | 'upcoming' | 'blocked' | 'open' | 'done' | 'recorded';
++export type BriefItem = {
++  id: string;
++  kind: 'task' | 'point' | 'plan' | 'check' | 'journal' | 'card';
++  title: string;
++  owner: string | null;
++  due: string | null;
++  status: BriefStatus;
++  blocked: boolean;
++  detail: string | null;
++  updated: string | null;
++  evidence: BriefReference[];
++};
++export type RepriseBrief = {
++  clientId: string;
++  plan: {id: string; campaignId: string; period: string | null} | null;
++  priorities: BriefItem[];
++  recent: BriefItem[];
++};
++
++type BriefState = Pick<State, 'user' | 'tenant' | 'clients' | 'campaigns' | 'members' | 'tasks' | 'points' | 'cards' | 'sources' | 'handoverPlans' | 'vatCovers'>;
++type Selection = {clientId: string; planId?: string};
++
++const text = (value: string | null | undefined) => typeof value === 'string' && value.trim() || null;
++const archived = (status: string) => ['archived', 'archivé', 'archivée'].includes(status.toLowerCase());
++const openCampaigns = new Set(['collecte', 'revue', 'prête']);
++const timestamp = (value?: string | null) =>
++  typeof value === 'string' && deadlineDay(value) && Number.isFinite(Date.parse(value)) ? value : null;
++const versioned = (version: number) => Number.isSafeInteger(version) && version > 0;
++const uniq = <T>(items: readonly T[], pred: (item: T) => boolean): T | undefined => {
++  const matches = items.filter(pred);
++  return matches.length === 1 ? matches[0] : undefined;
++};
++const rank: Record<BriefStatus, number> = {overdue: 0, upcoming: 1, blocked: 2, open: 3, done: 4, recorded: 5};
++const collator = new Intl.Collator('fr', {sensitivity: 'base'});
++const byTitle = (a: BriefItem, b: BriefItem) => collator.compare(a.title, b.title) || collator.compare(a.id, b.id);
++const byPriority = (a: BriefItem, b: BriefItem) => rank[a.status] - rank[b.status]
++  || (a.due ?? '9999-99-99').localeCompare(b.due ?? '9999-99-99') || byTitle(a, b);
++const byDate = (a: BriefItem, b: BriefItem) => ((b.updated ? Date.parse(b.updated) : 0) - (a.updated ? Date.parse(a.updated) : 0)) || byTitle(a, b);
++
++export function buildRepriseBrief(data: BriefState, selection: Selection, asOf = parisToday()): RepriseBrief | null {
++  const client = uniq(data.clients, row => row.id === selection.clientId);
++  if (!client || archived(client.status) || (data.tenant.id && client.tenant !== data.tenant.id)
++    || (data.user.tenant && client.tenant !== data.user.tenant)
++    || (data.user.role !== 'admin' && data.user.access && !data.user.access.includes(client.id))) return null;
++
++  const day = validPortfolioDate(asOf) ? asOf : parisToday();
++  const inDossier = (row: Pick<RecordBase, 'tenant' | 'client'>) => row.tenant === client.tenant && row.client === client.id;
++  const plans = (data.handoverPlans ?? []).filter(inDossier);
++  const plan = selection.planId === undefined ? undefined : uniq(plans, row => row.id === selection.planId);
++  const campaign = plan && uniq(data.campaigns, row => row.id === plan.campaignId && row.tenant === client.tenant && row.clientIds.includes(client.id));
++  // An explicit selection must resolve. Never substitute another plan or fall back to dossier-wide rows.
++  if (selection.planId !== undefined && (!plan || !campaign || !openCampaigns.has(campaign.status))) return null;
++
++  const scopedCovers = plan?.vat ? (data.vatCovers ?? []).filter(cover => coverMatchesPlan(cover, plan)) : [];
++  const covers = scopedCovers.filter(cover => uniq(scopedCovers, value => value.id === cover.id));
++  const active = covers.filter(cover => validPortfolioDate(cover.start) && validPortfolioDate(cover.end) && coverIsActive(cover, day));
++  const ownerName = (id: string) => {
++    const member = id === data.user.id ? data.user : uniq(data.members, value => value.id === id);
++    if (!member || (member.tenant && member.tenant !== client.tenant)) return null;
++    // Some views only project cabinet-wide member names. A name alone does not establish access to this dossier.
++    return member.role === 'admin' || member.access?.includes(client.id) ? text(member.name) : null;
++  };
++  const status = (due: string | null, blocked = false): BriefStatus =>
++    due && due < day ? 'overdue' : due ? 'upcoming' : blocked ? 'blocked' : 'open';
++  const date = (value?: string | null) => timestamp(value) ? deadlineDay(value) : null;
++
++  // Keep the displayed target both visible and current. Do not copy quotes, snapshots, or a stale reference.
++  const cards = data.cards.filter(card => inDossier(card) && card.status === 'published' && !card.invalidated);
++  const sources = data.sources.filter(source => inDossier(source) && !source.deleted && source.status === 'ready');
++  const currentEvidence = (reference: Task['evidence']): BriefReference[] => {
++    if (!reference || !versioned(reference.version)) return [];
++    if (reference.kind === 'source') {
++      const row = uniq(sources, value => value.id === reference.id);
++      if (!row || row.version !== reference.version || !text(row.name)) return [];
++      if (data.user.role === 'reader' && !cards.some(card => {
++        const versions = (card as typeof card & {sourceVersions?: Record<string, number>}).sourceVersions;
++        return versioned(card.version) && !!uniq(cards, value => value.id === card.id)
++          && card.sourceIds?.includes(row.id) && versions && Object.hasOwn(versions, row.id) && versions[row.id] === row.version;
++      })) return [];
++      return [{kind: 'source', id: row.id, version: row.version, title: row.name}];
++    } else if (reference.kind === 'card') {
++      const row = uniq(cards, value => value.id === reference.id);
++      if (row && row.version === reference.version && text(row.title)) {
++        return [{kind: 'card', id: row.id, version: row.version, title: row.title}];
++      }
++    }
++    return [];
++  };
++
++  const priorities: BriefItem[] = [];
++  const recent: BriefItem[] = [];
++  const dossierTasks = data.tasks.filter(inDossier);
++  for (const task of dossierTasks) {
++    if (!plan) {
++      // Dossier-level brief has no selected period; period-linked records do not belong here.
++      if (task.campaignId || task.vatFollowUp) continue;
++    } else {
++      if (task.campaignId !== plan.campaignId) continue;
++      if (task.vatFollowUp) {
++        const cover = uniq(covers, value => value.id === task.vatFollowUp?.coverId);
++        const entry = cover && uniq(cover.entries, value => value.id === task.vatFollowUp?.entryId);
++        if (!cover || !entry || !matchesFollowUpTask(task, cover, entry)) continue;
++      } else if (plans.some(other => other !== plan && other.campaignId === plan.campaignId)) continue;
++    }
++    const title = text(task.title);
++    if (!title) continue;
++    const due = date(task.due);
++    const item: BriefItem = {
++      id: 'task:' + task.id, kind: 'task', title, owner: ownerName(task.ownerId), due,
++      status: task.done ? 'done' : status(due), blocked: false,
++      detail: null, updated: timestamp(task.updated) ?? timestamp(task.created),
++      evidence: currentEvidence(task.evidence),
++    };
++    if (task.done) recent.push(item);
++    else if (!plan?.vat?.completed) priorities.push(item);
++  }
++
++  if (!plan) {
++    for (const point of data.points.filter(inDossier)) {
++      const title = text(point.title);
++      if (point.status !== 'open' || !title) continue;
++      const due = date(point.due);
++      priorities.push({id: 'point:' + point.id, kind: 'point', title, owner: text(point.owner), due,
++        blocked: false, status: status(due), detail: null, updated: timestamp(point.updated), evidence: []});
++    }
++    for (const card of cards) {
++      const title = text(card.title);
++      if (title && versioned(card.version) && uniq(cards, row => row.id === card.id)) {
++        recent.push({id: 'card:' + card.id, kind: 'card', title, owner: null, due: null,
++          blocked: false, status: 'recorded', detail: null,
++          updated: timestamp(card.updated) ?? timestamp(card.publishedAt),
++          evidence: [{kind: 'card', id: card.id, version: card.version, title}]});
++      }
++    }
++  } else {
++    const due = date(plan.vat ? plan.vat.deadline : plan.due);
++    const blocker = text(plan.blocker);
++    // A recall of the saved plan is not a diff. The last-check and journal timestamps are actual recorded fields.
++    const action = text(plan.nextAction);
++    const owner = active.length > 1 ? null : ownerName(active[0]?.replacementId ?? plan.ownerId);
++    if ((action || blocker || due) && !plan.vat?.completed) {
++      priorities.push({id: 'plan:' + plan.id, kind: 'plan', title: action ?? 'Prochaine action à préciser', owner, due,
++        blocked: !!blocker, status: status(due, !!blocker), detail: blocker, updated: timestamp(plan.updated), evidence: []});
++    }
++    const check = text(plan.vat?.lastCheck);
++    if (check) recent.push({id: 'check:' + plan.id, kind: 'check', title: 'Dernier contrôle TVA', owner: null,
++      due: null, blocked: false, status: 'recorded', detail: check, updated: date(plan.vat?.lastCheckDate), evidence: []});
++    for (const cover of covers) {
++      const returned = date(cover.returnedAt);
++      for (const entry of cover.entries) {
++        const title = text(entry.text);
++        if (!title || !uniq(cover.entries, value => value.id === entry.id)) continue;
++        const item: BriefItem = {id: 'journal:' + cover.id + ':' + entry.id, kind: 'journal', title,
++          owner: text(entry.author), due: null, blocked: false, status: entry.done ? 'done' : 'recorded',
++          detail: null, updated: timestamp(entry.at), evidence: []};
++        recent.push(item);
++        // After the confirmed return this is open work, unless the exact entry already has a follow-up task.
++        if (!plan.vat?.completed && entry.done === false && returned && validPortfolioDate(cover.start)
++          && returned >= cover.start && returned <= day && !dossierTasks.some(task => matchesFollowUpTask(task, cover, entry))) {
++          priorities.push({...item, owner: null, status: 'open', detail: 'Point non traité au retour'});
++        }
++      }
++    }
++  }
++
++  return {clientId: client.id, plan: plan ? {id: plan.id, campaignId: plan.campaignId, period: text(plan.vat?.period)} : null,
++    priorities: priorities.sort(byPriority), recent: recent.sort(byDate)};
++}
+--- /dev/null
++++ b/src/RepriseBriefAi.tsx
+@@ -0,0 +1,108 @@
++import {useId, useRef, useState} from 'react';
++import {api} from './api';
++import {formatDeadline} from './dashboard-model';
++import {canUseDossierAi} from './feature-access';
++import type {Client, HandoverPlan, State} from './types';
++import {coverMatchesPlan, matchesFollowUpTask} from './vat-followup-ui';
++import './reprise-brief.css';
++
++type Props = {data: State; client: Client; plan: HandoverPlan};
++type Kind = 'blocker' | 'deadline' | 'missing-documents' | 'task' | 'journal' | 'next-action';
++type Ref = {kind: Kind; id: string; version: number; entryId?: string};
++const kinds = new Set(['blocker','deadline','missing-documents','task','journal','next-action']);
++const open = new Set(['collecte','revue','prête']);
++const pick = <T,>(rows:T[], predicate:(row:T)=>boolean) => {
++  const match=rows.filter(predicate);
++  return match.length===1 ? match[0] : undefined;
++};
++const text = (value:string|null|undefined) => value?.trim() || null;
++
++function labelFor(data:State, client:Client, plan:HandoverPlan, ref:Ref):string|null {
++  const inside = (row:{tenant:string;client:string|null;campaignId?:string}) =>
++    row.tenant===client.tenant && row.client===client.id && row.campaignId===plan.campaignId;
++  if (ref.kind==='task') {
++    const row=pick(data.tasks, t=>inside(t)&&t.id===ref.id&&t.version===ref.version&&!t.done);
++    if (!row) return null;
++    if (row.vatFollowUp) {
++      const cover=pick(data.vatCovers??[], c=>coverMatchesPlan(c,plan)&&c.id===row.vatFollowUp?.coverId);
++      const entry=cover&&pick(cover.entries,e=>e.id===row.vatFollowUp?.entryId);
++      if(!cover||!entry||!matchesFollowUpTask(row,cover,entry)) return null;
++    } else if((data.handoverPlans??[]).some(p=>inside(p)&&p.id!==plan.id)) return null;
++    return text(row.title);
++  }
++  if (ref.kind==='journal') {
++    const cover=pick(data.vatCovers??[],c=>coverMatchesPlan(c,plan)&&c.id===ref.id&&c.version===ref.version);
++    const entry=cover&&pick(cover.entries,e=>e.id===ref.entryId&&!e.done);
++    if(!cover||!entry||data.tasks.some(t=>matchesFollowUpTask(t,cover,entry))) return null;
++    return text(entry.text);
++  }
++  if (ref.id!==plan.id || ref.version!==plan.version || !plan.vat || plan.vat.completed) return null;
++  switch(ref.kind) {
++    case 'blocker': return text(plan.blocker);
++    case 'deadline': return plan.vat.deadline ? 'Échéance TVA : '+formatDeadline(plan.vat.deadline) : null;
++    case 'missing-documents': return plan.vat.documentStatus!=='received' ? text(plan.vat.missingDocuments) : null;
++    case 'next-action': return text(plan.nextAction);
++  }
++}
++
++function validResponse(value:unknown):Ref[]|null {
++  if (!value || typeof value!=='object' || !('engine' in value) || !('order' in value) ||
++      !Array.isArray(value.order) || !['ai','none'].includes(String(value.engine)) ||
++      value.order.length>5 || (value.engine==='none')!==(!value.order.length)) return null;
++  const seen=new Set<string>();
++  for (const row of value.order) {
++    if (!row || typeof row!=='object' || !kinds.has(row.kind) || typeof row.id!=='string' ||
++      !Number.isSafeInteger(row.version) || row.version<1 ||
++      (row.kind==='journal'?typeof row.entryId!=='string':row.entryId!==undefined)) return null;
++    const id=JSON.stringify([row.kind,row.id,row.entryId??null]);
++    if (seen.has(id)) return null;
++    seen.add(id);
++  }
++  return value.order as Ref[];
++}
++
++export default function RepriseBriefAi({data, client, plan}:Props){
++  const ai=data.ai as (State['ai'] & {resumptionBriefEnabled?:boolean})|undefined;
++  const campaign=pick(data.campaigns,c=>c.id===plan.campaignId&&c.tenant===client.tenant&&c.clientIds.includes(client.id));
++  const visible=pick(data.handoverPlans??[],p=>p.id===plan.id&&p.client===client.id&&p.tenant===client.tenant&&p.version===plan.version);
++  if(data.demo||!ai?.resumptionBriefEnabled||!canUseDossierAi(data,client)||!visible||
++    !campaign||!open.has(campaign.status.toLowerCase())||!plan.vat||plan.vat.completed) return null;
++  return <EnabledBriefAi key={JSON.stringify([data.user.id,client.tenant,client.id,plan.id,plan.version])}
++    data={data} client={client} plan={plan}/>;
++}
++
++function EnabledBriefAi({data,client,plan}:Props){
++  const help=useId();
++  const busy=useRef(false);
++  const [pending,setPending]=useState(false);
++  const [result,setResult]=useState<Ref[]|null>(null);
++  const [error,setError]=useState(false);
++  const labels=result?.map(row=>labelFor(data,client,plan,row));
++  const current=labels?.every(Boolean);
++  async function rank(){
++    if(busy.current) return;
++    busy.current=true;
++    setPending(true);setError(false);setResult(null);
++    try{
++      const answer=await api<unknown>('/clients/'+encodeURIComponent(client.id)+'/resumption-brief','POST',
++        {campaignId:plan.campaignId,planId:plan.id,processingConsent:true});
++      const items=validResponse(answer);
++      if(!items) throw Error('Invalid brief');
++      setResult(items);
++    }catch{setError(true);}
++    finally{busy.current=false;setPending(false);}
++  }
++  return <section className="dossier-surface dossier-brief dossier-brief-ai" aria-label="Classement IA du brief">
++    <strong>Classement des priorités avec l’IA</strong>
++    <p id={help}>Seules les catégories et l’urgence des points sont envoyées à l’IA, pas les noms, textes ou justificatifs. Le dossier ne change pas.</p>
++    <button type="button" className="dossier-link" aria-describedby={help} disabled={pending} onClick={()=>void rank()}>
++      {pending?'Classement en cours…':'Classer avec l’IA'}
++    </button>
++    {error&&<p role="status">Le classement IA est indisponible. Le brief reste consultable.</p>}
++    {!!result?.length && !current&&<p role="status">La reprise a changé. Relancez le classement pour actualiser les priorités.</p>}
++    {result?.length===0&&<p role="status">Rien à classer pour cette reprise.</p>}
++    {!!result?.length && current&&<ol className="dossier-brief-list" aria-label="Ordre suggéré par l’IA">
++      {labels?.map((label,i)=><li key={JSON.stringify(result[i])}>{label}</li>)}
++    </ol>}
++  </section>;
++}
+--- /dev/null
++++ b/tests/reprise-brief-model.test.mjs
+@@ -0,0 +1,160 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {buildRepriseBrief} from '../src/reprise-brief-model.ts';
++
++const today = '2026-01-15';
++const stamp = '2026-01-10T09:00:00Z';
++const dossier = 'dossier-fictif';
++const tenant = 'cabinet-fictif';
++const base = {tenant, client: dossier, version: 1, created: stamp, updated: stamp};
++const task = (id, fields = {}) => ({...base, id, title: id, done: false, ownerId: 'owner', ...fields});
++const card = (id, fields = {}) => ({...base, id, title: id, status: 'published', ...fields});
++const src = (id, fields = {}) => ({...base, id, name: id, status: 'ready', ...fields});
++const point = (id, fields = {}) => ({...base, id, title: id, owner: '', status: 'open', ...fields});
++const ref = (id, version = 1, kind = 'source') => ({kind, id, version, quote: 'Fictional raw quote must not leave the model'});
++const jan = {
++  ...base, id: 'plan-jan', campaignId: 'camp-jan', ownerId: 'owner', nextAction: 'Vérifier la TVA',
++  due: '2026-01-16', blocker: 'Avoir manquant', vat: {period: 'Janvier', deadline: '2026-01-12',
++    lastCheck: 'Pièces rapprochement vérifiées', lastCheckDate: '2026-01-11', cardId: 'unversioned'}
++};
++const feb = {...jan, id: 'plan-feb', campaignId: 'camp-feb', blocker: 'Autre période',
++  vat: {...jan.vat, period: 'Février', lastCheck: 'Contrôle d’une autre période'}};
++const campaign = (plan, fields = {}) => ({...base, id: plan.campaignId, clientIds: [dossier], status: 'collecte', ...fields});
++const cover = (plan, fields = {}) => ({...base, id: 'cover-' + plan.id, planId: plan.id, campaignId: plan.campaignId,
++  replacementId: 'replacement', start: today, end: '2026-01-17', returnedAt: null, entries: [{id: 'entry', author: 'Léa (fictive)',
++    text: 'Note ' + plan.id, at: '2026-01-12T08:30:00Z', done: false}], ...fields});
++const state = (fields = {}) => ({tenant: {id: tenant}, user: {id: 'owner', name: 'Lou (fictive)', tenant, role: 'reader', access: [dossier]},
++  clients: [{...base, id: dossier, status: 'Actif'}],
++  members: [{id: 'owner', name: 'Lou (fictive)'}, {id: 'replacement', name: 'Camille (fictive)', role:'contributor',access:[dossier]}],
++  campaigns: [campaign(jan), campaign(feb)], handoverPlans: [jan, feb], vatCovers: [cover(jan), cover(feb)],
++  tasks: [], points: [], cards: [], sources: [], ...fields});
++
++test('missing, inaccessible, archived, ambiguous and mismatched selections fail closed', () => {
++  const within = state();
++  const select = {clientId: dossier};
++  assert.equal(buildRepriseBrief(within, {clientId: 'autre'}, today), null);
++  assert.equal(buildRepriseBrief(within, {...select, planId: 'autre'}, today), null);
++  assert.equal(buildRepriseBrief({...within, user: {...within.user, access: []}}, select, today), null);
++  assert.equal(buildRepriseBrief({...within, tenant: {id:'autre-cabinet'}}, select, today), null);
++  assert.equal(buildRepriseBrief({...within, clients: [{...base, id:dossier, status:'Archivé'}]}, select, today), null);
++  assert.equal(buildRepriseBrief({...within, handoverPlans: [jan, {...jan}]}, {...select, planId: jan.id}, today), null);
++  assert.equal(buildRepriseBrief({...within, campaigns: [campaign(jan, {clientIds: ['autre']})]}, {...select, planId: jan.id}, today), null);
++  assert.equal(buildRepriseBrief({...within, campaigns: [campaign(jan, {tenant: 'autre'})]}, {...select, planId: jan.id}, today), null);
++});
++
++test('dossier brief does not pull in another dossier, tenant, TVA period or closed point', () => {
++  const general = state({
++    tasks: [task('overdue', {due:'2026-01-14'}), task('upcoming', {due:'2026-01-15'}),
++      task('wrong date', {due:'2026-02-31'}), task('closed', {done:true, updated:'2026-01-14T10:00:00Z'}),
++      task('wrong tenant', {tenant:'intrus'}), task('wrong dossier', {client:'autre'}),
++      task('linked TVA', {campaignId:jan.campaignId}), task('orphan TVA', {vatFollowUp:{planId:jan.id}})],
++    points: [point('upcoming point', {due:'2026-01-16'}), point('closed point', {status:'closed'}), point('wrong point', {client:'autre'})],
++    cards: [card('valid instruction'), card('archived', {status:'archived'}), card('invalid', {invalidated:true}), card('other', {tenant:'autre'})]
++  });
++  const result = buildRepriseBrief(general, {clientId: dossier}, today);
++  assert.equal(result.plan, null);
++  assert.deepEqual(result.priorities.map(({title,status,due})=>[title,status,due]), [
++    ['overdue','overdue','2026-01-14'], ['upcoming','upcoming','2026-01-15'],
++    ['upcoming point','upcoming','2026-01-16'], ['wrong date','open',null]
++  ]);
++  assert.equal(result.priorities.some(item=>item.blocked), false);
++  assert.deepEqual(result.recent.map(item=>item.title), ['closed','valid instruction']);
++  assert.deepEqual(buildRepriseBrief(state(), {clientId: dossier}, today), {clientId:dossier,plan:null,priorities:[],recent:[]});
++});
++
++test('active replacement and blocker belong to one exact handover; overdue ranks first and cannot hide the blocker', () => {
++  const janCover = cover(jan);
++  const specific = state({
++    tasks: [task('expiring', {campaignId:jan.campaignId, due:'2026-01-15'}),
++      task('same cover', {campaignId:jan.campaignId,vatFollowUp:{coverId:janCover.id,entryId:'entry',planId:jan.id}}),
++      task('missing entry', {campaignId:jan.campaignId,vatFollowUp:{coverId:janCover.id,entryId:'missing',planId:jan.id}}),
++      task('mismatched plan', {campaignId:jan.campaignId,vatFollowUp:{coverId:janCover.id,entryId:'entry',planId:feb.id}}),
++      task('wrong period', {campaignId:feb.campaignId}), task('dossier only')],
++    cards: [card('unversioned')],
++    vatCovers: [janCover,cover(feb),cover(jan,{id:'wrong',tenant:'autre',entries:[{id:'secret',text:'Fictional other tenant'}]})]
++  });
++  const result = buildRepriseBrief(specific, {clientId: dossier, planId: jan.id}, today);
++  assert.deepEqual(result.plan, {id:jan.id,campaignId:jan.campaignId,period:'Janvier'});
++  assert.deepEqual(result.priorities.map(item=>item.title), ['Vérifier la TVA','expiring','same cover']);
++  assert.deepEqual(result.priorities.map(item=>item.status), ['overdue','upcoming','open']);
++  assert.equal(result.priorities[0].owner, 'Camille (fictive)');
++  assert.equal(result.priorities[0].blocked, true);
++  assert.equal(result.priorities[0].detail, 'Avoir manquant');
++  assert.deepEqual(result.priorities[0].evidence, [], 'an unversioned card link cannot serve as evidence');
++  assert.deepEqual(result.recent.map(item=>item.title), ['Note plan-jan','Dernier contrôle TVA']);
++  const noDate = {...jan, vat:{...jan.vat, deadline:null}};
++  const blocked = buildRepriseBrief(state({handoverPlans:[noDate],vatCovers:[]}), {clientId:dossier, planId:jan.id}, today);
++  assert.equal(blocked.priorities[0].status, 'blocked');
++  assert.equal(blocked.priorities[0].due, null, 'generic plan due is not represented as the VAT deadline');
++  assert.equal(blocked.priorities[0].owner, 'Lou (fictive)');
++  const closed = buildRepriseBrief(state({campaigns:[campaign(jan,{status:'clôturée'})]}), {clientId:dossier,planId:jan.id}, today);
++  assert.equal(closed, null);
++  const completed = buildRepriseBrief(state({handoverPlans:[{...jan,vat:{...jan.vat,completed:true}}],
++    tasks:[task('old open task',{campaignId:jan.campaignId})]}), {clientId:dossier,planId:jan.id}, today);
++  assert.deepEqual(completed.priorities, []);
++});
++
++test('evidence must be accessible, same dossier, exact version, valid and typed', () => {
++  const input = state({
++    sources: [src('ok'),src('newer',{version:2}),src('deleted',{deleted:true}),src('withdrawn',{status:'withdrawn'}),
++      src('unverified'),src('foreign',{client:'autre'}),src('other-tenant',{tenant:'autre'}),src('ambiguous'),src('ambiguous')],
++    cards: [card('current',{sourceIds:['ok','newer'],sourceVersions:{ok:1,newer:1}}),
++      card('stale',{invalidated:true,sourceIds:['foreign','unverified'],sourceVersions:{foreign:1,unverified:1}}),
++      card('draft',{status:'draft',sourceIds:['unverified'],sourceVersions:{unverified:1}}),
++      card('untied',{sourceIds:['unverified']}),card('foreign-proof',{client:'autre',sourceIds:['unverified'],sourceVersions:{unverified:1}})],
++    tasks: [
++      ...['ok','newer','deleted','withdrawn','foreign','other-tenant','ambiguous','absent','unverified'].map(id=>task(id,{evidence:ref(id)})),
++      ...['current','stale','draft'].map(id=>task(id,{evidence:ref(id,1,'card')})),
++      task('not-versioned',{evidence:ref('ok',0)}),task('wrong-kind',{evidence:ref('ok',1,'canvas')})
++    ]
++  });
++  const result = buildRepriseBrief(input,{clientId:dossier},today);
++  assert.deepEqual(result.priorities.filter(row=>row.evidence.length).map(row=>row.evidence[0]), [
++    {kind:'card',id:'current',title:'current',version:1}, {kind:'source',id:'ok',title:'ok',version:1}
++  ]);
++  assert.doesNotMatch(JSON.stringify(result), /Fictional raw quote/);
++});
++
++test('runs read-only against frozen snapshot', () => {
++  const freeze = input => {
++    if (input && typeof input === 'object') {Object.values(input).forEach(freeze);Object.freeze(input)}
++    return input;
++  };
++  const input = freeze(state({tasks:[task('done', {done:true}),task('pending')]}));
++  const result = buildRepriseBrief(input,{clientId:dossier},today);
++  assert.equal(result.priorities.length,1);
++  assert.equal(result.recent.length,1);
++});
++
++test('member names require cabinet-level admin or proven dossier access', () => {
++  const members = [
++    {id:'replacement', name:'Not allowed name',role:'manager'},
++    {id:'expired',name:'Revoked name',role:'contributor',access:['autre dossier']},
++    {id:'admin',name:'Admin (fictive)',role:'admin',tenant},
++  ];
++  const input = state({members, tasks:[task('missing access',{ownerId:'replacement'}),task('revoked',{ownerId:'expired'}),task('admin owner',{ownerId:'admin'})]});
++  assert.deepEqual(buildRepriseBrief(input,{clientId:dossier},today).priorities.map(item=>item.owner),
++    ['Admin (fictive)',null,null]);
++  assert.equal(buildRepriseBrief(input,{clientId:dossier,planId:jan.id},today).priorities[0].owner,null);
++});
++
++test('returned journal contributes exact open points with no existing exact-scoped task', () => {
++  const returned = cover(jan,{returnedAt:'2026-01-15T08:30:00Z'});
++  const selected = {clientId:dossier,planId:jan.id};
++  const result = buildRepriseBrief(state({vatCovers:[returned,cover(feb,{returnedAt:returned.returnedAt})]}),selected,today);
++  const note = result.priorities.find(item=>item.kind==='journal');
++  assert.equal(note.title,'Note plan-jan');
++  assert.equal(note.id,'journal:cover-plan-jan:entry');
++  assert.equal(note.owner,null);
++  assert.equal(note.status,'open');
++  assert.equal(result.priorities.some(item=>item.title==='Note plan-feb'),false);
++
++  const linked = task('linked exact task',{campaignId:jan.campaignId,vatFollowUp:{coverId:returned.id,entryId:'entry',planId:jan.id}});
++  const existing = buildRepriseBrief(state({vatCovers:[returned],tasks:[linked]}),selected,today);
++  assert.equal(existing.priorities.some(item=>item.kind==='journal'),false);
++  assert.equal(existing.priorities.some(item=>item.id==='task:linked exact task'),true);
++  assert.equal(existing.recent.some(item=>item.id===note.id),true);
++
++  const completed = {...jan,vat:{...jan.vat,completed:true}};
++  assert.equal(buildRepriseBrief(state({handoverPlans:[completed],vatCovers:[returned]}),selected,today).priorities.length,0);
++});

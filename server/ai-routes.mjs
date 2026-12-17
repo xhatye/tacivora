@@ -8,6 +8,7 @@ import {organizeWithModel} from './instruction-ai.mjs';
 import {answerWithContext,contextRefs} from './context-chat.mjs';
 import {planAgent} from './agent-planner.mjs';
 import {registerOntologyRoutes} from './ontology-routes.mjs';
+import {registerResumptionBrief,resumptionBriefEnabled} from './resumption-brief.mjs';
 import {CABINET_AI_DAILY,CABINET_AI_WEEKLY,CABINET_AI_MONTHLY,aiPeriods} from './ai-usage.mjs';
 import {INSTRUCTION_LIMIT} from './generated/instruction.mjs';
 
@@ -20,6 +21,7 @@ export async function aiState(store,user,realCabinetAllowed){
  const cabinetEnabled=aiAvailable()&&settings?.enabled===true&&(settings.processor??'vercel-google')===aiProcessor();
  const trialEnabled=aiAvailable()&&trial?.enabled===true&&trial.processor===aiProcessor()&&trial.actorId===user.id&&settings?.pausedAll!==true;
  return {available:aiAvailable(),enabled:cabinetEnabled||trialEnabled,cabinetEnabled,trialEnabled,
+  resumptionBriefEnabled:resumptionBriefEnabled()&&(cabinetEnabled||trialEnabled),
   model:isAiModel(settings?.model)?settings.model:activeAiModels()[0].id,models:activeAiModels(),
   mode:realFeatures.enabled&&cabinetEnabled?'cabinet':'fictional-only',realDataEnabled:realFeatures.enabled&&cabinetEnabled,
   realDataEligible:realFeatures.eligible,realFeaturesPolicyHash:realFeatures.policyHash,realFeaturesVersion:realFeatures.version,
@@ -59,6 +61,13 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   }
   return dossier?true:state;
  }});
+ registerResumptionBrief(app,{tenantWork,reserve:(db,tenant)=>reserve(db,tenant,budgetNamespace),
+  requireAi:async(store,user,dossier)=>{
+   await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
+   const state=await requireEnabled(store,user,realCabinetAllowed,dossier);
+   if(dossier.dataScope==='real'&&!state.realDataEnabled)fail('L’IA des dossiers réels n’est pas autorisée.',403);
+   return state;
+  }});
  app.post('/api/ai/trial',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   requireRole(user,['admin','manager','contributor']);
   if(req.body.processorAcknowledged!==true||!aiAvailable())fail('Confirmez les informations de traitement pour activer vos essais IA.',409);
