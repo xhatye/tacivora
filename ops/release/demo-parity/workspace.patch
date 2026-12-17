@@ -1,0 +1,547 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -211,8 +211,9 @@
+             onAsk={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} onSource={source}
+             onNewClient={()=>canValidate(state.user)?setModal('client'):navigate('clients')} navigate={navigate} onCreate={()=>setModal('campaign')} onCard={setSelectedCard} onInterview={client=>{setInterviewCategory('context');setInterviewClient(client)}} mutate={mutate}/>}
+           {view==='campaigns'&&<CampaignWorkspace key={clientTab} initialCampaign={clientTab} data={state} onCard={setSelectedCard} onOpen={(id,tab)=>navigate('clients',id,tab)} onCreate={()=>setModal('campaign')} mutate={mutate}/>}
+-          {view==='vat'&&<VatDesk key={state.user.id+(exercise?'-exercise':'')} data={exercise&&exerciseState?exerciseState:state} view={vatView}
++          {view==='vat'&&<VatDesk key={state.user.id+(exercise?'-exercise':'')} data={exercise&&state.demo===true&&exerciseState?.demo===true&&exerciseState!==state?exerciseState:state} view={vatView}
+             update={patch=>setVatView(previous=>({...previous,...patch}))} exercise={exercise}
++            exerciseFixture={Boolean(exerciseState && exerciseState!==state && state.demo===true && exerciseState.demo===true)}
+             initialImportOpen={openVatImport}
+             onOverview={()=>navigate('campaigns')} onCard={setSelectedCard} onSource={source}
+             onOpen={(id,tab)=>navigate('clients',id,tab)} openProofOnLoad={new URLSearchParams(window.location.search).get('preuve')==='1'&&Boolean(vatView.selected)} onInterview={id=>{
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -129,6 +129,8 @@
+           <div className="dossier-meta">
+             {identity.length>0&&<p>{identity.join(' · ')}</p>}
+             <Badge status={client.status}/>
++            {data.demo===true ? <span className="dossier-brief-label">Démo publique · données fictives</span>
++              : client.dataScope==='fictional' ? <span className="dossier-brief-label">Dossier fictif · dans votre cabinet</span> : null}
+           </div>
+         </div>
+       </div>
+@@ -169,7 +171,7 @@
+               clientId:client.id,
+               text:['admin','manager'].includes(data.user.role)?'Prépare la reprise de '+client.name+' avec les tâches à effectuer et leurs sources.':'Résume les premières étapes et les contrôles de ce dossier. Cite tes sources.',
+               documents:briefCards.slice(0,4).map(card=>({id:card.id,version:card.version,kind:'card',name:card.title,text:card.content,clientId:client.id})),
+-            })}><Sparkles size={16}/>{['admin','manager'].includes(data.user.role)?'Préparer avec l’IA':'Faire un point de reprise'}</button>}
++            })}><Sparkles size={16}/>{['admin','manager'].includes(data.user.role)?'Ouvrir le chat IA':'Faire un point de reprise'}</button>}
+           </div>
+           <div className="dossier-next">
+             {nextTask
+--- a/src/VatDesk.tsx
++++ b/src/VatDesk.tsx
+@@ -43,6 +43,7 @@
+   view: VatViewState;
+   update: (patch: Partial<VatViewState>) => void;
+   exercise: boolean;
++  exerciseFixture?: boolean;
+   openProofOnLoad: boolean;
+   initialImportOpen?: boolean;
+   onOverview: () => void;
+@@ -59,7 +60,7 @@
+   all: 'Tous', priority: 'Prioritaires', incomplete: 'À compléter', review: 'À relire',
+ };
+ 
+-export default function VatDesk({data, view, update, exercise, openProofOnLoad, initialImportOpen=false, onOverview, onCard, onSource, onOpen, onInterview, onRefresh, mutate}: Props) {
++export default function VatDesk({data, view, update, exercise, exerciseFixture, openProofOnLoad, initialImportOpen=false, onOverview, onCard, onSource, onOpen, onInterview, onRefresh, mutate}: Props) {
+   const [filtersOpen,setFiltersOpen] = useState(false);
+   const actionMenu = useRef<HTMLDetailsElement>(null);
+   useEffect(() => {
+@@ -388,7 +389,7 @@
+ 
+               <RepriseBriefCard data={data} client={active.client} planId={chosen.id}
+                 onLocateEvidence={exercise ? undefined : kind => onOpen(active.client.id, kind==='card'?'cards':'sources')}/>
+-              {!exercise&&<RepriseBriefAi data={data} client={active.client} plan={chosen}/> }
++              {(!exercise || exerciseFixture === true) && <RepriseBriefAi data={data} client={active.client} plan={chosen} simulationOnly={exercise}/>}
+ 
+               {incomplete(active) && <div className="vd-missing"><strong>À vérifier avant la reprise</strong>
+                 <ul>{vatMissingDetails(chosen,linkedCard).map(item => <li key={item}>{item}</li>)}</ul></div>}
+--- a/src/RepriseBriefAi.tsx
++++ b/src/RepriseBriefAi.tsx
+@@ -1,108 +1,82 @@
+ import {useId, useRef, useState} from 'react';
+ import {api} from './api';
+-import {formatDeadline} from './dashboard-model';
+-import {canUseDossierAi} from './feature-access';
++import {briefAiMode, briefLabels, simulateRepriseBrief, validBriefResponse, type BriefAiRef} from './reprise-brief-ai-model';
+ import type {Client, HandoverPlan, State} from './types';
+-import {coverMatchesPlan, matchesFollowUpTask} from './vat-followup-ui';
+ import './reprise-brief.css';
+ 
+-type Props = {data: State; client: Client; plan: HandoverPlan};
+-type Kind = 'blocker' | 'deadline' | 'missing-documents' | 'task' | 'journal' | 'next-action';
+-type Ref = {kind: Kind; id: string; version: number; entryId?: string};
+-const kinds = new Set(['blocker','deadline','missing-documents','task','journal','next-action']);
+-const open = new Set(['collecte','revue','prête']);
+-const pick = <T,>(rows:T[], predicate:(row:T)=>boolean) => {
+-  const match=rows.filter(predicate);
+-  return match.length===1 ? match[0] : undefined;
++type Props = {data: State; client: Client; plan: HandoverPlan; simulationOnly?: boolean};
++type Scope = Omit<Props, 'simulationOnly'>;
++type PanelProps = Scope & {
++  simulation?: boolean;
++  onRank: () => void;
++  result: BriefAiRef[] | null;
++  pending?: boolean;
++  error?: boolean;
+ };
+-const text = (value:string|null|undefined) => value?.trim() || null;
+ 
+-function labelFor(data:State, client:Client, plan:HandoverPlan, ref:Ref):string|null {
+-  const inside = (row:{tenant:string;client:string|null;campaignId?:string}) =>
+-    row.tenant===client.tenant && row.client===client.id && row.campaignId===plan.campaignId;
+-  if (ref.kind==='task') {
+-    const row=pick(data.tasks, t=>inside(t)&&t.id===ref.id&&t.version===ref.version&&!t.done);
+-    if (!row) return null;
+-    if (row.vatFollowUp) {
+-      const cover=pick(data.vatCovers??[], c=>coverMatchesPlan(c,plan)&&c.id===row.vatFollowUp?.coverId);
+-      const entry=cover&&pick(cover.entries,e=>e.id===row.vatFollowUp?.entryId);
+-      if(!cover||!entry||!matchesFollowUpTask(row,cover,entry)) return null;
+-    } else if((data.handoverPlans??[]).some(p=>inside(p)&&p.id!==plan.id)) return null;
+-    return text(row.title);
+-  }
+-  if (ref.kind==='journal') {
+-    const cover=pick(data.vatCovers??[],c=>coverMatchesPlan(c,plan)&&c.id===ref.id&&c.version===ref.version);
+-    const entry=cover&&pick(cover.entries,e=>e.id===ref.entryId&&!e.done);
+-    if(!cover||!entry||data.tasks.some(t=>matchesFollowUpTask(t,cover,entry))) return null;
+-    return text(entry.text);
+-  }
+-  if (ref.id!==plan.id || ref.version!==plan.version || !plan.vat || plan.vat.completed) return null;
+-  switch(ref.kind) {
+-    case 'blocker': return text(plan.blocker);
+-    case 'deadline': return plan.vat.deadline ? 'Échéance TVA : '+formatDeadline(plan.vat.deadline) : null;
+-    case 'missing-documents': return plan.vat.documentStatus!=='received' ? text(plan.vat.missingDocuments) : null;
+-    case 'next-action': return text(plan.nextAction);
+-  }
++export default function RepriseBriefAi({data, client, plan, simulationOnly}: Props) {
++  const mode = briefAiMode(data, client, plan);
++  if (!mode || (simulationOnly && mode !== 'simulation')) return null;
++  const key = JSON.stringify([mode, data.user.id, data.user.role, client.tenant, client.id, plan.campaignId, plan.id, plan.version]);
++  return mode === 'simulation'
++    ? <SimulatedBriefAi key={key} data={data} client={client} plan={plan}/>
++    : <EnabledBriefAi key={key} data={data} client={client} plan={plan}/>;
+ }
+ 
+-function validResponse(value:unknown):Ref[]|null {
+-  if (!value || typeof value!=='object' || !('engine' in value) || !('order' in value) ||
+-      !Array.isArray(value.order) || !['ai','none'].includes(String(value.engine)) ||
+-      value.order.length>5 || (value.engine==='none')!==(!value.order.length)) return null;
+-  const seen=new Set<string>();
+-  for (const row of value.order) {
+-    if (!row || typeof row!=='object' || !kinds.has(row.kind) || typeof row.id!=='string' ||
+-      !Number.isSafeInteger(row.version) || row.version<1 ||
+-      (row.kind==='journal'?typeof row.entryId!=='string':row.entryId!==undefined)) return null;
+-    const id=JSON.stringify([row.kind,row.id,row.entryId??null]);
+-    if (seen.has(id)) return null;
+-    seen.add(id);
++function SimulatedBriefAi({data, client, plan}: Scope) {
++  const [result, setResult] = useState<BriefAiRef[] | null>(null);
++  const [error, setError] = useState(false);
++  function rank() {
++    // This handler only reads the already-visible state and updates this mounted card.
++    const order = simulateRepriseBrief(data, client, plan);
++    setResult(order);
++    setError(order === null);
+   }
+-  return value.order as Ref[];
++  return <BriefAiPanel data={data} client={client} plan={plan} simulation onRank={rank} result={result} error={error}/>;
+ }
+ 
+-export default function RepriseBriefAi({data, client, plan}:Props){
+-  const ai=data.ai as (State['ai'] & {resumptionBriefEnabled?:boolean})|undefined;
+-  const campaign=pick(data.campaigns,c=>c.id===plan.campaignId&&c.tenant===client.tenant&&c.clientIds.includes(client.id));
+-  const visible=pick(data.handoverPlans??[],p=>p.id===plan.id&&p.client===client.id&&p.tenant===client.tenant&&p.version===plan.version);
+-  if(data.demo||!ai?.resumptionBriefEnabled||!canUseDossierAi(data,client)||!visible||
+-    !campaign||!open.has(campaign.status.toLowerCase())||!plan.vat||plan.vat.completed) return null;
+-  return <EnabledBriefAi key={JSON.stringify([data.user.id,client.tenant,client.id,plan.id,plan.version])}
+-    data={data} client={client} plan={plan}/>;
++function EnabledBriefAi({data, client, plan}: Scope) {
++  const busy = useRef(false);
++  const [pending, setPending] = useState(false);
++  const [result, setResult] = useState<BriefAiRef[] | null>(null);
++  const [error, setError] = useState(false);
++  async function rank() {
++    if (busy.current || briefAiMode(data, client, plan) !== 'ai') return;
++    busy.current = true;
++    setPending(true); setError(false); setResult(null);
++    try {
++      const answer = await api<unknown>('/clients/' + encodeURIComponent(client.id) + '/resumption-brief', 'POST',
++        {campaignId: plan.campaignId, planId: plan.id, processingConsent: true});
++      const items = validBriefResponse(answer);
++      if (!items) throw Error('Invalid brief');
++      setResult(items);
++    } catch { setError(true); }
++    finally { busy.current = false; setPending(false); }
++  }
++  return <BriefAiPanel data={data} client={client} plan={plan} onRank={() => void rank()} result={result} pending={pending} error={error}/>;
+ }
+ 
+-function EnabledBriefAi({data,client,plan}:Props){
+-  const help=useId();
+-  const busy=useRef(false);
+-  const [pending,setPending]=useState(false);
+-  const [result,setResult]=useState<Ref[]|null>(null);
+-  const [error,setError]=useState(false);
+-  const labels=result?.map(row=>labelFor(data,client,plan,row));
+-  const current=labels?.every(Boolean);
+-  async function rank(){
+-    if(busy.current) return;
+-    busy.current=true;
+-    setPending(true);setError(false);setResult(null);
+-    try{
+-      const answer=await api<unknown>('/clients/'+encodeURIComponent(client.id)+'/resumption-brief','POST',
+-        {campaignId:plan.campaignId,planId:plan.id,processingConsent:true});
+-      const items=validResponse(answer);
+-      if(!items) throw Error('Invalid brief');
+-      setResult(items);
+-    }catch{setError(true);}
+-    finally{busy.current=false;setPending(false);}
+-  }
++function BriefAiPanel({data, client, plan, simulation = false, onRank, result, pending = false, error = false}: PanelProps) {
++  const help = useId();
++  const labels = result && briefLabels(data, client, plan, result);
+   return <section className="dossier-surface dossier-brief dossier-brief-ai" aria-label="Classement IA du brief">
+-    <strong>Classement des priorités avec l’IA</strong>
+-    <p id={help}>Seules les catégories et l’urgence des points sont envoyées à l’IA, pas les noms, textes ou justificatifs. Le dossier ne change pas.</p>
+-    <button type="button" className="dossier-link" aria-describedby={help} disabled={pending} onClick={()=>void rank()}>
+-      {pending?'Classement en cours…':'Classer avec l’IA'}
++    <div className="dossier-brief-ai-title">
++      <strong>Classement des priorités avec l’IA</strong>
++      {simulation && <span className="dossier-brief-label">Simulation</span>}
++    </div>
++    <p id={help}>{simulation
++      ? 'Données fictives. Simulation locale : aucune IA n’est appelée, aucune donnée n’est envoyée et rien n’est enregistré.'
++      : 'Seules les catégories et l’urgence des points sont envoyées à l’IA, pas les noms, textes ou justificatifs. Le dossier ne change pas.'}</p>
++    <button type="button" className="dossier-link" aria-describedby={help} disabled={pending} onClick={onRank}>
++      {pending ? 'Classement en cours…' : 'Classer avec l’IA'}
+     </button>
+-    {error&&<p role="status">Le classement IA est indisponible. Le brief reste consultable.</p>}
+-    {!!result?.length && !current&&<p role="status">La reprise a changé. Relancez le classement pour actualiser les priorités.</p>}
+-    {result?.length===0&&<p role="status">Rien à classer pour cette reprise.</p>}
+-    {!!result?.length && current&&<ol className="dossier-brief-list" aria-label="Ordre suggéré par l’IA">
+-      {labels?.map((label,i)=><li key={JSON.stringify(result[i])}>{label}</li>)}
+-    </ol>}
++    <div aria-live="polite">
++      {error && <p>{simulation ? 'Le classement simulé est indisponible. Le brief reste consultable.' : 'Le classement IA est indisponible. Le brief reste consultable.'}</p>}
++      {!!result?.length && !labels && <p>La reprise a changé. Relancez le classement pour actualiser les priorités.</p>}
++      {result?.length === 0 && <p>Rien à classer pour cette reprise.</p>}
++      {!!result?.length && labels && <ol className="dossier-brief-order" aria-label={simulation ? 'Ordre suggéré en simulation' : 'Ordre suggéré par l’IA'}>
++        {labels.map((label, i) => <li key={JSON.stringify(result[i])}>{label}</li>)}
++      </ol>}
++    </div>
+   </section>;
+ }
+--- a/src/reprise-brief.css
++++ b/src/reprise-brief.css
+@@ -71,3 +71,15 @@
+   .dossier-brief-grid { gap: 8px; }
+   .dossier-brief-evidence .dossier-link { min-height: 44px; }
+ }
++
++.dossier-brief.dossier-brief-ai {
++  display: grid;
++  gap: 5px;
++  padding: var(--brief-padding);
++  justify-items: start;
++}
++.dossier-brief-ai-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
++.dossier-brief-ai > p { color: var(--ui-secondary); font-size: 13px; }
++.dossier-brief-ai .dossier-link { min-height: 44px; }
++.dossier-brief-ai .dossier-brief-order { margin: 0; padding-inline-start: 1.4em; list-style: decimal; }
++.dossier-brief-order li + li { margin-top: 4px; }
+--- /dev/null
++++ b/src/reprise-brief-ai-model.ts
+@@ -0,0 +1,159 @@
++import {formatDeadline} from './dashboard-model.ts';
++import {canUseDossierAi} from './feature-access.ts';
++import type {Client, HandoverPlan, State} from './types.ts';
++import {coverMatchesPlan, matchesFollowUpTask} from './vat-followup-ui.ts';
++import {parisToday, validPortfolioDate} from './vat-portfolio.ts';
++
++const kinds = ['blocker','deadline','missing-documents','task','journal','next-action'] as const;
++type Kind = typeof kinds[number];
++export type BriefAiRef = {kind: Kind; id: string; version: number; entryId?: string};
++
++const openCampaigns = new Set(['collecte','revue','prête']);
++const maximumResults = 5;
++const idValid = (id: unknown): id is string => typeof id === 'string' && /^[a-zA-Z0-9._:-]{1,120}$/.test(id);
++const validVersion = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
++const present = (value?: string | null) => typeof value === 'string' && value.trim() || null;
++const archived = (value: string) => ['archived','archivé','archivée'].includes(value.toLowerCase());
++const only = <T>(items: readonly T[], predicate: (row: T) => boolean) => {
++  const match = items.filter(predicate);
++  return match.length === 1 ? match[0] : undefined;
++};
++
++function currentScoping(data: State, selectedClient: Client, selectedPlan: HandoverPlan) {
++  const client = only(data.clients, row => row.id === selectedClient.id);
++  if (!client || client.tenant !== selectedClient.tenant || archived(client.status)
++    || (data.tenant.id && data.tenant.id !== client.tenant)
++    || (data.user.tenant && data.user.tenant !== client.tenant)
++    || (data.user.role !== 'admin' && !data.user.access?.includes(client.id))
++    || !idValid(client.id) || !idValid(selectedPlan.id) || !idValid(selectedPlan.campaignId)) return null;
++
++  const within = (row: {tenant: string; client: string | null}) => row.tenant === client.tenant && row.client === client.id;
++  const plans = (data.handoverPlans ?? []).filter(within);
++  const plan = only(plans, row => row.id === selectedPlan.id);
++  if (!plan || plan.campaignId !== selectedPlan.campaignId || !validVersion(plan.version)
++    || plan.version !== selectedPlan.version || !plan.vat || plan.vat.completed) return null;
++  const campaign = only(data.campaigns, row => row.id === plan.campaignId && row.tenant === client.tenant);
++  if (!campaign || !campaign.clientIds.includes(client.id) || !openCampaigns.has(campaign.status)) return null;
++
++  const tasks = data.tasks.filter(row => within(row) && row.campaignId === plan.campaignId);
++  const covers = (data.vatCovers ?? []).filter(row => coverMatchesPlan(row, plan));
++  return {client, plan, vat: plan.vat, tasks, covers,
++    ambiguousTasks: plans.some(row => row.id !== plan.id && row.campaignId === plan.campaignId)};
++}
++
++type Scope = NonNullable<ReturnType<typeof currentScoping>>;
++function mode(data: State, client: Client): 'simulation' | 'ai' | null {
++  // The legacy, browser-only public seed records do not yet carry dataScope.
++  if (data.demo === true) return data.realDataAllowed === false && client.tenant === 'demo-conseil'
++    && client.dataScope !== 'real' ? 'simulation' : null;
++  if (data.demo !== false) return null;
++  const ai = data.ai as (State['ai'] & {resumptionBriefEnabled?: boolean}) | undefined;
++  // Preserve the approved opt-in provider path in authenticated workspaces.
++  if (ai?.resumptionBriefEnabled === true && canUseDossierAi(data, client)) return 'ai';
++  // A verified, explicitly fictional dossier; not detected by its editable display name.
++  return client.dataScope === 'fictional' ? 'simulation' : null;
++}
++
++export function briefAiMode(data: State, client: Client, plan: HandoverPlan) {
++  const scoped = currentScoping(data, client, plan);
++  return scoped ? mode(data, scoped.client) : null;
++}
++
++function readRefs(raw: unknown): BriefAiRef[] | null {
++  if (!Array.isArray(raw) || raw.length > maximumResults) return null;
++  const seen = new Set<string>();
++  const result: BriefAiRef[] = [];
++  for (const row of raw as unknown[]) {
++    if (!row || typeof row !== 'object' || !('kind' in row) || !('id' in row) || !('version' in row)
++      || !kinds.includes(row.kind as Kind) || !idValid(row.id) || !validVersion(row.version)) return null;
++    const kind = row.kind as Kind;
++    const entryId = 'entryId' in row ? row.entryId : undefined;
++    if (kind === 'journal' ? !idValid(entryId) : 'entryId' in row) return null;
++    if (Object.keys(row).length !== (kind === 'journal' ? 4 : 3)) return null;
++    const key = JSON.stringify([kind, row.id, entryId ?? null]);
++    if (seen.has(key)) return null;
++    seen.add(key);
++    result.push({kind, id: row.id, version: row.version, ...(typeof entryId === 'string' ? {entryId} : {})});
++  }
++  return result;
++}
++
++export function validBriefResponse(raw: unknown): BriefAiRef[] | null {
++  if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 2 || !('engine' in raw) || !('order' in raw)
++    || (raw.engine !== 'ai' && raw.engine !== 'none')) return null;
++  const order = readRefs(raw.order);
++  return order && (raw.engine === 'none') === (!order.length) ? order : null;
++}
++
++function labelFor(scope: Scope, ref: BriefAiRef): string | null {
++  const {plan, vat, tasks, covers, ambiguousTasks} = scope;
++  if (ref.kind === 'task') {
++    const row = only(tasks, task => task.id === ref.id);
++    if (!row || row.version !== ref.version || row.done !== false) return null;
++    if (row.vatFollowUp) {
++      const cover = only(covers, value => value.id === row.vatFollowUp?.coverId);
++      const entry = cover && only(cover.entries, value => value.id === row.vatFollowUp?.entryId);
++      if (!cover || !entry || !matchesFollowUpTask(row, cover, entry)) return null;
++    } else if (ambiguousTasks) return null;
++    return present(row.title);
++  }
++  if (ref.kind === 'journal') {
++    const cover = only(covers, value => value.id === ref.id);
++    const entry = cover && only(cover.entries, value => value.id === ref.entryId);
++    if (!cover || cover.version !== ref.version || !entry || entry.done !== false
++      || tasks.some(task => matchesFollowUpTask(task, cover, entry))) return null;
++    return present(entry.text);
++  }
++  if (ref.id !== plan.id || ref.version !== plan.version) return null;
++  switch (ref.kind) {
++    case 'blocker': return present(plan.blocker);
++    case 'deadline': return vat.deadline && validPortfolioDate(vat.deadline) ? 'Échéance TVA : ' + formatDeadline(vat.deadline) : null;
++    case 'missing-documents': return vat.documentStatus !== 'received' ? present(vat.missingDocuments) : null;
++    case 'next-action': return present(plan.nextAction);
++  }
++}
++
++export function briefLabels(data: State, client: Client, plan: HandoverPlan, refs: readonly BriefAiRef[]): string[] | null {
++  const scope = currentScoping(data, client, plan);
++  const current = readRefs(refs);
++  if (!scope || !mode(data, scope.client) || !current) return null;
++  const labels = current.map(ref => labelFor(scope, ref));
++  return labels.every((label): label is string => label !== null) ? labels : null;
++}
++
++function urgency(value: string | null | undefined, today: string) {
++  if (!value || !validPortfolioDate(value)) return 4;
++  const days = (Date.parse(value) - Date.parse(today)) / 86400000;
++  return days < 0 ? 0 : days === 0 ? 1 : days <= 7 ? 2 : 3;
++}
++
++export function simulateRepriseBrief(data: State, client: Client, plan: HandoverPlan, asOf = parisToday()): BriefAiRef[] | null {
++  const scoped = currentScoping(data, client, plan);
++  if (!scoped || mode(data, scoped.client) !== 'simulation') return null;
++  const {vat, plan: current, tasks, covers} = scoped;
++  const today = validPortfolioDate(asOf) ? asOf : parisToday();
++  const candidates: {ref: BriefAiRef; urgency: number}[] = [];
++  const keys = new Set<string>();
++  const add = (kind: Kind, record: {id: string; version: number}, due?: string | null, entryId?: string) => {
++    if (!idValid(record.id) || !validVersion(record.version) || (kind === 'journal' && !idValid(entryId))) return;
++    const ref = {kind,id:record.id,version:record.version,...(entryId ? {entryId} : {})};
++    if (!labelFor(scoped, ref)) return;
++    const key = JSON.stringify([kind, record.id, entryId ?? null]);
++    if (keys.has(key)) return;
++    keys.add(key);
++    candidates.push({ref,urgency:urgency(due,today)});
++  };
++
++  // Same categories and urgency order as the server's pre-ranked candidates.
++  // This is intentionally local and deterministic, not a model response.
++  add('blocker', current, current.due ?? vat.deadline);
++  add('deadline', current, vat.deadline);
++  add('missing-documents', current, vat.deadline);
++  add('next-action', current, current.due ?? vat.deadline);
++  for (const task of tasks) add('task', task, task.due);
++  for (const cover of covers) for (const entry of cover.entries) add('journal', cover, vat.deadline, entry.id);
++
++  return candidates.sort((a,b) => a.urgency-b.urgency || kinds.indexOf(a.ref.kind)-kinds.indexOf(b.ref.kind)
++    || a.ref.id.localeCompare(b.ref.id,'en') || (a.ref.entryId??'').localeCompare(b.ref.entryId??'','en'))
++    .slice(0, maximumResults).map(row => row.ref);
++}
+--- /dev/null
++++ b/tests/reprise-brief-ai-model.test.mjs
+@@ -0,0 +1,128 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {briefAiMode, briefLabels, simulateRepriseBrief, validBriefResponse} from '../src/reprise-brief-ai-model.ts';
++
++const today = '2026-12-17';
++const RANK = '/clients/test/resumption-brief';
++const readOnlyFixture = (value) => {
++  if (value && typeof value === 'object') {Object.values(value).forEach(readOnlyFixture);Object.freeze(value)}
++  return value;
++};
++function fixture({demo = false, dataScope = 'fictional'} = {}) {
++  const tenant = demo ? 'demo-conseil' : 'fictional-cabinet';
++  const client = {id: 'demo-client', tenant, status: 'En passation',
++    name: 'Atelier Démo', ...(dataScope ? {dataScope} : {})};
++  const base = {tenant, client: client.id, campaignId: 'demo-month', version: 1};
++  const plan = {...base, id: 'demo-plan', nextAction: 'Préparer un avis fictif', blocker: 'Assigner la personne fictive', due: today,
++    vat: {period: 'Décembre fictif', deadline: '2026-12-18', missingDocuments: 'Justificatifs fictifs', documentStatus: 'expected', completed: false}};
++  const cover = {...base, id: 'demo-cover', planId: plan.id, entries:[
++    {id: 'demo-open-entry', text: 'Point fictif ouvert', done: false},
++    {id: 'demo-closed-entry', text: 'Point fictif résolu', done: true},
++  ]};
++  const otherPlan = {...plan, id: 'demo-last-month', campaignId: 'demo-last', nextAction: 'Travail fictif d’une autre période'};
++  const task = {...base, id: 'demo-task', title: 'Vérifier le calcul fictif', due: '2026-12-16', done: false};
++  const otherTask = {...task, id:'demo-other', campaignId:otherPlan.campaignId,title:'Tâche fictive d’une autre période'};
++  const data = {demo, realDataAllowed:false, tenant: {id: tenant},
++    user: {id:'demo-reader', tenant, role:'reader', access:[client.id]},
++    clients:[client], campaigns:[{id: plan.campaignId, tenant, clientIds:[client.id], status:'collecte'}],
++    handoverPlans:[plan,otherPlan], vatCovers:[cover], tasks:[task,otherTask]};
++  return {data, client, plan, cover, task};
++}
++
++test('no provider, storage or usage: fictional fixtures produce stable versioned order for both surfaces', t => {
++  t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected outbound call'));
++  const publicDemo = readOnlyFixture(fixture({demo:true,dataScope:null}));
++  const atelier = readOnlyFixture(fixture());
++  assert.equal(briefAiMode(publicDemo.data,publicDemo.client,publicDemo.plan), 'simulation');
++  assert.equal(briefAiMode(atelier.data,atelier.client,atelier.plan), 'simulation');
++  const before = JSON.stringify(atelier);
++  const a = simulateRepriseBrief(publicDemo.data,publicDemo.client,publicDemo.plan,today);
++  const b = simulateRepriseBrief(atelier.data,atelier.client,atelier.plan,today);
++  assert.deepEqual(a,b);
++  assert.deepEqual(a.map(row=>row.kind),['task','blocker','next-action','deadline','missing-documents']);
++  assert.ok(a.every(row=>Object.keys(row).sort().join(',')==='id,kind,version'));
++  assert.doesNotMatch(JSON.stringify(a), /fictif|autre période|Atelier/);
++  assert.deepEqual(briefLabels(atelier.data,atelier.client,atelier.plan,b), [
++    'Vérifier le calcul fictif', 'Assigner la personne fictive','Préparer un avis fictif','Échéance TVA : 18 déc.','Justificatifs fictifs'
++  ]);
++  assert.equal(JSON.stringify(atelier),before);
++});
++
++test('public rejects real and non-demo tenants; real dossier never simulates under the Atelier name', () => {
++  const refused = fixture({demo:true,dataScope:'real'});
++  assert.equal(briefAiMode(refused.data,refused.client,refused.plan), null);
++
++  const local = fixture();
++  assert.equal(briefAiMode({...local.data,demo:true},local.client,local.plan),null);
++  const {data,client,plan}=fixture({dataScope:'real'});
++  assert.equal(briefAiMode(data,client,plan),null);
++  data.ai={resumptionBriefEnabled:true,enabled:true,realDataEnabled:true};
++  assert.equal(briefAiMode(data,client,plan),'ai');
++  assert.equal(simulateRepriseBrief(data,client,plan,today),null);
++  assert.equal(briefAiMode(data,{...client,dataScope:'fictional'},plan),'ai','uses selected dossier classification from state, not the argument');
++  assert.equal(briefAiMode({...local.data,demo:undefined},local.client,local.plan),null);
++  const approved={...local.data,ai:{resumptionBriefEnabled:true,enabled:true}};
++  assert.equal(briefAiMode(approved,local.client,local.plan),'ai','keeps the approved real path for authenticated fictional dossiers');
++  assert.equal(simulateRepriseBrief(approved,local.client,local.plan,today),null,'no simulation fallback once the approved path is selected');
++  const publicDemo=fixture({demo:true,dataScope:null});
++  assert.equal(briefAiMode({...publicDemo.data,ai:approved.ai},publicDemo.client,publicDemo.plan),'simulation');
++  const unknown=fixture({dataScope:null});
++  assert.equal(briefAiMode(unknown.data,unknown.client,unknown.plan),null);
++});
++
++test('revoked, wrong-client, cross-tenant, closed, missing or stale scopes never rank', () => {
++  const {data,client,plan}=fixture();
++  const checks=[
++    {...data,user:{...data.user,access:[]}},
++    {...data,tenant:{id:'another-tenant'}},
++    {...data,clients:[]},
++    {...data,clients:[client,{...client}]},
++    {...data,campaigns:[{...data.campaigns[0],clientIds:['another-dossier']}]},
++    {...data,campaigns:[{...data.campaigns[0],status:'clôturée'}]},
++    {...data,handoverPlans:[{...plan,vat:{...plan.vat,completed:true}}]},
++    {...data,handoverPlans:[{...plan,version:2}]},
++    {...data,handoverPlans:[{...plan,client:'another-dossier'}]},
++    {...data,handoverPlans:[{...plan,tenant:'another-tenant'}]},
++  ];
++  for (const patch of checks) {
++    assert.equal(briefAiMode(patch,client,plan),null);
++    assert.equal(simulateRepriseBrief(patch,client,plan,today),null);
++    assert.equal(briefLabels(patch,client,plan,[]),null);
++  }
++  assert.equal(simulateRepriseBrief(data,client,{...plan,campaignId:'another-month'},today),null);
++});
++
++test('results use current exact record data: no stale labels, false versions or duplicate journal follow-ups', () => {
++  const {data,client,plan,cover,task}=fixture();
++  const taskRef = {id:task.id,kind:'task',version:task.version};
++  const entryRef = {id:cover.id,kind:'journal',version:cover.version,entryId:'demo-open-entry'};
++  assert.deepEqual(briefLabels(data,client,plan,[taskRef,entryRef]),['Vérifier le calcul fictif','Point fictif ouvert']);
++  assert.equal(briefLabels({...data,tasks:[{...task,version:task.version+1}]},client,plan,[taskRef]),null);
++  assert.equal(briefLabels({...data,tasks:[{...task,done:true}]},client,plan,[taskRef]),null);
++  const followup = {...task,vatFollowUp:{planId:plan.id,coverId:cover.id,entryId:entryRef.entryId}};
++  assert.equal(briefLabels({...data,tasks:[followup]},client,plan,[entryRef]),null);
++  assert.equal(briefLabels({...data,vatCovers:[{...cover,version:cover.version+1}]},client,plan,[entryRef]),null);
++  assert.equal(briefLabels({...data,tasks:[{...followup,vatFollowUp:{...followup.vatFollowUp,coverId:'missing'}}]},client,plan,[taskRef]),null);
++  assert.equal(briefLabels({...data,handoverPlans:[plan,{...plan,id:'demo-ambiguous'}]},client,plan,[taskRef]),null);
++  assert.equal(briefLabels(data,client,plan,[{...entryRef,entryId:'demo-closed-entry'}]),null);
++  assert.equal(briefLabels(data,client,plan,[{...taskRef,id:'demo-other'}]),null);
++
++  // The simulator derives labels via the same validity checks, not its own trusted fixture text.
++  const newer = {...plan,version:2,blocker:'',nextAction:'',vat:{...plan.vat,deadline:'2026-02-31',documentStatus:'received'}};
++  const same = {...data,handoverPlans:[newer],tasks:[followup]};
++  assert.deepEqual(simulateRepriseBrief(same,client,newer,today),[taskRef]);
++  assert.equal(briefLabels(same,client,newer,[{kind:'deadline',id:newer.id,version:2}]),null);
++});
++
++test('reject invalid production envelopes and preserve the genuine empty result', () => {
++  const ref = {kind:'task',id:'ok',version:1};
++  assert.deepEqual(validBriefResponse({engine:'ai',order:[ref]}),[ref]);
++  assert.deepEqual(validBriefResponse({engine:'none',order:[]}),[]);
++  for (const raw of [
++    {engine:'ai',order:[]}, {engine:'none',order:[ref]}, {engine:'simulation',order:[ref]},
++    {engine:'ai',order:[ref,ref]}, {engine:'ai',order:[{...ref,title:'fabricated'}]},
++    {engine:'ai',order:[{...ref,id:RANK}]}, {engine:'ai',order:[{...ref,version:-1}]},
++    {engine:'ai',order:[{...ref,kind:'journal'}]}, {engine:'ai',order:[{...ref,entryId:'extraneous'}]},
++    {engine:'ai',order:[ref],note:'fabricated'},
++  ]) assert.equal(validBriefResponse(raw),null);
++});
