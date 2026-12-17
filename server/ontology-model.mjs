@@ -62,18 +62,42 @@ function checkDemoDates(result,snapshot,input){
  }
  if(omitted)result.answer=(result.answer.slice(0,4900)+'\n\nLes dates sans source ont été écartées.').trim();
 }
+const countWords=['deux','trois','quatre','cinq','six','sept','huit','neuf','dix','onze','douze','treize','quatorze','quinze','seize'];
+const demoRequestedActionCount=question=>{
+ const matches=[...question.matchAll(/(?:^|\n|[.!?]\s+)[ \t]*propose[ \t]+([a-z]+|\d{1,2})[ \t]+changements[ \t]*:/gi)];
+ if(matches.length!==1)return null;
+ const token=matches[0][1].toLowerCase(), count=/^\d+$/.test(token)?Number(token):countWords.indexOf(token)+2;
+ return count>=2&&count<=16?count:null;
+};
+const campaignTitle=value=>typeof value==='string'?value.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('fr-FR'):'';
+// The well-formed, explicitly enumerated demo exercise names three distinct
+// action kinds. Other natural-language lists still use the count-only check.
+const demoExplicitThreeKinds=question=>/(?:^|\n|[.!?]\s+)[ \t]*propose[ \t]+(?:trois|3)[ \t]+changements[ \t]*:[ \t]*une tâche\b[^.!?\n]*?,[ \t]*une consigne en brouillon\b[^.!?\n]*?(?:,[ \t]*(?:et[ \t]+)?|[ \t]+et[ \t]+)un point ouvert\b/iu.test(question);
+const demoForbidsNewHandover=question=>/(?:^|\n|[.!?]\s+)[ \t]*ne[ \t]+cr[ée]ez?[ \t]+pas[ \t]+de[ \t]+nouvelle[ \t]+passation\b/i.test(question);
+
 // Never split a proposed handover and its dependent actions across two campaigns.
 function checkedPlan(output,snapshot,input,demo){
  const result=validateOntologyResult(output,snapshot,input);
  for(const a of result.actions.filter(a=>a.type==='prepare_handover')){
-  if(demo&&snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&o.readerId===a.ownerId&&o.contributorId===a.contributorId&&a.clientIds.some(id=>o.clientIds.includes(id)))){
-   throw Error('Passation déjà ouverte pour ces participants et ce dossier. Utilise son campaignId sans prepare_handover ou demande une précision si plusieurs choix sont possibles.');
+  if(demo&&demoForbidsNewHandover(input.question))
+   throw Error('La demande interdit une nouvelle passation. Utilise uniquement la passation existante ou demande une précision.');
+  if(demo&&snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue','prête'].includes(o.status)&&a.clientIds.some(id=>o.clientIds.includes(id))&&
+     ((o.readerId===a.ownerId&&o.contributorId===a.contributorId)||campaignTitle(o.name)===campaignTitle(a.title)))){
+   throw Error('Une passation portant ce nom ou ayant ces participants est déjà ouverte pour ce dossier. Utilise son campaignId pour les changements demandés, sans prepare_handover, ou demande une précision.');
   }
   if(result.actions.some(b=>['create_task','update_handover_plan'].includes(b.type)&&a.clientIds.includes(b.clientId)&&b.campaignId!=='@new')){
    throw Error('Une nouvelle passation et ses tâches doivent rester ensemble. Utilise campaignId="@new" pour ses tâches et sa prochaine action, ou traite la passation existante séparément.');
   }
  }
- if(demo)checkDemoDates(result,snapshot,input);
+ if(demo){
+  const expected=demoRequestedActionCount(input.question);
+  if(expected!==null&&!result.questions.length&&result.actions.length!==expected)
+   throw Error(`La demande explicite attend ${expected} changements. Propose exactement ${expected} actions de la demande, sans en ajouter d’autres, ou demande une précision nécessaire sans proposer d’action.`);
+  if(!result.questions.length&&demoExplicitThreeKinds(input.question)&&
+     !['create_task','create_instruction','create_point'].every(type=>result.actions.filter(a=>a.type===type).length===1))
+   throw Error('Les changements demandés sont exactement une tâche, une consigne en brouillon et un point ouvert. Propose chacun une fois, ou demande une précision sans action.');
+  checkDemoDates(result,snapshot,input);
+ }
  return result;
 }
 function relayPlanSchema(graph) {
@@ -137,7 +161,7 @@ export async function interpretOntology({snapshot,input,modelId,demo=false},gene
  if(documents.reduce((n,d)=>n+d.text.length,0)>100000)throw Object.assign(Error('Ces documents sont trop longs. Sélectionnez un document ou un extrait plus court.'),{status:413});
  const context={today:new Date().toISOString().slice(0,10),ontology,input,graph:metadata,documents};
  const planSchema=compact?relayPlanSchema(metadata):schema;
- const instructions=(demo?system+" En démonstration, vérifie d’abord graph.openHandovers. Si une passation ouverte couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan, sans prepare_handover. S’il en existe plusieurs correspondantes, demande une précision. Sinon prépare la nouvelle passation avec ses actions liées par @new. Pour une prochaine action demandée utilise update_handover_plan avec content. Deux tâches prioritaires si demandées sauf nombre explicite. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system)+(input.taskDeadlineClearPreview===true&&!demo?"":" Ne propose pas de suppression d’échéance : clearDeadline doit valoir false ou null.");
+ const instructions=(demo?system+" En démonstration, vérifie d’abord les passations ouvertes. Si une passation ouverte est nommée dans la demande, ou couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan. Ne propose prepare_handover que si l’utilisateur demande une nouvelle passation. Propose une action par changement explicitement demandé : une tâche (create_task), une consigne en brouillon (create_instruction) et un point ouvert (create_point) sont des actions distinctes. Si la passation est ambiguë ou non accessible, pose une question sans proposer de la recréer. Pour une prochaine action demandée utilise update_handover_plan avec content. Si des tâches prioritaires sont demandées sans nombre précis, propose-en deux. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system)+(input.taskDeadlineClearPreview===true&&!demo?"":" Ne propose pas de suppression d’échéance : clearDeadline doit valoir false ou null.");
  const generated=await generateStep({modelId,schema:planSchema,maxOutputTokens:3500,system:instructions,prompt:prompt(context)},52000);
  const readSnapshot={...snapshot,texts:Object.fromEntries(documents.map(d=>[d.id,d.text]))};
  try{return checkedPlan(generated.output,readSnapshot,input,demo)}catch(error){
