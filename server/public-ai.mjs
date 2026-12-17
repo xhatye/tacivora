@@ -169,7 +169,7 @@ export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPubli
   }
   const store={list:async(kind,tenant)=>(kind==='sources'?[...seed.sources,...demoReferenceDocuments]:seed[kind]??[]).filter(r=>r.tenant===tenant),
    portfolioMembers:async tenant=>seed.users.filter(u=>u.tenant===tenant)};
-  const snapshot=await ontologySnapshot(store,user,{scope:input.scope});
+  const snapshot=await ontologySnapshot(store,user,{scope:input.scope,projectSharedCampaigns:true});
   await reserve(req,'dossier');
   try{res.json(await ontologyModel({snapshot,input,demo:true}))}
   catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);

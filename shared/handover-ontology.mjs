@@ -31,9 +31,10 @@ export const ontology={version:'handover-1',objects:{
  revise_document:'Enregistrer une nouvelle version du document et invalider les consignes dépendantes',
 }};
 
-export async function ontologySnapshot(store,user,{scope,allowClient=async()=>true}={}){
- const clients=(await store.list('clients',user.tenant)).filter(c=>c.tenant===user.tenant&&
-  (user.role==='admin'||user.access?.includes(c.id))&&(!scope||c.id===scope));
+export async function ontologySnapshot(store,user,{scope,allowClient=async()=>true,projectSharedCampaigns=false}={}){
+ const accessible=(await store.list('clients',user.tenant)).filter(c=>c.tenant===user.tenant&&
+  (user.role==='admin'||user.access?.includes(c.id)));
+ const clients=scope?accessible.filter(c=>c.id===scope):accessible;
  if(scope&&!clients.length)fail('Dossier introuvable ou non accessible.',404);
  const allowed=[];for(const c of clients)if(await allowClient(c))allowed.push(c);
  if(scope&&!allowed.length)fail('L’IA n’est pas autorisée pour ce dossier.',403);
@@ -71,8 +72,29 @@ export async function ontologySnapshot(store,user,{scope,allowClient=async()=>tr
   }
   add(kind,r,values);
  }
- for(const r of(await store.list('campaigns',user.tenant)).filter(r=>r.clientIds?.length&&r.clientIds.every(id=>ids.has(id))))
-  add('handover',r,{name:r.name,clientIds:r.clientIds,status:r.status,contributorId:r.contributorId,readerId:r.readerId,validatorId:r.validatorId,due:r.due});
+ // Only the two public demo reads explicitly opt in. A selected dossier may
+ // link to an existing portfolio handover, without expanding the graph.
+ const canProject=projectSharedCampaigns===true&&scope&&user.demo===true&&user.active===true&&user.tenant==='demo-conseil';
+ const cabinetClients=canProject?new Map(accessible.map(c=>[c.id,c])):null;
+ const allowedForCampaign=new Map([...ids].map(id=>[id,true]));
+ const memberIds=new Set(objects.filter(o=>o.kind==='member').map(o=>o.id));
+ for(const r of await store.list('campaigns',user.tenant)){
+  if(!Array.isArray(r.clientIds)||!r.clientIds.length)continue;
+  if(r.clientIds.every(id=>ids.has(id))){
+   add('handover',r,{name:r.name,clientIds:r.clientIds,status:r.status,contributorId:r.contributorId,readerId:r.readerId,validatorId:r.validatorId,due:r.due});
+   continue;
+  }
+  if(!cabinetClients||r.tenant!==user.tenant||!['collecte','revue'].includes(r.status)||!r.clientIds.includes(scope)||
+     new Set(r.clientIds).size!==r.clientIds.length||!r.clientIds.every(id=>cabinetClients.has(id)))continue;
+  for(const id of r.clientIds)if(!allowedForCampaign.has(id)){
+   try{allowedForCampaign.set(id,Boolean(await allowClient(cabinetClients.get(id))))}
+   catch(error){if(![403,404].includes(error?.status))throw error;allowedForCampaign.set(id,false)}
+  }
+  if(!r.clientIds.every(id=>allowedForCampaign.get(id)===true))continue;
+  const member=id=>memberIds.has(id)?id:null;
+  add('handover',{id:r.id,version:r.version},{name:r.name,clientIds:[scope],status:r.status,
+   contributorId:member(r.contributorId),readerId:member(r.readerId),validatorId:member(r.validatorId),due:r.due});
+ }
  if(objects.length>400)fail('Ce périmètre est trop large. Choisissez un dossier dans le chat.',413);
  objects.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
  const relations=objects.flatMap(o=>[

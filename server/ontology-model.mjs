@@ -72,12 +72,34 @@ const demoRequestedActionCount=question=>{
 const campaignTitle=value=>typeof value==='string'?value.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('fr-FR'):'';
 // The well-formed, explicitly enumerated demo exercise names three distinct
 // action kinds. Other natural-language lists still use the count-only check.
-const demoExplicitThreeKinds=question=>/(?:^|\n|[.!?]\s+)[ \t]*propose[ \t]+(?:trois|3)[ \t]+changements[ \t]*:[ \t]*une tâche\b[^.!?\n]*?,[ \t]*une consigne en brouillon\b[^.!?\n]*?(?:,[ \t]*(?:et[ \t]+)?|[ \t]+et[ \t]+)un point ouvert\b/iu.test(question);
+const demoExplicitThreeKinds=question=>/(?:^|\n|[.!?]\s+)[ \t]*propose[ \t]+(?:(?:trois|3)[ \t]+changements[ \t]*:[ \t]*)?une tâche\b[^.!?\n]*?,[ \t]*une consigne en brouillon\b[^.!?\n]*?(?:,[ \t]*(?:et[ \t]+)?|[ \t]+et[ \t]+)un point ouvert\b/iu.test(question);
 const demoForbidsNewHandover=question=>/(?:^|\n|[.!?]\s+)[ \t]*ne[ \t]+cr[ée]ez?[ \t]+pas[ \t]+de[ \t]+nouvelle[ \t]+passation\b/i.test(question);
+
+// Binding is allowed only when the current request explicitly names an existing
+// handover for this selected dossier and rules out making a new one. The model
+// may omit the ID, but it may not choose a different authorized handover.
+function bindNamedDemoHandover(output,snapshot,input){
+ if(!input.scope||!Array.isArray(output?.actions))return output;
+ const names=[...input.question.matchAll(/\bdans[ \t]+la[ \t]+(?:(passation)[ \t]+)?«([^«»\r\n]{1,140})»/giu)]
+   .map(([,explicit,name])=>({explicit:!!explicit,title:campaignTitle(name)}))
+   .filter(({explicit,title})=>explicit||/^passation\b/u.test(title));
+ if(!names.length)return output;
+ const title=names.length===1?names[0].title:null;
+ const matches=snapshot.objects.filter(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&
+   o.clientIds?.length===1&&o.clientIds[0]===input.scope&&campaignTitle(o.name)===title);
+ return {...output,actions:output.actions.map(action=>{
+  if(action?.clientId!==input.scope||!['create_task','update_handover_plan'].includes(action.type))return action;
+  if(matches.length!==1)throw Error('La passation nommée est ambiguë ou indisponible pour ce dossier. Demande une précision sans proposer d’action.');
+  const {id}=matches[0];
+  if(action.campaignId==null||action.campaignId==='@new')return {...action,campaignId:id};
+  if(action.campaignId!==id)throw Error('La demande désigne une autre passation existante. Utilise uniquement la passation nommée ou demande une précision.');
+  return action;
+ })};
+}
 
 // Never split a proposed handover and its dependent actions across two campaigns.
 function checkedPlan(output,snapshot,input,demo){
- const result=validateOntologyResult(output,snapshot,input);
+ const result=validateOntologyResult(demo?bindNamedDemoHandover(output,snapshot,input):output,snapshot,input);
  for(const a of result.actions.filter(a=>a.type==='prepare_handover')){
   if(demo&&demoForbidsNewHandover(input.question))
    throw Error('La demande interdit une nouvelle passation. Utilise uniquement la passation existante ou demande une précision.');
@@ -94,7 +116,7 @@ function checkedPlan(output,snapshot,input,demo){
   if(expected!==null&&!result.questions.length&&result.actions.length!==expected)
    throw Error(`La demande explicite attend ${expected} changements. Propose exactement ${expected} actions de la demande, sans en ajouter d’autres, ou demande une précision nécessaire sans proposer d’action.`);
   if(!result.questions.length&&demoExplicitThreeKinds(input.question)&&
-     !['create_task','create_instruction','create_point'].every(type=>result.actions.filter(a=>a.type===type).length===1))
+     (result.actions.length!==3||!['create_task','create_instruction','create_point'].every(type=>result.actions.filter(a=>a.type===type).length===1)))
    throw Error('Les changements demandés sont exactement une tâche, une consigne en brouillon et un point ouvert. Propose chacun une fois, ou demande une précision sans action.');
   checkDemoDates(result,snapshot,input);
  }
