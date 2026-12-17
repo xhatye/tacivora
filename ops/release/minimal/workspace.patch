@@ -1,0 +1,472 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -82,14 +82,35 @@
+   const dockedChat=sideChat&&!fullChat;
+   const renderDock=(dockedChat||dockLeaving)&&!fullChat;
+   const workspaceFrame=useRef<HTMLDivElement>(null);
++  const desktopMenuButton=useRef<HTMLButtonElement>(null);
++  const dockAction=useRef<HTMLButtonElement>(null);
++  const focusMobileDock=useRef(false);
++  const restoreCreateLauncher=useRef(false);
++  useEffect(()=>{
++    if(!dockedChat||!focusMobileDock.current)return;
++    focusMobileDock.current=false;
++    const frame=requestAnimationFrame(()=>{
++      workspaceFrame.current?.querySelector<HTMLElement>('#workspace-chat-dock [aria-label="Fermer le chat latéral"]')?.focus({preventScroll:true});
++    });
++    return ()=>cancelAnimationFrame(frame);
++  },[dockedChat]);
+   function closeDock(restoreFocus=false){
+     setDockLeaving(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+     setSideChat(false);
+-    if(restoreFocus)workspaceFrame.current?.querySelector<HTMLElement>('.topbar [aria-controls="workspace-chat-dock"]')?.focus({preventScroll:true});
++    if(restoreFocus){
++      const desktop=window.matchMedia('(min-width: 901px)').matches;
++      const fallback=desktop?desktopMenuButton.current:menuButton.current;
++      (desktop&&!sidebarHidden?dockAction.current??fallback:fallback)?.focus({preventScroll:true});
++    }
+   }
+   function toggleDock(){
+     if(dockedChat)closeDock();
+-    else{setDockLeaving(false);setSideChat(true)}
++    else{
++      focusMobileDock.current=mobileNav;
++      setMobileNav(false);
++      setDockLeaving(false);
++      setSideChat(true);
++    }
+   }
+   useEffect(()=>{
+     // This timer is only a fallback for a skipped/interrupted CSS animation.
+@@ -154,7 +175,10 @@
+   },[state,notify]);
+   useEffect(()=>{
+     if(!mobileNav)return;
+-    closeNavButton.current?.focus();
++    const close=closeNavButton.current;
++    const first=Array.from(navPanel.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')??[])
++      .find(element=>element!==close&&element.getClientRects().length);
++    (close?.getClientRects().length?close:first)?.focus({preventScroll:true});
+     function keepNavigationFocus(event:KeyboardEvent){
+       if(document.querySelector('dialog[open]'))return;
+       if(event.key==='Escape'){
+@@ -163,7 +187,7 @@
+         return;
+       }
+       if(event.key!=='Tab')return;
+-      const controls=Array.from(navPanel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')??[])
++      const controls=Array.from(navPanel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], summary')??[])
+         .filter(control=>control.getClientRects().length&&control.tabIndex>=0);
+       const first=controls[0],last=controls.at(-1);
+       if(!navPanel.current?.contains(document.activeElement)||document.activeElement===(event.shiftKey?first:last)){
+@@ -178,7 +202,7 @@
+     return ()=>{
+       window.removeEventListener('keydown',keepNavigationFocus);
+       desktop.removeEventListener('change',closeOnDesktop);
+-      if(!desktop.matches&&!document.querySelector('dialog[open]'))menuButton.current?.focus({preventScroll:true});
++      if(!desktop.matches&&!focusMobileDock.current&&!document.querySelector('dialog[open]'))menuButton.current?.focus({preventScroll:true});
+     };
+   },[mobileNav]);
+   useEffect(()=>{if(initialState)return;let active=true;api('/session').then(async r=>{if(r.user){const next=await loadState();if(active)setState(next)}}).catch(e=>{if(active)notify(e.message,true)}).finally(()=>{if(active)setBoot(false)});return()=>{active=false}},[notify]);
+@@ -204,7 +228,7 @@
+     setOpenVatImport(destination==='vat'&&tab==='import-tableur');
+     setHomeQuestion(null);
+     if(destination!=='vat')setExercise(false);
+-    setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
++    setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);main.current?.scrollTo(0,0);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+   async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setDockLeaving(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
+@@ -215,14 +239,46 @@
+   const selectedClient=view==='clients'?state.clients.find(c=>c.id===clientId):undefined;
+   function openCapturedCard(card:Card){navigate('clients',card.client||undefined,'cards');setSelectedCard(card)}
+   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
+-  function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null)}
++  function restoreSidebarCreateFocus(){
++    if(!restoreCreateLauncher.current)return;
++    restoreCreateLauncher.current=false;
++    requestAnimationFrame(()=>{
++      if(document.querySelector('dialog[open]'))return;
++      const desktop=window.matchMedia('(min-width: 901px)').matches;
++      const target=desktop&&!sidebarHidden?navPanel.current?.querySelector<HTMLElement>('.sidebar-create summary'):null;
++      (target??(desktop?desktopMenuButton.current:menuButton.current))?.focus({preventScroll:true});
++    });
++  }
++  function closeCreateModal(){setModal(null);restoreSidebarCreateFocus()}
++  function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null);restoreSidebarCreateFocus()}
++  const currentPageLabel=selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet');
++  const workspaceMode=state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif';
++  function fromSidebar(action:()=>void){setMobileNav(false);action()}
++  function createFromSidebar(action:()=>void,opensModal=true){
++    restoreCreateLauncher.current=opensModal;
++    fromSidebar(action);
++  }
+   const noteClient=dictationEntry?(state.clients.find(c=>c.id==='client-atelier')||state.clients[0]):selectedClient;
+   return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-conversation-frame="" data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
+     {mobileNav&&<button className="sidebar-scrim" tabIndex={-1} aria-label="Fermer la navigation" onClick={()=>setMobileNav(false)}/>}
+-    <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')}>
++    <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')} onKeyDownCapture={event=>{
++      if(event.key!=='Escape'||!(event.target instanceof Element))return;
++      const details=event.target.closest<HTMLDetailsElement>('.sw-create[open]');
++      if(!details)return;
++      event.preventDefault();event.stopPropagation();details.open=false;
++      details.querySelector('summary')?.focus();
++    }}>
+       <button ref={closeNavButton} className="icon-button sidebar-close" onClick={()=>setMobileNav(false)} aria-label="Fermer le menu"><X size={16}/></button>
+       <a href="#dashboard" className="brand-link" onClick={e=>{e.preventDefault();navigate('dashboard')}} aria-label="Tacivora, accueil"><Brand/></a>
+       <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?<a className="demo-pricing" href="/tarifs#offres">Voir les offres</a>:'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
++      <div className="sidebar-workspace-mode"><span className="demo-chip"><i aria-hidden="true"/>{workspaceMode}</span></div>
++      {canWrite(state.user)&&<div className="sidebar-create">
++        <WorkspaceCreateMenu canManage={canValidate(state.user)}
++          onNote={()=>createFromSidebar(openNote,Boolean(state.clients.length||canValidate(state.user)))}
++          onDossier={()=>createFromSidebar(()=>setModal('client'))}
++          onCampaign={()=>createFromSidebar(()=>setModal('campaign'))}
++          onImport={()=>navigate('imports')}/>
++      </div>}
+       <nav aria-label="Navigation principale">
+         {[{label:'Pilotage',items:NAV_ITEMS.filter(i=>['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))},{label:'Dossiers et consignes',items:NAV_ITEMS.filter(i=>!['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))}].map(group=>
+           <div className="desk-nav-group" key={group.label}>
+@@ -236,12 +292,29 @@
+           </div>)}
+       </nav>
+       <div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>
+-      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div><button className="nav-item" onClick={()=>setTourRequest(n=>n+1)}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button><a className="workspace-help" href="/aide"><BookText size={18} strokeWidth={1.65} aria-hidden="true"/><span>Guide de passation</span></a>
++      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div><button className="nav-item" onClick={()=>fromSidebar(()=>setTourRequest(n=>n+1))}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button><a className="workspace-help" href="/aide"><BookText size={18} strokeWidth={1.65} aria-hidden="true"/><span>Guide de passation</span></a>
+       <button className={'nav-item'+(view==='settings'?' active':'')} onClick={()=>navigate('settings')} aria-current={view==='settings'?'page':undefined}><Settings2 size={18} strokeWidth={1.65} aria-hidden="true"/><span>Paramètres du cabinet</span></button>
+-      <button className="profile" onClick={()=>setModal('profiles')}><Avatar user={state.user}/><span><strong>{state.user.name}</strong><small>{ROLE_LABELS[state.user.role]}</small></span><ChevronDown size={16}/></button></div>
++      <div className="sidebar-workspace-actions" role="group" aria-label="Actions de l’espace">
++        {view!=='assistant'&&<button type="button" ref={dockAction} className="icon-button sidebar-chat-action"
++          aria-label={dockedChat?'Masquer le chat latéral':'Ouvrir le chat latéral'} title={dockedChat?'Masquer le chat latéral':'Ouvrir le chat latéral'}
++          aria-controls="workspace-chat-dock" aria-expanded={dockedChat} onClick={toggleDock}><Sparkle size={17} aria-hidden="true"/></button>}
++        <WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/>
++        <button type="button" className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données"
++          onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}>
++          <RefreshCw size={16} aria-hidden="true" className={syncing?'spin':''}/>
++        </button>
++      </div>
++      <button className="profile" onClick={()=>fromSidebar(()=>setModal('profiles'))}><Avatar user={state.user}/><span><strong>{state.user.name}</strong><small>{ROLE_LABELS[state.user.role]}</small></span><ChevronDown size={16}/></button></div>
+     </aside>
+     <div className="workspace-main" ref={workspaceFrame} data-side-chat={dockedChat||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
+-      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label={dockedChat?"Masquer le chat latéral":"Ouvrir le chat latéral"} aria-controls="workspace-chat-dock" aria-expanded={dockedChat} onClick={toggleDock}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
++      <div className="topbar workspace-section-bar"><div className="breadcrumbs">
++        <button type="button" ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation"
++          aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20} aria-hidden="true"/></button>
++        <button type="button" ref={desktopMenuButton} className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar"
++          aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'}
++          title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16} aria-hidden="true"/><span>Menu</span></button>
++        <strong title={currentPageLabel}>{currentPageLabel}</strong>
++      </div></div>
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+       <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+@@ -293,8 +366,8 @@
+     </div>
+     <GuidedTour key={state.user.id+state.user.role+(state.tenant.id||state.tenant.name)} data={state} request={tourRequest} navigate={navigate} mode={appearance.mode} chooseMode={appearance.chooseMode}/>
+     {toast&&<div role={toast.error?'alert':'status'} className={'toast'+(toast.error?' error':'')} aria-live="polite">{toast.error?<AlertCircle size={20}/>:<CheckCircle2 size={20}/>}<span>{toast.text}</span><button onClick={()=>setToast(null)} aria-label="Fermer"><X size={16}/></button></div>}
+-    {modal==='campaign'&&<CampaignModal data={state} onClose={()=>setModal(null)} mutate={mutate}/>}
+-    {modal==='client'&&<ClientModal onClose={()=>setModal(null)} mutate={mutate} realDataAllowed={state.realDataAllowed}/>}
++    {modal==='campaign'&&<CampaignModal data={state} onClose={closeCreateModal} mutate={mutate}/>}
++    {modal==='client'&&<ClientModal onClose={closeCreateModal} mutate={mutate} realDataAllowed={state.realDataAllowed}/>}
+     {noteOpen&&canWrite(state.user)&&<QuickNote data={state} clientId={noteDraft?.clientId||noteClient?.id} initialText={noteDraft?.text} openDictation={dictationEntry} mutate={mutate} onClose={closeNote} onSaved={openCapturedCard} onSourceSaved={id=>navigate('clients',id,'sources')}/>}
+     {noteOpen&&dictationEntry&&!canWrite(state.user)&&<Modal title="Essayer la dictée" subtitle="Votre profil actuel est en lecture seule. Passez au profil de démonstration de Léa Martin pour ajouter une consigne." onClose={closeNote}>
+       <div className="modal-actions"><Button variant="secondary" onClick={closeNote}>Annuler</Button><Button disabled={busy} onClick={()=>void persona()}>Continuer avec Léa Martin</Button></div>
+--- a/src/workbench-panels.css
++++ b/src/workbench-panels.css
+@@ -74,3 +74,55 @@
+ .workspace-docked-history{display:flex;align-items:center;gap:8px;min-width:0;padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid var(--ui-rule);color:var(--ui-muted);font-size:.82rem}
+ .workspace-docked-history>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .workspace-docked-history button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
++
++/* Workspace commands live in the left pane. The section strip always has
++   room for the disclosure and a single, non-expanding page label. */
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar {min-width:0;}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs {display:flex;align-items:center;gap:10px;width:100%;min-width:0;}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>strong {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>button {flex:none;}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .menu-toggle {min-width:44px;min-height:44px;}
++.app-shell.sw-workspace.tc-workbench .sidebar-workspace-mode {padding-inline:12px;margin-block:-8px 8px;flex:none;}
++.app-shell.sw-workspace.tc-workbench .sidebar-workspace-mode .demo-chip {display:inline-flex;max-width:100%;align-items:center;gap:6px;border-radius:6px;padding:3px 7px;background:var(--ui-quiet);color:var(--ui-muted);white-space:normal;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create {margin:0 10px 12px;flex:none;min-width:0;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create .sw-create>summary {min-width:0;min-height:42px;width:100%;align-items:center;justify-content:center;gap:7px;border-radius:10px;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create .sw-create-menu {position:static;width:100%;max-width:100%;margin-top:5px;padding:4px;box-shadow:none;border-radius:10px;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create .sw-create-menu>span {padding:8px 5px;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create .sw-create-menu>button {gap:8px;padding:8px 5px;min-height:44px;max-width:100%;white-space:normal;}
++.app-shell.sw-workspace.tc-workbench .sidebar-create .sw-create-menu :is(strong,small) {overflow-wrap:anywhere;}
++.app-shell.sw-workspace.tc-workbench .sidebar-workspace-actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding-block:6px;margin-block:5px 0;border-top:1px solid var(--ui-border);}
++.app-shell.sw-workspace.tc-workbench .sidebar-workspace-actions>button {display:inline-grid;place-items:center;min-inline-size:44px;min-block-size:44px;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:10px;color:var(--ui-text);background:transparent;}
++.app-shell.sw-workspace.tc-workbench .sidebar-workspace-actions>button:is(:hover,[aria-expanded=true],[aria-pressed=true]) {border-color:var(--ui-border);background:var(--ui-nav-hover);}
++.app-shell.sw-workspace.tc-workbench .sidebar-create summary:focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px;}
++@media (min-width:1200px){
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]>.sidebar {
++    inset-block:var(--workspace-frame-gutter);left:var(--workspace-frame-gutter);
++    box-sizing:border-box;width:var(--desk-nav-width);min-width:0;
++    height:calc(100dvh - 2 * var(--workspace-frame-gutter));max-height:none;overflow-y:auto;overflow-x:hidden;
++    border:1px solid var(--ui-border);border-radius:var(--workspace-frame-radius);
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]>.workspace-main {
++    --workspace-frame-left:calc(var(--desk-nav-width) + 2 * var(--workspace-frame-gutter));
++    width:calc(100% - var(--workspace-frame-left));margin-left:var(--workspace-frame-left);
++    overflow:hidden;scrollbar-gutter:auto;
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]>.workspace-main>.workspace-section-bar {flex:none;}
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]>.workspace-main>#main-content {
++    flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame][data-sidebar-hidden="true"]>.workspace-main {
++    --workspace-frame-left:var(--workspace-frame-gutter);
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame][data-sidebar-hidden="true"]>.sidebar {
++    transform:translateX(calc(-100% - var(--workspace-frame-gutter)));
++  }
++}
++
++/* The navigation trigger and its reachable close action share a breakpoint. */
++@media (max-width:900px){
++  .app-shell.sw-workspace.tc-workbench>.sidebar .sidebar-close{
++    position:absolute;display:inline-grid;place-items:center;right:8px;top:10px;
++    min-inline-size:44px;min-block-size:44px;background:var(--ui-nav);color:var(--ui-text);
++  }
++  .app-shell.sw-workspace.tc-workbench>.sidebar .brand-link {margin-right:48px;}
++}
+--- a/src/reprise-brief.css
++++ b/src/reprise-brief.css
+@@ -2,7 +2,6 @@
+   --brief-padding: var(--dossier-padding, 12px);
+   grid-column: 1 / -1;
+   border: 1px solid var(--ui-border);
+-  border-top: 2px solid var(--ui-accent);
+   border-radius: var(--dossier-radius, 12px);
+   background: var(--ui-surface);
+   min-width: 0;
+--- a/src/vat-desk.css
++++ b/src/vat-desk.css
+@@ -78,7 +78,7 @@
+ .vd-detail-header>div:nth-child(2) {flex:1; min-width:min(100%,100px);}
+ .vd-icon {display:grid; place-items:center; width:44px; height:44px; border-radius:11px; color:var(--vd-blue); background:var(--vd-blue-bg);}
+ .vd-detail-inner {display:grid; gap:20px; padding:20px;}
+-.vd-next {display:grid; gap:10px; min-width:0; padding:16px; border:1px solid var(--vd-blue-border); border-radius:12px; background:var(--vd-blue-bg);}
++.vd-next {display:grid; gap:10px; min-width:0; padding:16px; border:1px solid var(--vd-border); border-radius:12px; background:var(--vd-quiet);}
+ .vd-next h3,.vd-checklist h3 {font-size:13px; font-weight:700;}
+ .vd-next>p {font-size:16px; font-weight:620; line-height:1.5;}
+ .vd-next>p,.vd-facts dd,.vd-proof,.vd-source-links button,.vd-checklist label {overflow-wrap:anywhere;}
+@@ -87,7 +87,7 @@
+ .vd-row-proof svg,.vd-row-blocker svg,.vd-blocker svg {margin-top:2px;}
+ .vd-row-blocker {color:var(--ui-warning,#784313);}
+ .vd-row-blocker span {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;}
+-.vd-next-meta {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; padding-block:12px; border-block:1px solid var(--vd-blue-border);}
++.vd-next-meta {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; padding-block:12px; border-block:1px solid var(--vd-border);}
+ .app-shell.sw-workspace.tc-workbench .vat-desk .vd-next .vd-next-meta > div {padding:0; border:0; display:grid; align-content:start; gap:4px; min-width:0; overflow-wrap:anywhere;}
+ .vd-next .vd-next-meta :is(dt,small),.vd-proof-label {color:var(--vd-subtle); font-size:12px; line-height:1.45; overflow-wrap:anywhere;}
+ .vd-next .vd-next-meta dd,.vd-next>p:not(.vd-proof-missing) {color:var(--vd-ink);}
+--- a/src/client-dossier.css
++++ b/src/client-dossier.css
+@@ -223,7 +223,6 @@
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-meta p {font-size:12px;}
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-tabs {margin-block:14px 24px;gap:4px 20px;}
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-tabs>button {font-size:13px;}
+-.app-shell.sw-workspace.tc-workbench .client-dossier .dossier-priority {border-top:2px solid var(--ui-accent);}
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-next {padding-block:16px;background:color-mix(in srgb,var(--ui-accent-bg) 45%,transparent);gap:6px;}
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-points h3 {color:var(--ui-warning);}
+ .app-shell.sw-workspace.tc-workbench .client-dossier .dossier-instruction-icon {color:var(--ui-accent);width:28px;height:28px;padding:5px;background:var(--ui-accent-bg);border-radius:7px;box-sizing:border-box;}
+--- /dev/null
++++ b/tests/sidebar-swap.browser.mjs
+@@ -0,0 +1,155 @@
++import assert from 'node:assert/strict';
++import {chromium} from 'playwright';
++import react from '@vitejs/plugin-react';
++import {createServer} from 'vite';
++
++const server=await createServer({configFile:false,envFile:false,cacheDir:'.sidebar-swap-vite',plugins:[react(),{
++ name:'demo-entry',configureServer(server){
++  server.middlewares.use((request,_response,next)=>{if(request.url?.match(/^\/demo\/?(?:\?|$)/))request.url='/workspace.html';next()});
++ }
++}],server:{host:'127.0.0.1',port:0},optimizeDeps:{entries:['workspace.html']}});
++await server.listen();
++const base='http://127.0.0.1:'+server.httpServer.address().port;
++const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,
++ ignoreDefaultArgs:['--disable-dev-shm-usage'],args:['--disable-gpu','--renderer-process-limit=3']});
++const screenshots=process.env.QA_IMAGE_DIR;
++const report=[];
++try{
++ for(const [width,height] of [[1440,900],[1280,650],[1000,760],[900,760],[768,820],[390,740],[320,550]]){
++  const c=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
++  try{
++   const p=await c.newPage(),errors=[];
++   p.on('pageerror',e=>errors.push(e.message));
++   let modelRequests=0,resolveModel;
++   await c.route('**/*',async r=>{
++    const url=new URL(r.request().url());
++    if(url.origin!==base)return r.abort();
++    if(url.pathname!=='/api/public/demo-ontology-chat')return r.continue();
++    modelRequests++;
++    await new Promise(resolve=>{resolveModel=resolve});
++    await r.fulfill({json:{engine:'ai',runId:'synthetic-run',answer:'Réponse fictive conservée',questions:[],actions:[],references:[]}});
++   });
++   await c.addInitScript(()=>{
++    sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
++    localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
++    localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done');
++   });
++   await p.goto(base+'/demo/');await p.locator('.topbar').waitFor();
++   const side=p.locator('#workspace-sidebar'), top=p.locator('.workspace-section-bar');
++   const menu=top.getByRole('button',{name:'Ouvrir la navigation',exact:true});
++   const actions=side.getByRole('group',{name:'Actions de l’espace',exact:true});
++   async function showMenu(){
++    if(width<=900&&!(await side.evaluate(el=>el.classList.contains('open')))){
++     await menu.click();
++     await p.waitForFunction(()=>document.activeElement?.classList.contains('sidebar-close'));
++    }
++   }
++   async function nav(name){
++    await showMenu();
++    await side.getByRole('button',{name,exact:true}).click();
++   }
++   function fits(){return p.evaluate(()=>{
++    const root=document.documentElement,top=document.querySelector('.workspace-section-bar'),bar=top.querySelector('.breadcrumbs');
++    const frame=document.querySelector('.workspace-main').getBoundingClientRect();
++    const header=top.getBoundingClientRect();
++    return root.scrollWidth<=innerWidth+1&&top.scrollWidth<=top.clientWidth+1&&bar.scrollWidth<=bar.clientWidth+1
++      &&Math.abs(frame.right-header.right)<=2;
++   })}
++   assert.equal(await top.getByRole('button',{name:/Actualiser|Mode sombre|chat latéral|Nouveau/}).count(),0);
++   await showMenu();
++   assert(await actions.getByRole('button',{name:'Actualiser les données',exact:true}).isVisible());
++   const disclosure=side.locator('.sw-create>summary');
++   await disclosure.focus();
++   await p.keyboard.press('Enter');
++   assert(await side.getByRole('button',{name:'Une consigne',exact:true}).isVisible());
++   const menuB=await side.locator('.sw-create-menu').boundingBox(),sideB=await side.boundingBox();
++   assert(menuB.x>=sideB.x-1&&menuB.x+menuB.width<=sideB.x+sideB.width+1,'creation disclosure must not clip horizontally');
++   await p.keyboard.press('Escape');
++   assert.equal(await side.locator('.sw-create').getAttribute('open'),null);
++   assert(await disclosure.evaluate(q=>q===document.activeElement));
++   if(width<=900){
++    assert(await side.locator('.sidebar-close').isVisible(),'Escape first closes disclosure, not the sidebar');
++    await p.keyboard.press('Escape');
++    assert(await menu.evaluate(q=>q===document.activeElement));
++   }else{
++    await top.getByRole('button',{name:'Masquer la navigation',exact:true}).click();
++    assert(!(await actions.isVisible()));
++    await top.getByRole('button',{name:'Afficher la navigation',exact:true}).click();
++    assert(await actions.isVisible());
++   }
++   if([1440,900,390].includes(width)){
++    await showMenu();
++    await disclosure.click();
++    await side.getByRole('button',{name:'Un dossier client',exact:true}).click();
++    const create=p.getByRole('dialog',{name:'Créer un dossier client',exact:true});
++    await create.waitFor();
++    await p.keyboard.press('Escape');
++    await create.waitFor({state:'detached'});
++    await p.waitForFunction(isDesktop=>isDesktop?document.activeElement?.matches('.sidebar-create summary'):
++      document.activeElement?.getAttribute('aria-label')==='Ouvrir la navigation',width>900);
++   }
++   for(const name of ['Accueil','Passations','Reprise TVA','Matrice','Dossiers clients','Bibliothèque de fiches','Chat']){
++    await nav(name);
++    assert(await fits(),'section header clipped: '+name+' @'+width);
++   }
++   const input=p.locator('.workspace-chat-page textarea').first();
++   await input.fill('Brouillon fictif à conserver');
++   await input.evaluate(node=>node.dataset.qaSidebarSwap='same');
++   await nav('Accueil');
++   const dock=p.getByRole('complementary',{name:'Chat latéral'});
++   if(width<1200){await showMenu(); await actions.getByRole('button',{name:'Ouvrir le chat latéral',exact:true}).click();}
++   await dock.waitFor();
++   if(width<=900){
++    const focus=dock.getByRole('button',{name:'Fermer le chat latéral',exact:true});
++    await p.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Fermer le chat latéral');
++    assert(await focus.isVisible());
++   }
++   assert.equal(await dock.locator('textarea').inputValue(),'Brouillon fictif à conserver');
++   assert.equal(await dock.locator('textarea').getAttribute('data-qa-sidebar-swap'),'same');
++   if(width>=1200){
++    const frames=await p.evaluate(()=>{
++     const [a,b,c]=['#workspace-sidebar','.workspace-main','.workspace-side-chat'].map(q=>document.querySelector(q));
++     const r=[a,b,c].map(node=>node.getBoundingClientRect()),s=[a,b,c].map(node=>getComputedStyle(node).borderRadius);
++     return {ys:r.map(x=>Math.round(x.y)),bottoms:r.map(x=>Math.round(x.bottom)),gaps:[Math.round(r[1].x-r[0].right),Math.round(r[2].x-r[1].right)],s};
++    });
++    assert.equal(new Set(frames.ys).size,1);assert.equal(new Set(frames.bottoms).size,1);
++    assert.equal(new Set(frames.s).size,1);assert.deepEqual(frames.gaps,[12,12]);
++   }
++   if(screenshots&&[1440,390].includes(width))await p.screenshot({path:screenshots+'/sidebar-swap-'+width+'.png'});
++   await dock.getByRole('button',{name:'Ouvrir le chat en plein écran',exact:true}).click();
++   await input.waitFor();
++   assert.equal(await input.getAttribute('data-qa-sidebar-swap'),'same');
++   // Exercise in-flight state on desktop and a mobile viewport without a real model request.
++   if(width===1440||width===390){
++    await p.locator('.workspace-chat-page').getByRole('button',{name:'Envoyer la question',exact:true}).click();
++    await p.locator('.exchange[data-pending]').waitFor();
++    for(let i=0;!resolveModel&&i<60;i++)await p.waitForTimeout(20);
++    assert.equal(modelRequests,1);
++    await nav('Dossiers clients');
++    if(width<1200){await showMenu();await actions.getByRole('button',{name:'Ouvrir le chat latéral',exact:true}).click();}
++    resolveModel();
++    await dock.getByText('Réponse fictive conservée',{exact:true}).waitFor();
++    assert.equal(modelRequests,1);
++    await dock.getByRole('button',{name:'Fermer le chat latéral',exact:true}).click();
++    if(width<=900)assert(await menu.evaluate(q=>q===document.activeElement));
++    else assert(await actions.getByRole('button',{name:'Ouvrir le chat latéral',exact:true}).evaluate(q=>q===document.activeElement));
++   }
++   // Public local role switch should never grant creation/validation to a reader.
++   if(width===1440||width===390){
++    await showMenu();
++    await side.locator('.profile').click();
++    const modal=p.getByRole('dialog',{name:'Votre compte de démonstration',exact:true});
++    await modal.getByRole('button',{name:/Thomas Bernard/}).click();
++    await modal.waitFor({state:'detached'});
++    await showMenu();
++    assert.equal(await side.locator('.sw-create>summary').count(),0);
++    assert.equal(await side.getByRole('button',{name:'À valider',exact:true}).count(),0);
++    await nav('Chat');
++    assert.equal(await p.getByText('Réponse fictive conservée',{exact:true}).count(),0);
++   }
++   assert.deepEqual(errors,[]);
++   report.push({width,height,layout:true,keyboard:true,composer:true,modelRequests});
++  }finally{await c.close();}
++ }
++ console.log(JSON.stringify(report));
++}finally{await browser.close();await server.close()}
+--- a/tests/chat-frame.browser.mjs
++++ b/tests/chat-frame.browser.mjs
+@@ -43,7 +43,7 @@
+     const a=(d??document).querySelector('.dossier-assistant');
+     const b=a.querySelector('.chat-compose');
+     return {vp:[innerWidth,innerHeight],shell:rect(document.querySelector('.app-shell')),frame:rect(f),
+-     dock:d?rect(d):null,chat:rect(a),compose:rect(b),docWidth:document.documentElement.scrollWidth};
++     dock:d?rect(d):null,content:rect(document.querySelector('#main-content')),chat:rect(a),compose:rect(b),docWidth:document.documentElement.scrollWidth};
+    });
+    const full=await read();
+    if(height>=560){
+@@ -70,7 +70,8 @@
+     assert(Math.abs(after.dock.x-after.frame.right-12)<=1,'expected 12px gutter: '+JSON.stringify(after));
+     assert.equal(after.frame.borderRadius,after.dock.borderRadius);
+     assert.equal(after.frame.background,after.dock.background);
+-    assert.equal(after.frame.overflowY,'auto');
++    assert.equal(after.frame.overflowY,'hidden');
++    assert.equal(after.content.overflowY,'auto');
+     assert(after.frame.scrollWidth<=after.frame.clientWidth+1,'desktop page clipped: '+JSON.stringify(after));
+     assert(after.docWidth<=width+1,'desktop document overflow: '+JSON.stringify(after));
+     assert.equal(await dock.locator('textarea').inputValue(),'Brouillon fictif à conserver');
+@@ -81,11 +82,11 @@
+     await p.getByRole('button',{name:'Afficher la navigation',exact:true}).click();
+     // Simulate a long main page without depending on the sample dossier count.
+     await p.locator('#main-content').evaluate(node=>{
+-     const block=document.createElement('div');block.id='qa-long-page';block.style.height='1200px';node.append(block);
++     const block=document.createElement('div');block.id='qa-long-page';block.style.height='1200px';block.style.flexShrink='0';node.append(block);
+     });
+-    const pane=p.locator('.workspace-main');
++    const pane=p.locator('#main-content');
+     await pane.evaluate(node=>{node.scrollTop=180});
+-    await p.waitForFunction(()=>document.querySelector('.workspace-main').scrollTop>100);
++    await p.waitForFunction(()=>document.querySelector('#main-content').scrollTop>100);
+     assert(Math.abs((await read()).dock.y-after.dock.y)<=1);
+     assert(await dock.isVisible());
+     await p.locator('#qa-long-page').evaluate(node=>node.remove());
+@@ -101,6 +102,7 @@
+     await nav('Chat');
+    }else{
+     assert.equal(await dock.count(),0,'narrow work stays unobstructed until requested');
++    if(width<=900)await p.getByRole('button',{name:'Ouvrir la navigation',exact:true}).click();
+     await p.getByRole('button',{name:'Ouvrir le chat latéral',exact:true}).click();
+     await dock.waitFor();
+     assert.equal(await dock.locator('textarea').inputValue(),'Brouillon fictif à conserver');
