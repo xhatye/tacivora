@@ -1,6 +1,6 @@
 --- a/src/RollbackModelSelector.tsx
 +++ b/src/RollbackModelSelector.tsx
-@@ -1,28 +1,42 @@
+@@ -1,18 +1,31 @@
  import {useEffect,useId,useRef,useState} from 'react';
  import {Check,ChevronDown,LockKeyhole,Settings2} from 'lucide-react';
  import type {State,View} from './types';
@@ -27,18 +27,18 @@
 +  : kind==='oss120' ? <><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 8h7M6.5 12h7"/></>
 +  : <><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 6.5v7M12 6.5v7"/></>}
   </svg>;
- }
- 
++}
++
 +function hasHostedDemoGemma(){
 + if(typeof window==='undefined')return false;
 + try{
 +  return isHostedGemmaDemo(window.location.origin,window.location.pathname,
 +   hostedApiRequest('/public/demo-ontology-chat').url);
 + }catch{return false;}
-+}
-+
+ }
+ 
  export default function RollbackModelSelector({data,navigate,disabled=false,clientId,cabinet}:{
-  data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;clientId?:string;cabinet?:boolean;
+@@ -20,9 +33,10 @@
  }){
   const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
   const focusLast=useRef(false);
@@ -183,10 +183,14 @@
  .rollback-model-catalog-title{padding:5px;color:var(--ui-muted);font-size:12px;font-weight:600}
  .rollback-model-catalog .rollback-model-row{grid-template-columns:18px minmax(0,1fr) max-content;gap:8px;padding:7px 6px}
  .rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:var(--ui-muted);cursor:default}
-@@ -32,3 +29,6 @@
+@@ -32,3 +29,10 @@
  .rollback-model-menu .rollback-model-tier>span{overflow-wrap:anywhere;white-space:normal!important}
  @media(max-width:540px){.rollback-model-catalog .rollback-model-row{gap:6px}}
  @media(forced-colors:active){.rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:GrayText}}
 +
 +.rollback-model-menu .rollback-model-identity{line-height:1.25}
 +.rollback-model-menu .rollback-model-identity>small{margin-top:2px;line-height:1.2}
++@media(max-width:360px){
++ .rollback-model-catalog .rollback-model-row{grid-template-columns:18px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:start}
++ .rollback-model-catalog .rollback-model-lock{grid-column:2;justify-content:flex-start}
++}
