@@ -2,6 +2,7 @@
 """Compose and verify the exact Pages r2 release. Never uploads anything."""
 
 import argparse
+import json
 from pathlib import Path
 import shutil
 import sys
@@ -35,6 +36,7 @@ def main():
     parser.add_argument("--r2-shell", type=Path, required=True)
     parser.add_argument("--pricing", type=Path, help="Pricing rebuilt from source")
     parser.add_argument("--information", type=Path, help="Informational pages rebuilt from source")
+    parser.add_argument("--git-assets", type=Path, help="Verified historical assets rebuilt from public Git")
     parser.add_argument("--checkout", type=Path, help="Git checkout used to reconstruct older physical shells")
     parser.add_argument("--output", type=Path, required=True, help="New build directory, must not exist")
     args = parser.parse_args()
@@ -51,6 +53,12 @@ def main():
                 info.add(name)
             if len(info) != 17:
                 raise ValueError("Expected 17 unique information outputs")
+        pinned_git = set()
+        if args.git_assets:
+            github_spec = json.loads((here / "git-assets.json").read_text())["assets"]
+            if len(github_spec) != 159 or any(path not in assets for path in github_spec):
+                raise ValueError("Invalid Git asset inventory")
+            pinned_git = {path[1:] for path in github_spec} | {"404.html"}
         args.output.mkdir()
         for path, expected in assets.items():
             relative = path[1:]
@@ -65,6 +73,8 @@ def main():
                 source = input_file(args.pricing, relative)
             elif args.information and relative in info:
                 source = input_file(args.information, relative)
+            elif relative in pinned_git:
+                source = input_file(args.git_assets, relative)
             elif relative == "landing-tour.js":
                 source = args.landing_script
             elif relative in WRAPPERS:
