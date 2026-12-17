@@ -52,3 +52,10 @@ jobs:
           npm run build:supabase
           python3 ops/release/check_edge.py artifacts/supabase-edge/supabase/functions/tacivora-api
           node --test tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs
+      - name: Rebuild active pricing and information pages from source
+        run: |
+          node --test ops/release/pricing/pricing.test.mjs
+          node ops/release/build-information.mjs "$RUNNER_TEMP/tacivora-information"
+          checksum="$PWD/ops/release/information.sha256"
+          cd "$RUNNER_TEMP/tacivora-information"
+          sha256sum --strict -c "$checksum"
