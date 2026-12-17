@@ -59,7 +59,7 @@ export class HandoverService{
   }));
  }
 
- async applyAgentPlan(id:string,body:Row){
+ async applyAgentPlan(id:string,body:Row,{noteReferenceOnly=false}:{noteReferenceOnly?:boolean}={}){
   this.manager();const client=await this.client(id);
   const requestId=text(body.requestId,80);if(!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(requestId))fail('Identifiant de demande invalide.');
   const ownerId=text(body.ownerId,100),member=await this.store.member?.(ownerId,this.user.tenant);
@@ -74,14 +74,17 @@ export class HandoverService{
    const quote=text(ref.quote,800);if(quote.length<12||!(row.text??row.content??'').includes(quote))fail('Le passage source ne correspond plus au document.',409);
    tasks.push({title,evidence:{id:row.id,version:row.version,kind:ref.kind,quote}});
   }
-  const inputHash=await fingerprint({ownerId,tasks,create:body.create===true,campaignId:body.campaignId??null});
+  const inputHash=await fingerprint({ownerId,tasks,create:body.create===true,campaignId:body.campaignId??null,...(noteReferenceOnly?{noteReferenceOnly:true}:{})});
   const previous=(await this.rows('tasks',id)).filter(t=>t.agentRequestId===requestId&&t.authorId===this.user.id);
   if(previous.length){if(previous.some(t=>t.agentInputHash!==inputHash))fail('Cette demande a déjà été enregistrée avec un autre contenu.',409);return {tasks:previous,campaignId:previous[0].campaignId,clientId:id};}
   let campaign:Row|null|undefined;
   if(body.create===true){campaign=await this.store.put('campaigns',this.user.tenant,null,{name:'Reprise · '+client.name,description:'Reprise préparée depuis le chat',clientIds:[id],contributorId:this.user.id,readerId:ownerId,validatorId:null,due:null,status:'collecte',teamPending:true});}
   else {campaign=body.campaignId?await this.store.get(text(body.campaignId,100),'campaigns',this.user.tenant):undefined;if(!campaign||campaign.tenant!==this.user.tenant||!campaign.clientIds?.includes(id)||!['collecte','revue'].includes(campaign.status))fail('Choisissez une reprise ouverte pour ajouter les tâches.',409);for(const otherId of campaign.clientIds)await this.client(otherId);}
   const saved=[];
-  for(const task of tasks)saved.push(await this.store.put('tasks',this.user.tenant,id,{...task,done:false,ownerId,campaignId:campaign.id,authorId:this.user.id,agentRequestId:requestId,agentInputHash:inputHash,sourceIds:task.evidence.kind==='source'?[task.evidence.id]:[]}));
+  for(const task of tasks){
+   const evidenceData=noteReferenceOnly?{title:task.title,handoverNoteRef:{id:task.evidence.id,version:task.evidence.version}}:task;
+   saved.push(await this.store.put('tasks',this.user.tenant,id,{...evidenceData,done:false,ownerId,campaignId:campaign.id,authorId:this.user.id,agentRequestId:requestId,agentInputHash:inputHash,sourceIds:!noteReferenceOnly&&task.evidence.kind==='source'?[task.evidence.id]:[]}));
+  }
   await this.store.audit(this.user,'Reprise préparée dans le chat',id,`${saved.length} tâche(s) · ${member!.name}`);
   return {tasks:saved,campaignId:campaign.id,clientId:id};
  }

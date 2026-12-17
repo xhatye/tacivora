@@ -7,6 +7,7 @@ import {BLOCKS} from './seed.mjs';
 import {registerConnections} from './connections.mjs';
 import {cleanFollowups} from './generated/handover-logic.mjs';
 import {requireCurrentConversationHandoverEvidence,saveConversationHandoverDraft} from '../shared/conversation-handover.mjs';
+import {checkHandoverApplyRequest,requireApprovedHandoverNote} from '../shared/guided-handover-actions.mjs';
 // Writer candidate after compatible reader validation only.
 export const vatFollowUpWriteOptIn=()=>true;
 export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,isVatFollowUpWriteEnabled=()=>false}){
@@ -16,9 +17,17 @@ export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,
  route('post','/clients/:id/instructions',(s,r)=>s.captureInstruction(r.params.id,r.body));
  route('post','/clients/:id/conversation-handover-drafts',async(s,r,store,user)=>{
   if(!(await realPortfolioAllowed?.(store,user)))fail('Les notes de passation nécessitent un cabinet prêt à traiter des données réelles.',403);
-  return saveConversationHandoverDraft(store,user,s,r.params.id,r.body);
+  return saveConversationHandoverDraft(store,user,s,r.params.id,r.body,{allowCustomQuestions:true});
  });
  route('post','/clients/:id/agent-actions',(s,r)=>s.applyAgentPlan(r.params.id,r.body));
+ route('post','/clients/:id/conversation-handover-apply',async(s,r,store,user)=>{
+  s.manager();await s.client(r.params.id);
+  if(!(await realPortfolioAllowed?.(store,user)))fail('Le cabinet n’est pas prêt à utiliser les données de ce dossier.',403);
+  const input=checkHandoverApplyRequest(r.body);
+  const note=requireApprovedHandoverNote(await store.get(input.noteId,'cards',user.tenant),{...input,tenant:user.tenant,client:r.params.id});
+  await requireCurrentConversationHandoverEvidence(store,note);
+  return s.applyAgentPlan(r.params.id,input,{noteReferenceOnly:true});
+ });
  route('get','/clients/:id/agent-participants',(s,r)=>s.agentParticipants(r.params.id));
  route('put','/clients/:id/handover-plan',(s,r)=>s.savePlan(r.params.id,r.body));
  route('post','/vat/portfolio-import',(s,r,store,user)=>s.importVatPortfolio(r.body,async()=>Boolean(await realPortfolioAllowed?.(store,user))));
