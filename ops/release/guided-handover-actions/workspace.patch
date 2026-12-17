@@ -1,0 +1,1352 @@
+--- a/shared/conversation-handover.d.mts
++++ b/shared/conversation-handover.d.mts
+@@ -1,7 +1,12 @@
+ type Topic='workflow'|'owner'|'deadline'|'tool'|'blocker'|'evidence';
+-type Item=({kind:'conversation';quote:string}|{kind:'card'|'source';id:string;version:number;quote:string;sourceTitle?:string})&{topic?:Topic};
++export type CustomHandoverQuestionItem={kind:'custom-question';question:string;answer:string};
++type Item=CustomHandoverQuestionItem|(({kind:'conversation';quote:string}|{kind:'card'|'source';id:string;version:number;quote:string;sourceTitle?:string})&{topic?:Topic});
+ export const handoverDraftTopics:Readonly<Record<Topic,string>>;
++export const MAX_CUSTOM_HANDOVER_QUESTIONS:3;
++export const CUSTOM_HANDOVER_QUESTION_LIMIT:160;
++export const CUSTOM_HANDOVER_ANSWER_LIMIT:400;
++export function validateCustomHandoverQuestion(item:unknown):CustomHandoverQuestionItem|null;
+ export function conversationHandoverDraftText(items:readonly Item[],missingFields?:readonly Topic[]):string;
+-export function saveConversationHandoverDraft(store:Record<string,unknown>,user:Record<string,unknown>,service:{client(id:string):Promise<unknown>;captureInstruction(id:string,body:Record<string,unknown>):Promise<unknown>},clientId:string,body:unknown):Promise<{draft:{id:string;version:number;title:string;status:'draft'}}>;
++export function saveConversationHandoverDraft(store:Record<string,unknown>,user:Record<string,unknown>,service:{client(id:string):Promise<unknown>;captureInstruction(id:string,body:Record<string,unknown>):Promise<unknown>},clientId:string,body:unknown,options?:{allowCustomQuestions?:boolean}):Promise<{draft:{id:string;version:number;title:string;status:'draft'}}>;
+ export function projectConversationHandoverCards<T>(cards:T[],sources:unknown[],user:Record<string,unknown>):T[];
+ export function requireCurrentConversationHandoverEvidence(store:Record<string,unknown>,card:unknown):Promise<void>;
+--- a/shared/conversation-handover.mjs
++++ b/shared/conversation-handover.mjs
+@@ -1,6 +1,9 @@
+ export const handoverDraftTopics=Object.freeze({
+  workflow:'Procédure',owner:'Responsable',deadline:'Échéance',tool:'Outil',blocker:'Blocage',evidence:'Justificatif',
+ });
++export const MAX_CUSTOM_HANDOVER_QUESTIONS=3;
++export const CUSTOM_HANDOVER_QUESTION_LIMIT=160;
++export const CUSTOM_HANDOVER_ANSWER_LIMIT=400;
+ const questions=Object.freeze({
+  workflow:'Quelles étapes suivre ?',owner:'Qui reprend ce travail ?',deadline:'Quelle échéance a été confirmée ?',
+  tool:'Dans quel outil effectuer le travail ?',blocker:'Reste-t-il un blocage à traiter ?',evidence:'Où trouver le justificatif ?',
+@@ -22,8 +25,26 @@
+  return content.slice(ref.start,ref.start+ref.length);
+ }
+ 
++// Keep custom entries separate from the fixed taxonomy and from proof. No
++// text inference, URL interpretation, or writes are performed by this parser.
++export function validateCustomHandoverQuestion(item){
++ const ownKeys=['kind','question','answer'];
++ if(!onlyKeys(item,ownKeys)||!ownKeys.every(key=>Object.hasOwn(item,key))||item.kind!=='custom-question'||
++    typeof item.question!=='string'||typeof item.answer!=='string'||
++    item.question.length>CUSTOM_HANDOVER_QUESTION_LIMIT||item.answer.length>CUSTOM_HANDOVER_ANSWER_LIMIT||
++    /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u.test(item.question)||
++    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(item.answer))return null;
++ const question=item.question.trim(),answer=item.answer.trim();
++ return question&&answer?{kind:'custom-question',question,answer}:null;
++}
++
+ export function conversationHandoverDraftText(items,missingFields=[]){
+  const sections=items.map(item=>{
++  if(item.kind==='custom-question'){
++   const custom=validateCustomHandoverQuestion(item);
++   if(!custom)fail('Une question personnalisée ou sa réponse est invalide.');
++   return 'Question ajoutée : « '+custom.question+' »\nRéponse du collègue (non vérifiée) :\n« '+custom.answer+' »';
++  }
+   const category=topic(item.topic)?handoverDraftTopics[item.topic]+' · ':'';
+   const source=item.kind==='conversation'?'Déclaration du collègue, non vérifiée':
+    (item.kind==='card'?'Extrait de la fiche validée':'Extrait du document')+(item.sourceTitle?' « '+item.sourceTitle+' »':'')+' (v'+item.version+')';
+@@ -40,7 +61,18 @@
+  const missing=body.missingFields===undefined?[]:body.missingFields;
+  if(!Array.isArray(missing)||missing.length>Object.keys(handoverDraftTopics).length||missing.some(field=>!topic(field)))
+   fail('Les informations à confirmer sont invalides.');
++ const customQuestions=new Set();
+  const items=body.items.map(item=>{
++  if(item?.kind==='custom-question'){
++   const custom=validateCustomHandoverQuestion(item);
++   if(!custom)fail('Une question personnalisée ou sa réponse est invalide.');
++   // Normalize only the duplicate-comparison key, not the stored question.
++   const key=custom.question.normalize('NFC').toLowerCase();
++   if(customQuestions.has(key)||customQuestions.size>=MAX_CUSTOM_HANDOVER_QUESTIONS)
++    fail('Conservez au maximum trois questions personnalisées distinctes.');
++   customQuestions.add(key);
++   return custom;
++  }
+   if(!onlyKeys(item,item?.kind==='conversation'?['kind','quote','topic']:['kind','quote','topic','id','version'])||
+      !['conversation','card','source'].includes(item.kind)||typeof item.quote!=='string'||!item.quote.trim()||
+      item.quote.length>400||item.quote.includes('\0')||(item.topic!==undefined&&!topic(item.topic)))
+@@ -53,9 +85,11 @@
+  return {captureId:body.captureId,items,missingFields:Object.keys(handoverDraftTopics).filter(field=>missing.includes(field))};
+ }
+ 
+-export async function saveConversationHandoverDraft(store,user,service,clientId,body){
++export async function saveConversationHandoverDraft(store,user,service,clientId,body,options){
+  const input=parse(body);
+  if(user.active!==true||!['admin','manager','contributor'].includes(user.role))fail('Votre rôle ne permet pas cette action.',403);
++ if(options?.allowCustomQuestions!==true&&input.items.some(item=>item.kind==='custom-question'))
++  fail('Les questions personnalisées ne peuvent pas encore être enregistrées dans cet espace.',403);
+  if(!recordId(clientId))fail('Dossier introuvable ou non accessible.',404);
+  const dossier=await service.client(clientId);
+  if(dossier.id!==clientId||['archived','archivé','archivée'].includes(String(dossier.status??'').toLowerCase()))
+@@ -65,7 +99,7 @@
+  // full pasted conversation is returned or written to the draft metadata.
+  const items=[],proofs=[];
+  for(const item of input.items){
+-  if(item.kind==='conversation'){items.push(item);continue;}
++  if(item.kind==='conversation'||item.kind==='custom-question'){items.push(item);continue;}
+   const isCard=item.kind==='card';
+   const row=await store.get(item.id,isCard?'cards':'sources',user.tenant);
+   const content=isCard?row?.content:row?.text;
+@@ -76,7 +110,7 @@
+  }
+  // Keep source proof text in separately permission-checked metadata, never a
+  // second copy in the ordinary note body that could outlive source revocation.
+- const bodyText=conversationHandoverDraftText(items.filter(item=>item.kind==='conversation'),input.missingFields);
++ const bodyText=conversationHandoverDraftText(items.filter(item=>item.kind==='conversation'||item.kind==='custom-question'),input.missingFields);
+  const content=bodyText+(proofs.length?'\n\nJustificatifs : voir les références vérifiées lors de l’enregistrement.':'');
+  const requestHash=await digest({items:input.items,missingFields:input.missingFields});
+  const duplicates=(await store.list('cards',user.tenant)).filter(row=>row.tenant===user.tenant&&row.client===clientId&&row.authorId===user.id&&row.captureId===input.captureId);
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -231,7 +231,7 @@
+ 
+       {tab==='sources'&&<SourceWorkspace data={data} client={client} onSource={onSource} mutate={mutate} notify={notify}/>}
+       {tab==='handover'&&<>
+-        <ValidatedHandoverNotes data={data} client={client} onOpen={onVerifiedCard??onCard}/>
++        <ValidatedHandoverNotes data={data} client={client} mutate={mutate} onOpen={onVerifiedCard??onCard}/>
+         <ConversationHandoverDraft data={data} client={client} mutate={mutate} onCard={onVerifiedCard??onCard} onSource={onSource} onViewDraft={() => openTab('cards')}/>
+         <HandoverPanel data={data} client={client} mutate={mutate} onInterview={onInterview} onChecklist={() => openTab('checklist')} onCard={onCard}/>
+       </>}
+@@ -243,10 +243,14 @@
+         </div>
+         {tasks.length>0&&<>
+           <div className="dossier-progress"><Progress value={Math.round(completed/tasks.length*100)} label="Votre prise en main"/></div>
+-          <ul>{tasks.map(item => {const due=deadlineDay(item.due),owner=data.members.find(member=>member.id===item.ownerId)?.name;return <li key={item.id}>
++          <ul>{tasks.map(item => {const due=deadlineDay(item.due),owner=data.members.find(member=>member.id===item.ownerId)?.name;
++            const note=item.handoverNoteRef&&data.cards.find(card=>card.id===item.handoverNoteRef?.id&&card.version===item.handoverNoteRef?.version
++             &&card.tenant===client.tenant&&card.client===client.id&&card.status==='published'&&!card.invalidated&&!card.handoverEvidenceStale);
++            return <li key={item.id}>
+             <label className="dossier-task"><input type="checkbox" checked={item.done}
+               onChange={() => void mutate('/tasks/'+item.id,'PATCH',{version:item.version,done:!item.done}).catch(() => {})}/><span>{item.title}</span></label>
+             {(owner||due)&&<div className="dossier-task-details"><span>{owner||'À attribuer'}</span>{due&&<time dateTime={due}>Échéance : {formatDeadline(due)}</time>}</div>}
++            {note&&<button type="button" className="dossier-link" onClick={()=>(onVerifiedCard??onCard)(note)}>Ouvrir la note de passation</button>}
+             {item.evidence&&<div className="dossier-task-evidence">
+               <details><summary>Source de cette tâche</summary><blockquote>{item.evidence.quote}</blockquote>
+                 <button type="button" className="text-button" onClick={()=>{const ref=item.evidence!;if(ref.kind==='source')onSource(ref.id);else{const card=data.cards.find(card=>card.id===ref.id);if(card)onCard(card)}}}>Ouvrir la source</button>
+--- a/src/ConversationHandoverDraft.tsx
++++ b/src/ConversationHandoverDraft.tsx
+@@ -2,14 +2,14 @@
+ import {ArrowRight,ClipboardList,Copy} from 'lucide-react';
+ import type {Card,Client,Source,State} from './types';
+ import {Button,Modal} from './ui';
+-import GuidedHandoverInterview from './GuidedHandoverInterview';
++import GuidedHandoverInterview,{type GuidedCustomQuestion} from './GuidedHandoverInterview';
+ import GuidedHandoverFile from './GuidedHandoverFile';
+ import {api} from './api';
+ import {buildGuidedHandover} from '../shared/guided-handover.mjs';
+ import {guidedDossierPlans} from './guided-handover-dossier';
+ import {readGuidedSource} from './guided-handover-source';
+ import {buildHandoverDraftPreview,conversationLimit,evidenceKey,excerptLimit,handoverEvidence,handoverPrompts,handoverTopicLabel,mayUseConversationHandover,selectedExcerpt,
+- type EvidenceSelection,type Excerpts,type HandoverDraftPreview,type HandoverTopic} from './conversation-handover-draft';
++ type CustomHandoverItem,type EvidenceSelection,type Excerpts,type HandoverDraftPreview,type HandoverTopic} from './conversation-handover-draft';
+ import './conversation-handover-draft.css';
+ import './handover-readiness.css';
+ 
+@@ -39,6 +39,8 @@
+  const id=useId();
+  const [mode,setMode]=useState<'guided'|'paste'>('guided');
+  const [guided,setGuided]=useState<Excerpts>({}),[guiding,setGuiding]=useState(false);
++ const [customQuestions,setCustomQuestions]=useState<GuidedCustomQuestion[]>([]);
++ const customEnabled=data.conversationHandoverCustomQuestionsEnabled===true;
+  const [planChoice,setPlanChoice]=useState(''),[addingEvidence,setAddingEvidence]=useState(false);
+  const importingLock=useRef(false);
+  const [passages,setPassages]=useState<string[]>([]),[reading,setReading]=useState(false);
+@@ -100,7 +102,9 @@
+  function buildCurrentPreview(){
+   const retained=mode==='guided'?guided:excerpts;
+   const text=mode==='guided'?Object.values(guided).join('\n\n'):notes;
+-  return buildHandoverDraftPreview({notes:text,excerpts:retained,evidence,picked,cardText,proofOnly:mode==='guided'});
++  const custom:CustomHandoverItem[]=mode==='guided'&&customEnabled?customQuestions.flatMap(q=>q.answer?.trim()?[{kind:'custom-question',question:q.question,answer:q.answer}]:[]):[];
++  if(mode==='guided'&&!customEnabled&&customQuestions.some(q=>q.answer?.trim()))throw Error('Les questions personnalisées ne peuvent plus être enregistrées dans cet espace.');
++  return buildHandoverDraftPreview({notes:text,excerpts:retained,evidence,picked,cardText,proofOnly:mode==='guided',custom});
+  }
+  async function suggestProof(){
+   if(!proof||reading)return;
+@@ -154,13 +158,13 @@
+    const result=await mutate('/clients/'+encodeURIComponent(client.id)+'/conversation-handover-drafts','POST',
+     {confirmed:true,captureId:preview.captureId,items:checked.items,missingFields:checked.missingFields}) as {draft?:{id?:string;status?:string}};
+    if(!result?.draft?.id||result.draft.status!=='draft')throw Error('Impossible de confirmer la création du brouillon.');
+-   setNotes('');setSelection('');setExcerpts({});setGuided({});setPassages([]);setPicked(null);setPreview(null);setReviewed(false);setDone(true);
++   setNotes('');setSelection('');setExcerpts({});setGuided({});setCustomQuestions([]);setPassages([]);setPicked(null);setPreview(null);setReviewed(false);setDone(true);
+   }catch(error){setError((error as Error).message);}
+   finally{savingLock.current=false;setSaving(false);}
+  }
+  const proofMatches=picked?evidence.filter(item=>evidenceKey(item)===picked.key):[];
+  const proof=proofMatches.length===1?proofMatches[0]:null;
+- const staleProof=!!preview?.content.items.some(item=>item.kind!=='conversation'&&
++ const staleProof=!!preview?.content.items.some(item=>(item.kind==='source'||item.kind==='card')&&
+   (!proof||proof.kind!==item.kind||proof.id!==item.id||proof.version!==item.version));
+  useEffect(()=>{
+   if(!picked||proof)return;
+@@ -175,7 +179,7 @@
+   <Button disabled={!reviewed||saving||staleProof} onClick={()=>void save()}>{saving?'Enregistrement…':'Enregistrer le brouillon'}</Button>
+  </>:<>
+   <Button variant="secondary" onClick={close}>Annuler</Button>
+-  <Button disabled={addingEvidence||reading||(mode==='guided'?(guiding||(!picked?.quote.trim()&&!handoverPrompts.some(field=>guided[field.key]?.trim()))):(!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())))} onClick={generatePreview}>Aperçu du brouillon</Button>
++  <Button disabled={addingEvidence||reading||(mode==='guided'?(guiding||(!picked?.quote.trim()&&!handoverPrompts.some(field=>guided[field.key]?.trim())&&!(customEnabled&&customQuestions.some(q=>q.answer?.trim())))):(!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())))} onClick={generatePreview}>Aperçu du brouillon</Button>
+  </>;
+  return <Modal title="Préparer une passation" subtitle={client.name} onClose={close} className="conversation-draft-dialog" footer={footer}>
+   <div className="conversation-draft-body">
+@@ -184,7 +188,9 @@
+     <section className="conversation-draft-review" aria-labelledby={id+'-summary'}>
+      <h3 id={id+'-summary'} ref={previewTitle} tabIndex={-1}>Aperçu de la note de passation</h3>
+      <p>Seuls les extraits et les points ci-dessous seront conservés. Une parole rapportée n’est pas un fait vérifié.</p>
+-     <ul className="conversation-draft-quotes">{preview.content.items.map((item,index)=><li key={item.topic+':'+index}>
++     <ul className="conversation-draft-quotes">{preview.content.items.map((item,index)=>item.kind==='custom-question'?<li key={'custom:'+index}>
++      <strong>{item.question}</strong><blockquote>{item.answer}</blockquote><small>Question personnalisée · déclaration à relire</small>
++     </li>:<li key={item.topic+':'+index}>
+       <strong>{handoverTopicLabel(item.topic)}</strong>
+       {(item.kind==='conversation'||!staleProof)?<blockquote>{item.quote}</blockquote>:<p role="alert">Ce justificatif a changé ou n’est plus disponible. Revenez en arrière pour le vérifier.</p>}
+       {item.kind==='conversation'?<small>{mode==='guided'?'Déclaration du collègue · à relire':'Extrait de la conversation · à relire'}</small>:<>
+@@ -203,7 +209,7 @@
+      <button type="button" className="button secondary" aria-pressed={mode==='paste'} disabled={guiding||addingEvidence} onClick={()=>{setMode('paste');setError('')}}>Coller un échange</button>
+     </div>
+     {mode==='guided'?<>
+-     {plans.length>1&&<label>Passation de référence <select value={planChoice} onChange={event=>setPlanChoice(event.target.value)} disabled={guiding||addingEvidence||Object.values(guided).some(Boolean)}>
++     {plans.length>1&&<label>Passation de référence <select value={planChoice} onChange={event=>setPlanChoice(event.target.value)} disabled={guiding||addingEvidence||Object.values(guided).some(Boolean)||customQuestions.some(q=>q.answer?.trim())}>
+       <option value="">Choisir une passation</option>
+       {plans.map(({plan,campaign})=><option key={plan.id} value={plan.id}>{campaign.name}{plan.vat?.period?' · '+plan.vat.period:''}</option>)}
+      </select></label>}
+@@ -213,7 +219,7 @@
+       <dl>{context.knownFacts.map(fact=><div key={fact.topic}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+       <small>Ces éléments restent dans le dossier. Ils ne sont pas ajoutés au brouillon sans votre choix.</small>
+      </section>}
+-     <GuidedHandoverInterview contextHints={contextHints} data={data} client={client} answers={guided} onAnswersChange={setGuided} onActivityChange={captureActivity}/>
++     <GuidedHandoverInterview customEnabled={customEnabled} customQuestions={customQuestions} onCustomQuestionsChange={setCustomQuestions} contextHints={contextHints} data={data} client={client} answers={guided} onAnswersChange={setGuided} onActivityChange={captureActivity}/>
+      <GuidedHandoverFile demo={data.demo} disabled={reading} onImport={importQuote} onActivityChange={setAddingEvidence}/>
+      </>:<>
+     <label className="conversation-draft-notes" htmlFor={id+'-notes'}>Conversation avec le collègue</label>
+--- a/src/GuidedHandoverInterview.tsx
++++ b/src/GuidedHandoverInterview.tsx
+@@ -1,21 +1,36 @@
+ import {useEffect,useId,useRef,useState} from 'react';
+-import {Mic} from 'lucide-react';
++import {Mic,Plus} from 'lucide-react';
++import {CUSTOM_HANDOVER_ANSWER_LIMIT,CUSTOM_HANDOVER_QUESTION_LIMIT,MAX_CUSTOM_HANDOVER_QUESTIONS,
++ validateCustomHandoverQuestion} from '../shared/conversation-handover.mjs';
+ import VoiceInput,{canDictate} from './VoiceInput';
+ import {canUseDossierAi} from './feature-access';
+ import {excerptLimit,handoverPrompts,mayUseConversationHandover,type Excerpts,type HandoverTopic} from './conversation-handover-draft';
+ import {Button} from './ui';
+ import type {Client,State} from './types';
+ 
++export type GuidedCustomQuestion={id:string;question:string;answer?:string};
++export const MAX_GUIDED_CUSTOM_QUESTIONS=MAX_CUSTOM_HANDOVER_QUESTIONS;
++export const GUIDED_CUSTOM_QUESTION_LIMIT=CUSTOM_HANDOVER_QUESTION_LIMIT;
+ export type GuidedHandoverInterviewProps={
+  data:State;client:Client;answers:Excerpts;
+  onAnswersChange:(answers:Excerpts)=>void;
+- /** True when a response still needs explicit retention, or dictation is open. */
++ /** Feature support must be explicitly confirmed by the owning view (including demo adapter). */
++ customEnabled?:boolean;
++ customQuestions?:GuidedCustomQuestion[];
++ onCustomQuestionsChange?:(questions:GuidedCustomQuestion[])=>void;
++ /** True when a response still needs explicit retention, an editor or dictation is open. */
+  onActivityChange?:(pending:boolean)=>void;
+  disabled?:boolean;
+  /** Display only. These are never copied into a colleague's statement. */
+  contextHints?:Partial<Record<HandoverTopic,string>>;
+ };
+ 
++type Topic=HandoverTopic|`custom:${string}`;
++type Drafts=Partial<Record<Topic,string>>;
++type Editor={id?:string;question:string};
++const EMPTY_CUSTOMS:GuidedCustomQuestion[]=[];
++const toTopic=(id:string):Topic=>`custom:${id}`;
++const customTopic=(topic:Topic):topic is `custom:${string}`=>topic.startsWith('custom:');
+ const hints:Record<HandoverTopic,string>={
+  workflow:'Décrivez la prochaine action et l’ordre des étapes. Précisez l’outil si c’est utile.',
+  owner:'Indiquez le titulaire et, si vous le connaissez, son remplaçant.',
+@@ -29,14 +44,24 @@
+  if(!text||text.length>excerptLimit||text.includes('\0')||!/[\p{L}\p{N}]/u.test(text))return '';
+  return unsure.has(text.toLocaleLowerCase('fr-FR').replace(/[.!?…]+$/u,'').trim())?'':text;
+ }
++function cleanQuestion(value:string){
++ // Reuse the production pair's exact one-line/control character policy to
++ // decide whether a question is well formed before its answer is captured.
++ const verified=validateCustomHandoverQuestion({kind:'custom-question',question:value,answer:'x'});
++ return verified&&/[\p{L}\p{N}]/u.test(verified.question)?verified.question:'';
++}
++const sameQuestion=(text:string)=>text.normalize('NFKC').toLocaleLowerCase('fr-FR').replace(/\s+/gu,' ').replace(/[.!?…]+$/u,'').trim();
+ function contextValue(contextHints:GuidedHandoverInterviewProps['contextHints'],topic:HandoverTopic){
+  const value=contextHints?.[topic];
+  return typeof value==='string'?value.trim():'';
+ }
+ function nextMissing(
+- known:Excerpts,passed:ReadonlySet<HandoverTopic>,contextHints:GuidedHandoverInterviewProps['contextHints'],
+-):HandoverTopic|null{
+- return handoverPrompts.find(({key})=>!cleanAnswer(known[key])&&!passed.has(key)&&!contextValue(contextHints,key))?.key??null;
++ known:Excerpts,passed:ReadonlySet<Topic>,contextHints:GuidedHandoverInterviewProps['contextHints'],custom:GuidedCustomQuestion[],
++):Topic|null{
++ const standard=handoverPrompts.find(({key})=>!cleanAnswer(known[key])&&!passed.has(key)&&!contextValue(contextHints,key));
++ if(standard)return standard.key;
++ const additional=custom.find(item=>!passed.has(toTopic(item.id))&&!cleanAnswer(item.answer));
++ return additional?toTopic(additional.id):null;
+ }
+ export default function GuidedHandoverInterview(props:GuidedHandoverInterviewProps){
+  if(!mayUseConversationHandover(props.data,props.client))return null;
+@@ -44,55 +69,139 @@
+  return <InterviewQuestions key={JSON.stringify([data.demo,data.user.id,data.user.role,client.tenant,client.id])} {...props}/>;
+ }
+ 
+-function InterviewQuestions({data,client,answers,onAnswersChange,onActivityChange,disabled=false,contextHints}:GuidedHandoverInterviewProps){
++function InterviewQuestions({data,client,answers,onAnswersChange,onActivityChange,disabled=false,contextHints,
++ customEnabled=false,customQuestions=EMPTY_CUSTOMS,onCustomQuestionsChange}:GuidedHandoverInterviewProps){
+  const base=useId();
++ const mayCustomize=customEnabled===true&&typeof onCustomQuestionsChange==='function';
++ const custom=mayCustomize?customQuestions:EMPTY_CUSTOMS;
+  // Later context updates never move the user's cursor or take keyboard focus.
+- const [topic,setTopic]=useState<HandoverTopic|null>(()=>nextMissing(answers,new Set(),contextHints));
+- const [edits,setEdits]=useState<Excerpts>({});
+- const [passed,setPassed]=useState<ReadonlySet<HandoverTopic>>(()=>new Set());
++ const [topic,setTopic]=useState<Topic|null>(()=>nextMissing(answers,new Set(),contextHints,custom));
++ const [edits,setEdits]=useState<Drafts>({});
++ const [passed,setPassed]=useState<ReadonlySet<Topic>>(()=>new Set());
+  const [voiceOpen,setVoiceOpen]=useState(false);
++ const [editor,setEditor]=useState<Editor|null>(null),[removing,setRemoving]=useState<string|null>(null);
++ const [customError,setCustomError]=useState(''),[customStatus,setCustomStatus]=useState('');
+  const heading=useRef<HTMLHeadingElement>(null),response=useRef<HTMLTextAreaElement>(null),voiceHeading=useRef<HTMLParagraphElement>(null);
+- const voiceLauncher=useRef<HTMLButtonElement>(null);
++ const voiceLauncher=useRef<HTMLButtonElement>(null),addLauncher=useRef<HTMLButtonElement>(null),editLauncher=useRef<HTMLButtonElement>(null);
++ const removeLauncher=useRef<HTMLButtonElement>(null),questionField=useRef<HTMLInputElement>(null),keepQuestion=useRef<HTMLButtonElement>(null);
+  const voiceAvailable=data.demo===false&&canDictate(data,client)&&data.ai?.available===true&&
+   canUseDossierAi(data,client)&&(client.dataScope==='fictional'||data.realDataAllowed===true);
+- const voiceActive=voiceOpen&&voiceAvailable&&!disabled;
+- const pending=voiceActive||handoverPrompts.some(({key})=>Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answers[key]??'').trim());
+- const total=handoverPrompts.length;
+- const retained=handoverPrompts.filter(({key})=>cleanAnswer(answers[key])).length;
+- const documented=handoverPrompts.filter(({key})=>!cleanAnswer(answers[key])&&!passed.has(key)&&contextValue(contextHints,key)).length;
+- const current=handoverPrompts.find(item=>item.key===topic);
+- const value=topic?(edits[topic]??answers[topic]??''):'';
+- const permissible=cleanAnswer(value);
++ const currentStandard=handoverPrompts.find(item=>item.key===topic);
++ const currentCustom=custom.find(item=>toTopic(item.id)===topic);
++ const currentQuestion=currentStandard?.question??currentCustom?.question;
++ const dialogActive=mayCustomize&&Boolean(editor||removing);
++ const voiceActive=voiceOpen&&voiceAvailable&&!disabled&&!!currentQuestion;
++ const blocked=disabled||voiceActive||dialogActive;
++ const topics=[
++  ...handoverPrompts.map(({key,label})=>({key,label,answer:answers[key],documented:!!contextValue(contextHints,key),custom:false})),
++  ...custom.map(item=>({key:toTopic(item.id),label:item.question,answer:item.answer,documented:false,custom:true})),
++ ];
++ const pending=voiceActive||dialogActive||topics.some(({key,answer})=>Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answer??'').trim());
++ const total=topics.length;
++ const retained=topics.filter(({answer})=>cleanAnswer(answer)).length;
++ const documented=topics.filter(({key,answer,documented})=>!cleanAnswer(answer)&&!passed.has(key)&&documented).length;
++ const value=topic?(edits[topic]??currentCustom?.answer??(currentStandard?answers[currentStandard.key]:undefined)??''):'';
++ const rawAnswer=cleanAnswer(value);
++ const permissible=currentCustom&&rawAnswer
++  ?validateCustomHandoverQuestion({kind:'custom-question',question:currentCustom.question,answer:value})?.answer??'':rawAnswer;
++ const answerLimit=currentCustom?CUSTOM_HANDOVER_ANSWER_LIMIT:excerptLimit;
++ const removingQuestion=custom.find(item=>item.id===removing);
++ const editorActive=!!editor;
+ 
+  useEffect(()=>{onActivityChange?.(pending);},[onActivityChange,pending]);
+  useEffect(()=>()=>onActivityChange?.(false),[onActivityChange]);
+  useEffect(()=>{heading.current?.focus({preventScroll:true});},[topic]);
+  useEffect(()=>{if(voiceActive)voiceHeading.current?.focus({preventScroll:true});},[voiceActive]);
+- useEffect(()=>{if(!voiceAvailable||disabled)setVoiceOpen(false);},[voiceAvailable,disabled]);
+-
+- function openTopic(key:HandoverTopic){
+-  if(disabled||voiceActive)return;
++ useEffect(()=>{if(!voiceAvailable||disabled||!currentQuestion)setVoiceOpen(false);},[voiceAvailable,disabled,currentQuestion]);
++ useEffect(()=>{if(editorActive)questionField.current?.focus();},[editorActive]);
++ useEffect(()=>{if(removing)keepQuestion.current?.focus();},[removing]);
++ useEffect(()=>{
++  if(mayCustomize)return;
++  setEditor(null);setRemoving(null);setCustomError('');setCustomStatus('');
++  if(topic&&customTopic(topic))setTopic(nextMissing(answers,passed,contextHints,EMPTY_CUSTOMS));
++ },[answers,contextHints,mayCustomize,passed,topic]);
++
++ function openTopic(key:Topic){
++  if(blocked)return;
+   setTopic(key);
+  }
+- function edit(key:HandoverTopic,text:string){
++ function edit(key:Topic,text:string){
+   setEdits(current=>({...current,[key]:text}));
+  }
+- function finish(key:HandoverTopic,text?:string){
+-  if(disabled||voiceActive)return;
+-  const next={...answers};
++ function finish(key:Topic,text?:string){
++  if(blocked)return;
+   const moved=new Set(passed);
+-  if(text){next[key]=text;moved.delete(key);}
+-  else{delete next[key];moved.add(key);}
++  if(text)moved.delete(key);else moved.add(key);
++  if(customTopic(key)){
++   if(!mayCustomize||!currentCustom||toTopic(currentCustom.id)!==key)return;
++   const next=custom.map(item=>{
++    if(item.id!==currentCustom.id)return item;
++    return {id:item.id,question:item.question,...text?{answer:text}:{}};
++   });
++   onCustomQuestionsChange?.(next);
++   setTopic(nextMissing(answers,moved,contextHints,next));
++  }else{
++   const next={...answers};
++   if(text)next[key]=text;else delete next[key];
++   onAnswersChange(next);
++   setTopic(nextMissing(next,moved,contextHints,custom));
++  }
+   setEdits(previous=>{const later={...previous};delete later[key];return later;});
+   setPassed(moved);
+-  onAnswersChange(next);
+-  setTopic(nextMissing(next,moved,contextHints));
+  }
+  function closeVoice(useField=false){
+   setVoiceOpen(false);
+   requestAnimationFrame(()=>{(useField?response.current:voiceLauncher.current)?.focus({preventScroll:true});});
+  }
+-
++ function closeEditor(){
++  const origin=editor?.id?editLauncher:addLauncher;
++  setEditor(null);setCustomError('');
++  requestAnimationFrame(()=>origin.current?.focus({preventScroll:true}));
++ }
++ function saveQuestion(){
++  if(!mayCustomize||disabled||!editor)return;
++  const prompt=cleanQuestion(editor.question);
++  if(!prompt){setCustomError('Saisissez une question sur une seule ligne, avec au plus 160 caractères.');return;}
++  if(custom.some(item=>item.id!==editor.id&&sameQuestion(item.question)===sameQuestion(prompt))||
++    handoverPrompts.some(item=>sameQuestion(item.question)===sameQuestion(prompt))){
++   setCustomError('Cette question figure déjà dans l’entretien.');return;
++  }
++  if(editor.id){
++   const old=custom.find(item=>item.id===editor.id);
++   if(!old){setCustomError('Cette question n’est plus disponible.');return;}
++   if(prompt===old.question){closeEditor();return;}
++   const key=toTopic(old.id);
++   // The old answer may still be useful, but cannot be attributed to the
++   // edited question until the colleague explicitly retains it again.
++   const previous=edits[key]??old.answer;
++   if(previous)edit(key,previous);
++   onCustomQuestionsChange?.(custom.map(item=>item.id===old.id?{id:old.id,question:prompt}:item));
++   setPassed(current=>new Set([...current].filter(item=>item!==key)));
++   setTopic(key);setCustomStatus(previous?'Question modifiée. Relisez la réponse avant de la retenir de nouveau.':'Question modifiée.');
++  }else{
++   if(custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS)return;
++   const id=crypto.randomUUID();
++   onCustomQuestionsChange?.([...custom,{id,question:prompt}]);
++   setTopic(toTopic(id));setCustomStatus('Question ajoutée à cet entretien.');
++  }
++  setEditor(null);setCustomError('');
++  requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
++ }
++ function closeRemoval(){
++  setRemoving(null);
++  requestAnimationFrame(()=>removeLauncher.current?.focus({preventScroll:true}));
++ }
++ function removeQuestion(){
++  if(!mayCustomize||disabled||!removingQuestion)return;
++  const key=toTopic(removingQuestion.id);
++  const next=custom.filter(item=>item.id!==removingQuestion.id);
++  onCustomQuestionsChange?.(next);
++  setEdits(previous=>{const later={...previous};delete later[key];return later;});
++  setPassed(current=>new Set([...current].filter(item=>item!==key)));
++  setRemoving(null);setCustomStatus('Question retirée de cet entretien.');
++  if(topic===key)setTopic(nextMissing(answers,passed,contextHints,next));
++  requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
++ }
+  return <section className="guided-handover" aria-labelledby={base+'-heading'}>
+   <header className="guided-handover-heading">
+    <h3 id={base+'-heading'}>Entretien guidé</h3>
+@@ -101,39 +210,75 @@
+   <p className="guided-handover-progress" role="status">{retained} réponse{retained===1?'':'s'} retenue{retained===1?'':'s'} sur {total} rubriques
+    {documented>0&&(' · '+documented+' déjà dans le dossier')}</p>
+   <ol className="guided-handover-topics" aria-label="Rubriques de l’entretien">
+-   {handoverPrompts.map(({key,label})=>{
+-    const same=topic===key,hasAnswer=!!cleanAnswer(answers[key]),edited=Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answers[key]??'').trim();
+-    const documented=!hasAnswer&&!passed.has(key)&&!!contextValue(contextHints,key);
+-    const status=edited?'À retenir':hasAnswer?'Renseignée':passed.has(key)?'À préciser':documented?'Dans le dossier':null;
+-    return <li key={key} className="guided-handover-topic" data-state={same?'active':hasAnswer?'retained':passed.has(key)?'missing':documented?'known':'todo'}>
+-     <button type="button" disabled={disabled||voiceActive} aria-current={same?'step':undefined} onClick={()=>openTopic(key)}>
++   {topics.map(({key,label,answer,documented,custom})=>{
++    const same=topic===key,hasAnswer=!!cleanAnswer(answer),edited=Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answer??'').trim();
++    const known=!hasAnswer&&!passed.has(key)&&documented;
++    const status=edited?'À retenir':hasAnswer?'Renseignée':passed.has(key)?'À préciser':known?'Dans le dossier':null;
++    return <li key={key} className="guided-handover-topic" data-custom={custom||undefined}
++     data-state={same?'active':hasAnswer?'retained':passed.has(key)?'missing':known?'known':'todo'}>
++     <button type="button" disabled={blocked} aria-current={same?'step':undefined} onClick={()=>openTopic(key)}>
+       {label}{status&&<small> · {status}</small>}
+      </button>
+     </li>;
+    })}
+   </ol>
+-  {current&&topic?<section className="guided-handover-question" aria-labelledby={base+'-prompt'}>
+-   <h4 id={base+'-prompt'} tabIndex={-1} ref={heading}>{current.question}</h4>
+-   <p id={base+'-hint'} className="guided-handover-tip">{hints[topic]}</p>
+-   {contextValue(contextHints,topic)&&<p className="guided-handover-context"><strong>Déjà dans le dossier, à confirmer : </strong>{contextValue(contextHints,topic)}</p>}
++  {mayCustomize&&<div className="guided-handover-custom" onKeyDown={event=>{
++   if(event.key!=='Escape'||(!editor&&!removing)||event.nativeEvent.isComposing)return;
++   event.stopPropagation();event.preventDefault();if(editor)closeEditor();else closeRemoval();
++  }}>
++   {editor?<div className="guided-handover-custom-form">
++    <label htmlFor={base+'-custom'}>{editor.id?'Modifier votre question':'Votre question personnalisée'}</label>
++    <input id={base+'-custom'} ref={questionField} type="text" maxLength={GUIDED_CUSTOM_QUESTION_LIMIT}
++     autoComplete="off" disabled={disabled} value={editor.question} onChange={event=>{setEditor({...editor,question:event.currentTarget.value});setCustomError('');}}
++     onKeyDown={event=>{if(event.key==='Enter'&&!event.nativeEvent.isComposing){event.preventDefault();saveQuestion();}}}/>
++    {editor.id&&currentCustom?.answer&&<p className="guided-handover-tip">Si la question change, la réponse sera à relire avant d’être retenue.</p>}
++    {customError&&<p className="form-error" role="alert">{customError}</p>}
++    <div className="guided-handover-custom-actions">
++     <Button variant="secondary" disabled={disabled} onClick={closeEditor}>{editor.id?'Annuler la modification':'Annuler l’ajout'}</Button>
++     <Button disabled={disabled||!cleanQuestion(editor.question)} onClick={saveQuestion}>{editor.id?'Appliquer la modification':'Ajouter la question'}</Button>
++    </div>
++   </div>:removingQuestion?<div className="guided-handover-custom-form">
++    <p>Retirer cette question et sa réponse de l’entretien ?</p>
++    <div className="guided-handover-custom-actions">
++     <button type="button" className="button secondary" ref={keepQuestion} disabled={disabled} onClick={closeRemoval}>Garder la question</button>
++     <Button disabled={disabled} onClick={removeQuestion}>Confirmer la suppression</Button>
++    </div>
++   </div>:<div className="guided-handover-custom-actions">
++    <button type="button" className="button secondary" ref={addLauncher} disabled={blocked||custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS}
++     onClick={()=>{setEditor({question:''});setCustomError('');setCustomStatus('');}}><Plus size={15} aria-hidden="true"/> Ajouter une question</button>
++    {custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS&&<small>3 questions personnalisées maximum.</small>}
++   </div>}
++   <p className="guided-handover-tip" role="status">{customStatus}</p>
++  </div>}
++  {currentQuestion&&topic?<section className="guided-handover-question" data-custom={!!currentCustom||undefined} aria-labelledby={base+'-prompt'}>
++   <h4 id={base+'-prompt'} tabIndex={-1} ref={heading}>{currentQuestion}</h4>
++   {currentCustom&&<div className="guided-handover-custom-actions">
++    <button type="button" className="dossier-link" ref={editLauncher} disabled={blocked}
++     onClick={()=>{setEditor({id:currentCustom.id,question:currentCustom.question});setCustomError('');setCustomStatus('');}}>Modifier la question</button>
++    <button type="button" className="dossier-link" ref={removeLauncher} disabled={blocked}
++     onClick={()=>{setRemoving(currentCustom.id);setCustomStatus('');}}>Supprimer la question</button>
++   </div>}
++   <p id={base+'-hint'} className="guided-handover-tip">{currentStandard?hints[currentStandard.key]:'Retenez uniquement ce que votre collègue a répondu. Vous pourrez le relire avant d’enregistrer le brouillon.'}</p>
++   {currentStandard&&contextValue(contextHints,currentStandard.key)&&<p className="guided-handover-context"><strong>Déjà dans le dossier, à confirmer : </strong>{contextValue(contextHints,currentStandard.key)}</p>}
+    <label htmlFor={base+'-answer'}>Votre réponse</label>
+-   <textarea id={base+'-answer'} ref={response} rows={4} maxLength={excerptLimit}
+-    aria-describedby={base+'-hint'} disabled={disabled||voiceActive} value={value}
++   <textarea id={base+'-answer'} ref={response} rows={4} maxLength={answerLimit}
++    aria-describedby={base+'-hint'} disabled={blocked} value={value}
+     onChange={event=>edit(topic,event.currentTarget.value)}/>
+-   {value.trim()&&!permissible&&<p className="guided-handover-tip">Si l’information n’est pas connue, passez cette question.</p>}
++   {value.trim()&&!permissible&&<p className="guided-handover-tip">Corrigez la réponse ou passez cette question si l’information n’est pas connue.</p>}
++   {data.demo&&currentCustom&&<p className="guided-handover-tip">Dans cet exercice, répondez au clavier. La dictée peut être utilisée dans l’espace connecté.</p>}
+    {voiceAvailable&&!voiceActive&&<button type="button" className="dossier-link" ref={voiceLauncher}
+-    disabled={disabled} onClick={()=>setVoiceOpen(true)}><Mic size={15} aria-hidden="true"/> Dicter la réponse</button>}
++    disabled={blocked} onClick={()=>setVoiceOpen(true)}><Mic size={15} aria-hidden="true"/> Dicter la réponse</button>}
+    {voiceActive&&<div className="guided-handover-dictation">
+     <p ref={voiceHeading} tabIndex={-1}>Seul l’extrait que vous autorisez part en transcription. Relisez le texte avant de l’ajouter à votre réponse.</p>
+-    <VoiceInput key={topic} clientId={client.id} value={value} maxLength={excerptLimit} mode="note" initiallyOpen
++    <VoiceInput key={topic} clientId={client.id} value={value} maxLength={answerLimit} mode="note" initiallyOpen
+      onAppend={next=>edit(topic,next)} onClose={()=>closeVoice(true)}/>
+     <Button variant="ghost" onClick={()=>closeVoice()}>Fermer la dictée</Button>
+    </div>}
+    <div className="guided-handover-actions">
+-    <Button variant="secondary" disabled={disabled||voiceActive} onClick={()=>finish(topic)}>
+-     {cleanAnswer(answers[topic])?'Effacer cette réponse':'Passer cette question'}
++    <Button variant="secondary" disabled={blocked} onClick={()=>finish(topic)}>
++     {cleanAnswer(currentCustom?.answer??(currentStandard?answers[currentStandard.key]:undefined))?'Effacer cette réponse':'Passer cette question'}
+     </Button>
+-    <Button disabled={disabled||voiceActive||!permissible} onClick={()=>finish(topic,permissible)}>Retenir la réponse</Button>
++    <Button disabled={blocked||!permissible} onClick={()=>finish(topic,permissible)}>Retenir la réponse</Button>
+    </div>
+   </section>:<div className="guided-handover-complete">
+    <h4 tabIndex={-1} ref={heading}>Questions parcourues</h4>
+--- /dev/null
++++ b/src/HandoverOntologyBridge.tsx
+@@ -0,0 +1,193 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {ArrowRight} from 'lucide-react';
++import {api} from './api';
++import {ROLE_LABELS,type Card,type Client,type State,type User} from './types';
++import {Button,Modal} from './ui';
++import {approvedHandoverExcerpts,canRequestHandoverActions,currentHandoverActionNote,handoverActionCampaigns,handoverActionParticipants,
++ handoverActionProposalRequest,MAX_HANDOVER_ACTION_EXCERPTS,validatedHandoverActionProposal,type HandoverActionExcerpt,type HandoverActionProposal} from './handover-ontology-bridge';
++import './handover-ontology-bridge.css';
++
++type Props={data:State;client:Client;note:Card;
++ mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>};
++type Proposal=HandoverActionProposal&{requestId:string;excerpts:HandoverActionExcerpt[]};
++
++export default function HandoverOntologyBridge(props:Props){
++ const {data,client,note}=props;
++ const [open,setOpen]=useState(false);
++ const current=currentHandoverActionNote(data,client,note);
++ const enabled=!!current&&(data.demo===true||canRequestHandoverActions(data,client))&&
++   handoverActionCampaigns(data,client).length>0&&approvedHandoverExcerpts(current.content).length>0;
++ useEffect(()=>{if(!enabled)setOpen(false);},[enabled]);
++ if(!enabled)return null;
++ return <>
++  <button type="button" className="dossier-link handover-ontology-launch" onClick={()=>setOpen(true)}>
++   Préparer des tâches <ArrowRight size={14} aria-hidden="true"/>
++  </button>
++  {open&&<ActionDialog key={JSON.stringify([data.user.id,client.tenant,client.id,note.id,note.version])}
++    {...props} onClose={()=>setOpen(false)}/>}
++ </>;
++}
++
++function ActionDialog({data,client,note,mutate,onClose}:Props&{onClose:()=>void}){
++ const prefix=useId(),proposalHeading=useRef<HTMLHeadingElement>(null),doneHeading=useRef<HTMLHeadingElement>(null);
++ const proposalRequest=useRef<AbortController|null>(null),rosterRequest=useRef<AbortController|null>(null),saveLock=useRef(false);
++ const [picks,setPicks]=useState<number[]>([]),[processingConsent,setProcessingConsent]=useState(false);
++ const [proposal,setProposal]=useState<Proposal|null>(null),[taskPicks,setTaskPicks]=useState<string[]>([]),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false);
++ const [participants,setParticipants]=useState<Pick<User,'id'|'name'|'role'>[]|null>(null);
++ const [campaign,setCampaign]=useState(''),[owner,setOwner]=useState(''),[confirmed,setConfirmed]=useState(false);
++ const [error,setError]=useState(''),[rosterError,setRosterError]=useState(''),[saved,setSaved]=useState<number|null>(null);
++ const current=currentHandoverActionNote(data,client,note);
++ const demo=data.demo===true,canSend=!!current&&canRequestHandoverActions(data,client);
++ const campaigns=handoverActionCampaigns(data,client);
++ const excerpts=current?approvedHandoverExcerpts(current.content):[];
++ const selected=excerpts.filter(entry=>picks.includes(entry.start));
++ const validInput=current?handoverActionProposalRequest(current,selected):null;
++ const chosenTasks=proposal?.tasks.filter(task=>taskPicks.includes(task.title))??[];
++ const path='/clients/'+encodeURIComponent(client.id);
++ useEffect(()=>()=>{proposalRequest.current?.abort();rosterRequest.current?.abort();},[]);
++ useEffect(()=>{
++  const heading=saved!==null?doneHeading.current:proposal?proposalHeading.current:null;
++  const body=heading?.closest<HTMLElement>('.workspace-dialog-body');
++  if(body)body.scrollTop=0;
++  heading?.focus({preventScroll:true});
++ },[saved,proposal]);
++
++ async function loadParticipants(){
++  if(demo||rosterRequest.current)return;
++  const abort=new AbortController();
++  rosterRequest.current=abort;
++  setRosterError('');
++  try{
++   const next=await api<unknown>(path+'/agent-participants','GET',undefined,abort.signal);
++   if(!abort.signal.aborted)setParticipants(handoverActionParticipants(next,client.id));
++  }catch{
++   if(!abort.signal.aborted)setRosterError('Impossible de vérifier les responsables autorisés. Réessayez.');
++  }finally{if(rosterRequest.current===abort)rosterRequest.current=null;}
++ }
++
++ async function prepare(){
++  if(!current||!validInput||proposalRequest.current||busy||(!demo&&(!canSend||!processingConsent)))return;
++  setError('');
++  if(demo){
++   setProposal({
++    summary:'Aperçu local à partir des passages sélectionnés. Aucune IA ni tâche enregistrée.',
++    requestId:'demo-preview',excerpts:selected,
++    tasks:selected.map(item=>({title:item.quote.slice(0,300),
++     evidence:{id:current.id,version:current.version,kind:'card',quote:item.quote}})),
++   });
++   return;
++  }
++  const abort=new AbortController();
++  proposalRequest.current=abort;setBusy(true);
++  try{
++   const raw=await api<unknown>(path+'/conversation-handover-proposal','POST',validInput,abort.signal);
++   if(abort.signal.aborted)return;
++   const checked=validatedHandoverActionProposal(raw,current,selected);
++   if(!checked)throw Error('La proposition ne correspond pas aux extraits choisis. Aucune tâche n’a été créée.');
++   setTaskPicks([]);
++   setProposal({...checked,requestId:crypto.randomUUID(),excerpts:selected});
++   void loadParticipants();
++  }catch(e){if(!abort.signal.aborted)setError((e as Error).message);}
++  finally{if(proposalRequest.current===abort){proposalRequest.current=null;setBusy(false);}}
++ }
++
++ function reset(){
++  rosterRequest.current?.abort();
++  rosterRequest.current=null;
++  setProposal(null);setParticipants(null);setRosterError('');setError('');
++  setTaskPicks([]);setCampaign('');setOwner('');setConfirmed(false);setProcessingConsent(false);
++ }
++
++ async function apply(){
++  if(!proposal||!current||!canSend||!confirmed||saveLock.current||chosenTasks.length<1||chosenTasks.length>8||
++   !campaigns.some(row=>row.id===campaign)||!participants?.some(row=>row.id===owner))return;
++  if(!validatedHandoverActionProposal({...proposal,tasks:chosenTasks},current,proposal.excerpts)){
++   setError('La note a changé. Actualisez le dossier puis relancez la proposition.');return;
++  }
++  saveLock.current=true;setSaving(true);setError('');
++  try{
++   const result=await mutate(path+'/conversation-handover-apply','POST',{
++    noteId:current.id,version:current.version,requestId:proposal.requestId,ownerId:owner,
++    campaignId:campaign,confirmed:true,tasks:chosenTasks,
++   }) as {tasks?:unknown[];clientId?:string;campaignId?:string};
++   if(result?.clientId!==client.id||result.campaignId!==campaign||!Array.isArray(result.tasks)||result.tasks.length!==chosenTasks.length)
++    throw Error('L’enregistrement n’a pas pu être vérifié. Consultez la passation avant de réessayer.');
++   setSaved(result.tasks.length);setProposal(null);
++  }catch(e){setError((e as Error).message);}
++  finally{saveLock.current=false;setSaving(false);}
++ }
++
++ const close=()=>{if(!saveLock.current)onClose();};
++ const busyForm=busy||saving;
++ const canApply=canSend&&Boolean(current&&proposal&&participants?.some(row=>row.id===owner)&&
++  campaigns.some(row=>row.id===campaign)&&chosenTasks.length>0&&chosenTasks.length<=8&&confirmed);
++ const footer=saved!==null?<Button onClick={close}>Fermer</Button>:proposal?<>
++  <Button variant="secondary" disabled={saving} onClick={reset}>Revoir les extraits</Button>
++  {demo?<Button onClick={close}>Fermer</Button>:
++   <Button disabled={!canApply||saving} onClick={()=>void apply()}>{saving?'Enregistrement…':'Enregistrer les tâches'}</Button>}
++ </>:<>
++  <Button variant="secondary" onClick={close}>Annuler</Button>
++  <Button disabled={!validInput||busy||(!demo&&(!canSend||!processingConsent))} onClick={()=>void prepare()}>
++   {busy?'Préparation…':demo?'Voir l’aperçu':'Proposer des tâches'}
++  </Button>
++ </>;
++ return <Modal title="Préparer des tâches de reprise" subtitle={client.name+' · '+note.title+' · v'+note.version}
++  onClose={close} wide className="handover-ontology-dialog" footer={footer}>
++  <div className="handover-ontology-body" aria-busy={busyForm}>
++   {!current&&<p role="alert">La note ou les droits ont changé. Ouvrez la version validée actuelle.</p>}
++   {saved!==null?<section>
++    <h3 ref={doneHeading} tabIndex={-1}>{saved===1?'1 tâche enregistrée':saved+' tâches enregistrées'}</h3>
++    <p>Les tâches ont été ajoutées à la passation choisie. Aucune échéance n’a été ajoutée.</p>
++   </section>:proposal?<section>
++    <h3 ref={proposalHeading} tabIndex={-1}>{demo?'Aperçu local':'Tâches proposées'}</h3>
++    <p>{proposal.summary}</p>
++    {demo?<ol className="handover-ontology-tasks">{proposal.tasks.map((task,index)=>
++     <li key={index}><strong>{task.title}</strong><blockquote>{task.evidence.quote}</blockquote>
++      <small>Source : {note.title} · v{note.version}</small>
++     </li>)}</ol>:
++     <fieldset disabled={saving}>
++      <legend>Tâches à enregistrer</legend>
++      {proposal.tasks.map(task=><label key={task.title} className="handover-ontology-check">
++       <input type="checkbox" checked={taskPicks.includes(task.title)}
++        onChange={event=>{const keep=event.target.checked;setTaskPicks(value=>keep?[...value,task.title]:value.filter(title=>title!==task.title));setConfirmed(false);}}/>
++       <span><strong>{task.title}</strong><span>{task.evidence.quote}</span><small>Source : {note.title} · v{note.version}</small></span>
++      </label>)}
++     </fieldset>}
++    {!demo&&<>
++     <label htmlFor={prefix+'-campaign'}>Passation de destination</label>
++     <select id={prefix+'-campaign'} value={campaign} disabled={saving} onChange={event=>{setCampaign(event.target.value);setConfirmed(false);}}>
++      <option value="">Choisir une passation existante</option>
++      {campaigns.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
++     </select>
++     <label htmlFor={prefix+'-owner'}>Responsable des tâches</label>
++     <select id={prefix+'-owner'} value={owner} disabled={saving||!participants?.length} onChange={event=>{setOwner(event.target.value);setConfirmed(false);}}>
++      <option value="">{participants?'Choisir une personne':'Vérification des responsables…'}</option>
++      {participants?.map(row=><option key={row.id} value={row.id}>{row.name} · {ROLE_LABELS[row.role]}</option>)}
++     </select>
++     {participants&&!participants.length&&<p role="status">Aucun responsable autorisé n’est disponible.</p>}
++     {rosterError&&<div role="alert"><p>{rosterError}</p><Button variant="secondary" onClick={()=>void loadParticipants()}>Réessayer</Button></div>}
++     <p>Les titres des tâches seront visibles par les membres qui ont accès à ce dossier. Le lien vers la note validée sera conservé.</p>
++     <label className="handover-ontology-check"><input type="checkbox" checked={confirmed} disabled={saving||!campaign||!owner||!chosenTasks.length}
++      onChange={event=>setConfirmed(event.target.checked)}/><span>Je confirme les tâches, la passation et le responsable.</span></label>
++    </>}
++   </section>:<>
++    <p>Choisissez les passages utiles de cette note validée. Aucune tâche ne sera créée à cette étape.</p>
++    <fieldset disabled={busy||!current}>
++     <legend>Extraits de la note validée (4 maximum)</legend>
++     {excerpts.map(item=>{
++      const checked=picks.includes(item.start);
++      return <label key={item.start} className="handover-ontology-check">
++       <input type="checkbox" checked={checked} disabled={!checked&&picks.length>=MAX_HANDOVER_ACTION_EXCERPTS}
++        onChange={event=>{const keep=event.target.checked;setPicks(value=>keep?[...value,item.start]:value.filter(start=>start!==item.start));setProcessingConsent(false);}}/>
++       <span><strong>{item.label}</strong><span>{item.quote}</span></span>
++      </label>;
++     })}
++    </fieldset>
++    {demo?<p>Démo : aperçu local, sans envoi à l’IA ni création de tâches.</p>:
++     <label className="handover-ontology-check"><input type="checkbox" checked={processingConsent} disabled={busy||selected.length===0}
++      onChange={event=>setProcessingConsent(event.target.checked)}/><span>J’accepte d’envoyer uniquement les extraits sélectionnés à l’IA.</span></label>}
++   </>}
++   {error&&<p className="form-error" role="alert">{error}</p>}
++  </div>
++ </Modal>;
++}
+--- a/src/ValidatedHandoverNotes.tsx
++++ b/src/ValidatedHandoverNotes.tsx
+@@ -1,16 +1,26 @@
+ import {useId} from 'react';
+ import {ArrowRight} from 'lucide-react';
++import HandoverOntologyBridge from './HandoverOntologyBridge';
+ import type {Card,Client,State} from './types';
+ 
+-export default function ValidatedHandoverNotes({data,client,onOpen}:{data:State;client:Client;onOpen:(card:Card)=>void}){
++export default function ValidatedHandoverNotes({data,client,onOpen,mutate}:{data:State;client:Client;onOpen:(card:Card)=>void;mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>}){
+  const title=useId();
+  const notes=data.cards.filter(card=>card.client===client.id&&card.tenant===client.tenant
+   &&card.conversationHandoverDraft===true&&card.status==='published'&&!card.invalidated&&!card.handoverEvidenceStale);
+- if(!notes.length)return null;
++ const demoExample:Card|null=data.demo&&client.id==='client-atelier'&&client.dataScope!=='real'&&['admin','manager'].includes(data.user.role)?{
++  id:'demo-preview-guided-handover-note',version:1,tenant:client.tenant,client:client.id,created:'2026-09-01',updated:'2026-09-01',
++  title:'Reprise TVA · exemple fictif',category:'handover',status:'published',authorId:'user-camille',author:'Camille',
++  sourceIds:[],conversationHandoverDraft:true,handoverEvidenceStale:false,
++  content:'Extraits retenus pour préparer la passation\n\nProcédure · Déclaration du collègue, non vérifiée :\n« Rapprocher les factures fournisseurs reçues avec le registre du mois. »\n\nQuestion ajoutée : « Qui relancer pour les deux pièces ? »\nRéponse du collègue (non vérifiée) :\n« Demander à Julie les deux pièces manquantes dans le portail du cabinet. »',
++ }:null;
++ if(!notes.length&&!demoExample)return null;
+  return <section className="dossier-surface handover-readiness" aria-labelledby={title}>
+   <h2 id={title}>Notes de passation validées</h2>
+   <ul>{notes.map(card=><li key={card.id}><button className="dossier-link" type="button" onClick={()=>onOpen(card)}>
+    <span>{card.title}</span><ArrowRight size={14} aria-hidden="true"/>
+-  </button></li>)}</ul>
++  </button><HandoverOntologyBridge data={data} client={client} note={card} mutate={mutate}/></li>)}</ul>
++ {demoExample&&<p><strong>Exemple fictif, sans modification du dossier</strong><br/>
++  <HandoverOntologyBridge data={{...data,cards:[...data.cards,demoExample]}} client={client} note={demoExample} mutate={mutate}/>
++ </p>}
+  </section>;
+ }
+--- a/src/conversation-handover-draft.css
++++ b/src/conversation-handover-draft.css
+@@ -1,6 +1,44 @@
+-.conversation-draft-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+-.conversation-draft-entry h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0}
+-.conversation-draft-entry p,.conversation-draft-note{margin:2px 0;color:var(--ui-muted);font-size:12px;line-height:1.55}
++/* Match the dossier’s own insets, including the compact mobile shell. */
++.conversation-draft-entry {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:center;
++  justify-content:space-between;
++  gap:10px 18px;
++  min-inline-size:0;
++  padding:12px var(--dossier-padding,16px);
++  margin-block-end:12px;
++}
++.conversation-draft-entry > div:first-child {
++  flex:1 1 17rem;
++  min-inline-size:0;
++  overflow-wrap:anywhere;
++}
++.conversation-draft-entry h2 {display:flex;align-items:center;gap:8px;font-size:15px;margin:0;}
++.conversation-draft-entry > div:first-child > h2 {line-height:1.35;color:var(--ui-text,#272e30);}
++.conversation-draft-entry > div:first-child > h2 svg,.conversation-draft-entry > button svg {flex:none;}
++.conversation-draft-entry p,.conversation-draft-note {margin:2px 0;color:var(--ui-muted);font-size:12px;line-height:1.55;}
++.conversation-draft-entry > div:first-child > p {margin:3px 0 0;}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-entry > .button,
++.conversation-draft-entry > .button {
++  min-height:44px;
++  height:auto;
++  max-inline-size:100%;
++  margin:0;
++  padding:8px 12px;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  text-align:start;
++}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-entry > .button.secondary {
++  color:var(--ui-text,#272e30);
++  background:var(--ui-surface,#fdfcf9);
++  border-color:var(--ui-border,#ddded7);
++}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-entry > .button.secondary:hover {
++  background:var(--ui-hover,#e9e9e3);
++}
++.conversation-draft-entry > .button:focus-visible {outline:2px solid var(--ui-accent,#245de0);outline-offset:2px;}
+ .conversation-draft-body{display:grid;min-width:0;gap:9px}
+ .conversation-draft-body label:not(.conversation-draft-confirm){display:block;font-weight:600}
+ .conversation-draft-body textarea,.conversation-draft-body select{width:100%;min-width:0}
+@@ -21,4 +59,7 @@
+ .conversation-draft-quotes small{color:var(--ui-muted)}
+ .conversation-draft-confirm{display:flex;gap:8px;align-items:flex-start;line-height:1.5;padding-top:8px;border-top:1px solid var(--ui-border)}
+ .conversation-draft-confirm input{flex:none;margin-top:3px}
+-@media (max-width:560px){.conversation-draft-fields{grid-template-columns:minmax(0,1fr)}.conversation-draft-entry>button{max-width:100%;white-space:normal}}
++@media (max-width:560px){.conversation-draft-fields{grid-template-columns:minmax(0,1fr)}}
++@media (max-width:520px) {
++  .conversation-draft-entry {gap:8px;padding:12px;}
++}
+--- a/src/conversation-handover-draft.ts
++++ b/src/conversation-handover-draft.ts
+@@ -14,8 +14,9 @@
+ export type Evidence={kind:'card'|'source';id:string;version:number;title:string};
+ export type EvidenceSelection={key:string;quote:string};
+ type ConversationItem={kind:'conversation';topic:HandoverTopic;quote:string};
++export type CustomHandoverItem={kind:'custom-question';question:string;answer:string};
+ type EvidenceItem={kind:'card'|'source';id:string;version:number;topic:'evidence';quote:string};
+-export type HandoverDraftPreview={items:(ConversationItem|EvidenceItem)[];missingFields:MissingField[]};
++export type HandoverDraftPreview={items:(ConversationItem|EvidenceItem|CustomHandoverItem)[];missingFields:MissingField[]};
+ 
+ const versioned=(version:number)=>Number.isSafeInteger(version)&&version>=1;
+ export const evidenceKey=(ref:Evidence)=>JSON.stringify([ref.kind,ref.id,ref.version]);
+@@ -36,8 +37,8 @@
+ export function selectedExcerpt(notes:string,start:number,end:number){
+  return notes.slice(start,end).trim();
+ }
+-export function buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText,proofOnly=false}:{notes:string;excerpts:Excerpts;evidence:Evidence[];picked:EvidenceSelection|null;cardText:(id:string,version:number)=>string|undefined;proofOnly?:boolean}):HandoverDraftPreview{
+- if((!notes.trim()&&!(proofOnly&&picked))||notes.length>conversationLimit)throw Error('Ajoutez la conversation dans la zone de travail.');
++export function buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText,proofOnly=false,custom=[]}:{notes:string;excerpts:Excerpts;evidence:Evidence[];picked:EvidenceSelection|null;cardText:(id:string,version:number)=>string|undefined;proofOnly?:boolean;custom?:CustomHandoverItem[]}):HandoverDraftPreview{
++ if((!notes.trim()&&!(proofOnly&&(picked||custom.length)))||notes.length>conversationLimit)throw Error('Ajoutez la conversation dans la zone de travail.');
+  const items:HandoverDraftPreview['items']=[],missingFields:MissingField[]=[];
+  for(const field of handoverPrompts){
+   const quote=excerpts[field.key]?.trim();
+@@ -45,7 +46,15 @@
+   if(quote.length>excerptLimit||!notes.includes(quote))throw Error(`L’extrait « ${field.label} » doit être repris à l’identique dans la conversation.`);
+   items.push({kind:'conversation',topic:field.key,quote});
+  }
+- if(!items.length&&!(proofOnly&&picked))throw Error('Retenez au moins un court extrait de la conversation.');
++ if(!items.length&&!(proofOnly&&(picked||custom.length)))throw Error('Retenez au moins un court extrait de la conversation.');
++ const questions=new Set<string>();
++ if(custom.length>3)throw Error('Ajoutez trois questions personnalisées au maximum.');
++ for(const item of custom){
++  const question=item.question.trim(),answer=item.answer.trim(),key=question.normalize('NFKC').toLocaleLowerCase('fr');
++  if(!question||question.length>160||/[\r\n\0]/u.test(question)||!answer||answer.length>excerptLimit||answer.includes('\0')||questions.has(key))
++   throw Error('Vérifiez les questions et réponses personnalisées avant de continuer.');
++  questions.add(key);items.push({kind:'custom-question',question,answer});
++ }
+  if(picked){
+   const matches=evidence.filter(ref=>evidenceKey(ref)===picked.key),quote=picked.quote.trim();
+   if(matches.length!==1)throw Error('Le justificatif a changé ou n’est plus disponible. Choisissez une version actuelle.');
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -101,7 +101,7 @@
+       .map(s=>'source:'+s.id+':'+s.version),
+   ];
+ }
+-function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const visibleCardRows=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(visibleCardRows.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));const sourceRows=scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id));const cards=projectConversationHandoverCards(visibleCardRows,sourceRows,{role:u.role});return {user:u,conversationHandoverDraftsEnabled:true,vatFollowUpWriteEnabled:true,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:sourceRows.filter(s=>!s.deleted).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,sourceRows),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(id=>hasOriginalDemoCards(id,dataset)),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
++function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const visibleCardRows=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(visibleCardRows.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));const sourceRows=scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id));const cards=projectConversationHandoverCards(visibleCardRows,sourceRows,{role:u.role});return {user:u,conversationHandoverCustomQuestionsEnabled:true,conversationHandoverDraftsEnabled:true,vatFollowUpWriteEnabled:true,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:sourceRows.filter(s=>!s.deleted).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,sourceRows),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(id=>hasOriginalDemoCards(id,dataset)),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
+ function normalize(s:string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+ async function demoRequestImpl(path:string,method:string,body:unknown):Promise<any>{
+   await new Promise(r=>setTimeout(r,120));db=database();const b=(body||{}) as Row;
+@@ -276,7 +276,7 @@
+ else if(parts[0]==='vat-covers'&&parts.length===2&&method==='PATCH')result=await service.updateVatCover(parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='handover-plan'&&method==='PUT')result=await service.savePlan(parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='instructions'&&parts.length===3&&method==='POST')result=await service.captureInstruction(parts[1],b);
+-else if(parts[0]==='clients'&&parts[2]==='conversation-handover-drafts'&&parts.length===3&&method==='POST')result=await saveConversationHandoverDraft(store,u,service,parts[1],b);
++else if(parts[0]==='clients'&&parts[2]==='conversation-handover-drafts'&&parts.length===3&&method==='POST')result=await saveConversationHandoverDraft(store,u,service,parts[1],b,{allowCustomQuestions:true});
+ else if(parts[0]==='clients'&&parts[2]==='handover'){const id=parts[1];if(method==='GET'&&parts.length===3)result=await service.report(id);else if(method==='POST'&&parts[3]==='questions')result=await service.ask(id,b);else if(method==='POST'&&parts[3]==='receive')result=await service.receive(id,b);else if(method==='POST'&&parts[3]==='resolve')result=await service.resolveFinding(id,b);else return{handled:false};
+ }else if(parts[0]==='handover'&&parts[1]==='questions'&&method==='POST'){if(parts[3]==='answer')result=await service.answer(parts[2],b);else if(parts[3]==='close')result=await service.closeQuestion(parts[2],b);else return{handled:false};
+ }else if(parts[0]==='sources'&&parts[2]==='content'&&method==='PATCH')result=await service.replaceSource(parts[1],b);
+--- /dev/null
++++ b/src/handover-ontology-bridge.css
+@@ -0,0 +1,15 @@
++.handover-readiness .handover-ontology-launch {margin-inline-start:.5rem;}
++.handover-ontology-dialog .handover-ontology-body,
++.handover-ontology-dialog .handover-ontology-body>section {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere;}
++.handover-ontology-dialog :is(h3,p,blockquote) {margin:0;}
++.handover-ontology-dialog fieldset {display:grid;gap:2px;min-width:0;border:1px solid var(--ui-border);border-radius:8px;padding:8px 10px;}
++.handover-ontology-dialog legend {color:var(--ui-text);font-weight:550;padding:0 6px;}
++.handover-ontology-check {display:flex;align-items:flex-start;gap:10px;min-width:0;min-height:44px;padding:6px;cursor:pointer;}
++.handover-ontology-check input[type=checkbox] {flex:none;margin-top:3px;}
++.handover-ontology-check>span {display:grid;gap:2px;min-width:0;white-space:pre-wrap;}
++.handover-ontology-dialog select {min-height:44px;width:100%;max-width:100%;}
++.handover-ontology-tasks {display:grid;gap:10px;padding-inline-start:24px;margin:0;}
++.handover-ontology-tasks li {padding-inline-start:3px;}
++.handover-ontology-tasks blockquote {margin-block:4px;padding-inline-start:9px;border-inline-start:2px solid var(--ui-border);white-space:pre-wrap;}
++.handover-ontology-tasks small {color:var(--ui-secondary);}
++@media(max-width:480px){.handover-readiness .handover-ontology-launch {margin-inline-start:0;}}
+--- /dev/null
++++ b/src/handover-ontology-bridge.ts
+@@ -0,0 +1,105 @@
++import {canUseDossierAi} from './feature-access.ts';
++import type {Card,Client,State,User} from './types.ts';
++
++export const MAX_HANDOVER_ACTION_EXCERPTS=4;
++const topics=new Set(['Procédure','Responsable','Échéance','Outil','Blocage','Justificatif']);
++const activeCampaigns=new Set(['collecte','revue']);
++const managers=new Set(['admin','manager']);
++const activeRoles=new Set(['admin','manager','contributor','reader']);
++const id=(value:unknown):value is string=>typeof value==='string'&&/^[a-zA-Z0-9._:-]{1,120}$/.test(value);
++const versioned=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=1;
++const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
++const clean=(value:unknown,maximum:number):value is string=>typeof value==='string'&&value.trim().length>0&&value.length<=maximum&&!value.includes('\0');
++
++export type HandoverActionExcerpt={start:number;end:number;label:string;quote:string};
++export type HandoverActionTask={title:string;evidence:{id:string;kind:'card';version:number;quote:string}};
++export type HandoverActionProposal={summary:string;tasks:HandoverActionTask[]};
++
++export function currentHandoverActionNote(data:State,client:Client,note:Pick<Card,'id'|'version'>){
++ if(!id(client.id)||!id(client.tenant)||!id(data.user.id)||!id(note.id)||!versioned(note.version)||
++    data.user.tenant!==client.tenant||(data.tenant.id&&data.tenant.id!==client.tenant)||
++    !managers.has(data.user.role)||(data.user.role!=='admin'&&!data.user.access?.includes(client.id))||
++    !data.clients.some(row=>row.id===client.id&&row.tenant===client.tenant&&
++      !['archived','archivé','archivée'].includes(String(row.status).toLowerCase())))return null;
++ const matches=data.cards.filter(row=>row.id===note.id&&row.tenant===client.tenant&&row.client===client.id);
++ if(matches.length!==1)return null;
++ const [current]=matches;
++ return current.version===note.version&&current.status==='published'&&!current.invalidated&&
++   current.conversationHandoverDraft===true&&current.handoverEvidenceStale===false&&clean(current.content,10000)?current:null;
++}
++
++export function canRequestHandoverActions(data:State,client:Client){
++ return data.demo===false&&data.conversationHandoverActionsEnabled===true&&managers.has(data.user.role)&&
++  canUseDossierAi(data,client);
++}
++
++export const handoverActionCampaigns=(data:State,client:Client)=>data.campaigns.filter(row=>
++ id(row.id)&&versioned(row.version)&&row.tenant===client.tenant&&activeCampaigns.has(row.status)&&row.clientIds.includes(client.id));
++
++export function approvedHandoverExcerpts(text:string):HandoverActionExcerpt[]{
++ if(!clean(text,10000))return [];
++ const output:HandoverActionExcerpt[]=[];
++ function add(raw:string,offset:number,label:string){
++  const quote=raw.trim();
++  if(quote.length<12||quote.length>400||output.length>=8)return;
++  const start=offset+raw.indexOf(quote);
++  if(!output.some(entry=>entry.start===start))
++   output.push({start,end:start+quote.length,label,quote});
++ }
++ // Current guide keeps accepted excerpts as individually quoted paragraphs.
++ // Exact UTF-16 offsets are computed from the current approved body, not the
++ // raw conversation, local files or any separate/invalidated evidence source.
++ for(const match of text.matchAll(/(?:^|\n\n)(?:(Question ajoutée : « [^\n]{1,180} »)\n(Réponse du collègue \(non vérifiée\) :)|((?!Question ajoutée|Réponse du collègue|À confirmer|Justificatifs)[^\n]{1,260}))\n« ([\s\S]{1,400}?) »(?=\n\n|$)/gu)){
++  const heading=match[3]?.split(' · ')[0]??'';
++  const label=match[1]?'Réponse à une question ajoutée':topics.has(heading)?heading:'Extrait de la note';
++  const start=match.index!+match[0].indexOf('\n« ')+3;
++  add(match[4],start,label);
++ }
++ // Canonical guided content is never interpreted as an edited plain paragraph:
++ // question prompts, headers and unanswered facts must not enter the choices.
++ if(!output.length&&!/^Extraits retenus pour préparer la passation(?:\n|$)/u.test(text)&&
++    !/(?:^|\n)(?:Question ajoutée|Réponse du collègue)/u.test(text)){
++  for(const match of text.matchAll(/(?:^|\n\n)([^\n]{12,400})(?=\n\n|$)/gu)){
++   const raw=match[1];
++   if(/^À confirmer|^Justificatifs\s*:|^Question personnalisée/u.test(raw.trim()))continue;
++   add(raw,match.index!+match[0].length-raw.length,'Extrait de la note');
++  }
++ }
++ return output;
++}
++
++export function handoverActionProposalRequest(note:Card,picked:readonly HandoverActionExcerpt[]){
++ if(picked.length<1||picked.length>MAX_HANDOVER_ACTION_EXCERPTS)return null;
++ const current=approvedHandoverExcerpts(note.content);
++ const ordered=[...picked].sort((a,b)=>a.start-b.start);
++ if(ordered.some((item,index)=>!current.some(entry=>entry.start===item.start&&entry.end===item.end&&entry.quote===item.quote)||
++   (index>0&&item.start<ordered[index-1].end)))return null;
++ return {noteId:note.id,version:note.version,selections:ordered.map(({start,end})=>({start,end})),processingConsent:true as const};
++}
++
++export function validatedHandoverActionProposal(result:unknown,note:Card,picked:readonly HandoverActionExcerpt[]):HandoverActionProposal|null{
++ if(!handoverActionProposalRequest(note,picked)||!object(result)||typeof result.summary!=='string'||
++   result.summary.length>1000||result.summary.includes('\0')||!Array.isArray(result.tasks)||result.tasks.length<1||result.tasks.length>8)return null;
++ const tasks:HandoverActionTask[]=[],titles=new Set<string>();
++ for(const task of result.tasks){
++  if(!object(task)||!clean(task.title,300)||!object(task.evidence))return null;
++  const ref=task.evidence;
++  if(ref.kind!=='card'||ref.id!==note.id||ref.version!==note.version||!clean(ref.quote,400)||ref.quote.length<12||
++   !picked.some(item=>item.quote.includes(ref.quote as string)))return null;
++  const title=task.title.trim();
++  if(titles.has(title))return null;
++  titles.add(title);
++  tasks.push({title,evidence:{id:note.id,kind:'card',version:note.version,quote:ref.quote}});
++ }
++ return {summary:result.summary,tasks};
++}
++
++export function handoverActionParticipants(value:unknown,clientId:string):Pick<User,'id'|'name'|'role'>[]{
++ if(!Array.isArray(value)||value.length>500)return [];
++ const participants=value.flatMap(row=>object(row)&&id(row.id)&&clean(row.name,120)&&
++  typeof row.role==='string'&&activeRoles.has(row.role)&&Array.isArray(row.access)&&row.access.includes(clientId)
++   ?[{id:row.id,name:row.name,role:row.role as User['role']}]:[]);
++ // A select should never guess between indistinguishable roster entries.
++ return participants.filter(row=>participants.filter(match=>match.id===row.id).length===1&&
++   participants.filter(match=>match.name===row.name&&match.role===row.role).length===1);
++}
+--- a/src/handover-readiness.css
++++ b/src/handover-readiness.css
+@@ -197,3 +197,70 @@
+   .guided-handover :is(.guided-handover-question,.guided-handover-complete) {padding:10px 12px;}
+   .guided-handover .guided-handover-question textarea {font-size:16px;}
+ }
++
++
++/* A local question is an inline addition; it never creates another scroll area. */
++.guided-handover .guided-handover-custom {
++  display:grid;
++  justify-items:start;
++  min-inline-size:0;
++}
++.guided-handover .guided-handover-custom > [role="status"]:not(:empty) {margin-block-start:5px;}
++.guided-handover .guided-handover-custom-form {
++  display:grid;
++  gap:8px;
++  inline-size:100%;
++  min-inline-size:0;
++  padding:10px 12px;
++  box-sizing:border-box;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:8px;
++  background:var(--ui-quiet,#eeede8);
++}
++.guided-handover .guided-handover-custom-form :is(input,textarea) {
++  box-sizing:border-box;
++  inline-size:100%;
++  min-inline-size:0;
++  max-inline-size:100%;
++  min-height:44px;
++  color:var(--ui-text,#272e30);
++  background:var(--ui-surface,#fdfcf9);
++  border-color:var(--ui-field-border,var(--ui-border,#ddded7));
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-custom-form :is(input,textarea) {
++  color:var(--ui-text,#272e30);
++  background:var(--ui-surface,#fdfcf9);
++  border-color:var(--ui-field-border,var(--ui-border,#ddded7));
++}
++.guided-handover .guided-handover-custom-actions {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:center;
++  gap:4px 10px;
++  min-inline-size:0;
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover
++  :is(.guided-handover-custom,.guided-handover-custom-actions) > button,
++.guided-handover :is(.guided-handover-custom,.guided-handover-custom-actions) > button {
++  min-height:44px;
++  max-inline-size:100%;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  text-align:start;
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-custom-actions > .button.secondary {
++  color:var(--ui-text,#272e30);
++  background:var(--ui-surface,#fdfcf9);
++  border-color:var(--ui-border,#ddded7);
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-custom-actions > .button.secondary:hover:not(:disabled) {
++  background:var(--ui-hover,#e9e9e3);
++}
++.guided-handover .guided-handover-custom > button:focus-visible,
++.guided-handover .guided-handover-custom-actions > button:focus-visible {
++  outline:2px solid var(--ui-accent,#245de0);
++  outline-offset:2px;
++}
++@media (max-width:520px) {
++  .guided-handover .guided-handover-custom-form :is(input,textarea) {font-size:16px;}
++}
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -10,7 +10,7 @@
+ export type SourcePassage=RecordBase&{sourceId:string;sourceVersion:number;start:number;end:number;tags:string[];theme?:string|null;note:string;authorId:string;author:string;sourceName:string;current:boolean;excerpt:string|null};
+ export type Interview=RecordBase&{authorId:string;answers:Record<string,string>;followupAnswers?:Record<string,string>;templateId?:string;templateVersion?:number};
+ export type VatFollowUpLink={coverId:string;entryId:string;planId:string};
+-export type Task=RecordBase&{title:string;done:boolean;ownerId:string;due?:string|null;campaignId?:string;agentRequestId?:string;vatFollowUp?:VatFollowUpLink;
++export type Task=RecordBase&{title:string;done:boolean;ownerId:string;due?:string|null;campaignId?:string;agentRequestId?:string;vatFollowUp?:VatFollowUpLink;handoverNoteRef?:{id:string;version:number};
+   evidence?:{id:string;version:number;kind:'source'|'card';quote:string}};
+ export type Point=RecordBase&{title:string;owner:string;due:string|null;status:string};
+ export type Citation={cardId:string;version:number;title:string;excerpt:string;sourceIds:string[]};
+@@ -19,7 +19,7 @@
+ export type HandoverQuestion=RecordBase&{authorId:string;author:string;ownerId?:string;question:string;status:string;answer?:string};
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={conversationHandoverCustomQuestionsEnabled?:boolean;conversationHandoverActionsEnabled?:boolean;conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
+ export const ROLE_LABELS:Record<Role,string>={admin:'Administration',manager:'Responsable de mission',contributor:'Transmission',reader:'Reprise'};
+--- /dev/null
++++ b/tests/custom-conversation-handover.test.mjs
+@@ -0,0 +1,139 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {readFileSync} from 'node:fs';
++import {HandoverService} from '../server/generated/handover-service.mjs';
++import {
++  CUSTOM_HANDOVER_ANSWER_LIMIT,CUSTOM_HANDOVER_QUESTION_LIMIT,MAX_CUSTOM_HANDOVER_QUESTIONS,
++  conversationHandoverDraftText,projectConversationHandoverCards,saveConversationHandoverDraft,
++  validateCustomHandoverQuestion,
++} from '../shared/conversation-handover.mjs';
++
++const seed=JSON.parse(readFileSync(new URL('../src/demo-seed.json',import.meta.url),'utf8'));
++const clientId='client-atelier';
++const tenant='demo-conseil';
++const actor=id=>structuredClone(seed.users.find(user=>user.id===id));
++const source=seed.sources.find(s=>s.client===clientId&&s.status==='ready'&&!s.deleted&&s.text.length>20);
++const proof={kind:'source',id:source.id,version:source.version,quote:source.text.slice(0,40).trim()};
++const custom=(question='Qui appelle Julie ?',answer='  Léa appelle Julie vendredi.\nElle vérifie ensuite les pièces.  ')=>({kind:'custom-question',question,answer});
++const yes={allowCustomQuestions:true};
++const payload=(items=[custom()])=>({confirmed:true,captureId:crypto.randomUUID(),items,missingFields:['deadline']});
++function fixture(){
++  const records=structuredClone(seed),writes=[];
++  const store={
++    list:async(kind,owner)=>(records[kind]??[]).filter(row=>row.tenant===owner),
++    get:async(id,kind,owner)=>(records[kind]??[]).find(row=>row.id===id&&row.tenant===owner)??null,
++    put(kind,owner,client,fields){
++      const rec={id:crypto.randomUUID(),tenant:owner,client,version:1,...fields};
++      (records[kind]??=[]).push(rec);writes.push({op:'put',kind,id:rec.id});return rec;
++    },
++    update(row,version,fields){
++      assert.equal(version,row.version);writes.push({op:'update',id:row.id});
++      return Object.assign(row,fields,{version:version+1});
++    },
++    audit(_user,event){writes.push({op:'audit',event});},
++  };
++  const save=(body,options,user=actor('user-lea'),client=clientId)=>
++    saveConversationHandoverDraft(store,user,new HandoverService(store,user),client,body,options);
++  return {records,writes,save};
++}
++
++test('pure validation and formatting preserve question and response as distinct unverified text',()=>{
++  assert.deepEqual([MAX_CUSTOM_HANDOVER_QUESTIONS,CUSTOM_HANDOVER_QUESTION_LIMIT,CUSTOM_HANDOVER_ANSWER_LIMIT],[3,160,400]);
++  const item=Object.freeze(custom('  Sécurité   et échéance ?  '));
++  const parsed=validateCustomHandoverQuestion(item);
++  assert.deepEqual(parsed,{kind:'custom-question',question:'Sécurité   et échéance ?',
++    answer:'Léa appelle Julie vendredi.\nElle vérifie ensuite les pièces.'});
++  const view=conversationHandoverDraftText([parsed]);
++  assert.ok(view.includes('Question ajoutée : « Sécurité   et échéance ? »\nRéponse du collègue (non vérifiée) :'));
++  assert.ok(view.includes('Léa appelle Julie vendredi.\nElle vérifie ensuite les pièces.'));
++  assert.doesNotMatch(view,/Procédure ·|Échéance ·|Responsable ·|Extrait du document/);
++  assert.equal(item.question,'  Sécurité   et échéance ?  ');
++});
++
++test('custom save is off without an exact trusted opt-in; a body cannot opt itself in',async()=>{
++  const f=fixture(),body=payload();
++  for(const options of [undefined,{},null,{allowCustomQuestions:false},{allowCustomQuestions:'true'}])
++    await assert.rejects(f.save(body,options),{status:403});
++  await assert.rejects(f.save({...body,allowCustomQuestions:true}),{status:400});
++  await assert.rejects(f.save({...body,confirmed:false},yes),{status:400});
++  assert.deepEqual(f.writes,[]);
++  // The R13 non-custom path did not silently become conditional.
++  const {draft}=await f.save(payload([{kind:'conversation',topic:'workflow',quote:'Relancer les deux pièces.'}]));
++  assert.equal(draft.status,'draft');
++});
++
++test('full four speech + three custom + one proof saves one draft and does not create assignments or publish',async()=>{
++  const f=fixture();
++  const before=structuredClone({campaigns:f.records.campaigns,tasks:f.records.tasks,points:f.records.points,interviews:f.records.interviews});
++  const four=['workflow','owner','deadline','blocker'].map(topic=>({kind:'conversation',topic,quote:'Contexte de '+topic}));
++  const items=[...four,custom(),custom('Quel outil ?', 'Le dossier partagé.'),custom('Un cas rare ?', 'Vérifier le libellé original.'),proof];
++  const body=payload(items),{draft}=await f.save(body,yes);
++  assert.deepEqual(Object.keys(draft),['id','version','title','status']);
++  const saved=f.records.cards.find(c=>c.id===draft.id);
++  assert.equal(saved.category,'handover');
++  assert.equal(saved.status,'draft');
++  assert.equal(saved.engine,'human');
++  assert.equal(saved.generated,false);
++  assert.equal(saved.publishedAt,undefined);
++  assert.equal(saved.content.match(/Question ajoutée :/g).length,3);
++  assert.equal(saved.content.match(/Réponse du collègue \(non vérifiée\) :/g).length,3);
++  assert.ok(saved.content.includes('Question ajoutée : « Qui appelle Julie ? »'));
++  assert.ok(saved.content.includes('« Léa appelle Julie vendredi.\nElle vérifie ensuite les pièces. »'));
++  assert.ok(saved.content.includes('Responsable · Déclaration du collègue, non vérifiée'));
++  assert.ok(!saved.content.includes(proof.quote));
++  assert.equal(f.writes.filter(w=>w.op==='put'&&w.kind==='cards').length,1);
++  assert.equal(f.writes.filter(w=>w.op==='put'&&w.kind==='sources').length,1);
++  assert.deepEqual({campaigns:f.records.campaigns,tasks:f.records.tasks,points:f.records.points,interviews:f.records.interviews},before);
++  const view=projectConversationHandoverCards(f.records.cards,f.records.sources,actor('user-lea')).find(c=>c.id===saved.id);
++  assert.equal(view.conversationHandoverDraft,true);assert.deepEqual(view.evidence,[proof]);
++  assert.ok(!Object.hasOwn(view,'handoverIntakeHash'));
++  const count=f.writes.length;
++  assert.deepEqual(await f.save(body,yes),{draft});
++  assert.equal(f.writes.length,count);
++  for(const altered of [
++    custom('Est-ce à Léa ?',items[4].answer),custom(items[4].question,'Une autre réponse.'),
++  ]){
++    const changed=[...items];changed[4]=altered;
++    await assert.rejects(f.save({...body,items:changed},yes),{status:409});
++  }
++  assert.equal(f.writes.length,count);
++});
++
++test('malformed, duplicate, oversize and disguised proof categories all fail before writes',async()=>{
++  const f=fixture();
++  const invalid=[
++    custom('','Réponse'),
++    custom('  ','Réponse'),
++    custom('x'.repeat(161),'Réponse'),
++    custom('Question ?', 'a'.repeat(401)),
++    custom('Question ?', '  '),
++    custom('Question\nInventée','Réponse'),
++    custom('Question\u2028Inventée','Réponse'),
++    custom('Question ?', 'Réponse\0cachée'),
++    {...custom(),topic:'owner'},
++    {...custom(),quote:'Exporter cette citation.'},
++    {...custom(),id:'proof-source',version:1},
++    {...custom(),customId:'browser-only'},
++    {kind:'conversation',topic:'custom',quote:'Ne jamais reclasser.'},
++  ];
++  for(const item of invalid)await assert.rejects(f.save(payload([item]),yes),{status:400});
++  assert.equal(validateCustomHandoverQuestion(Object.assign(Object.create({question:'question'}),{kind:'custom-question',answer:'answer'})),null);
++  const cases=[
++    [custom('Quel responsable ?'),custom('QUEL RESPONSABLE ?')],
++    [custom('Échéance ?'),custom('E\u0301chéance ?')],
++    ['Q1','Q2','Q3','Q4'].map(q=>custom(q,'Réponse')),
++    Array.from({length:9},(_,i)=>({kind:'conversation',quote:'Réponse '+i})),
++  ];
++  for(const items of cases)await assert.rejects(f.save(payload(items),yes),{status:400});
++  assert.deepEqual(f.writes,[]);
++});
++
++test('trusted opt-in still cannot bypass roles, dossier access or current evidence checking',async()=>{
++  const f=fixture();
++  await assert.rejects(f.save(payload(),yes,actor('user-thomas')),{status:403});
++  await assert.rejects(f.save(payload(),yes,{...actor('user-lea'),active:false}),{status:403});
++  await assert.rejects(f.save(payload(),yes,{...actor('user-camille'),access:['client-maison']}),{status:404});
++  await assert.rejects(f.save(payload([custom(),{...proof,version:proof.version+1}]),yes),{status:409});
++  await assert.rejects(f.save(payload([custom(),{...proof,quote:'Citation inventée qui ne figure dans aucun document.'}]),yes),{status:409});
++  assert.deepEqual(f.writes,[]);
++});
+--- /dev/null
++++ b/tests/handover-ontology-bridge.test.mjs
+@@ -0,0 +1,85 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {
++ approvedHandoverExcerpts,canRequestHandoverActions,currentHandoverActionNote,
++ handoverActionCampaigns,handoverActionParticipants,handoverActionProposalRequest,validatedHandoverActionProposal,
++} from '../src/handover-ontology-bridge.ts';
++import {conversationHandoverDraftText} from '../shared/conversation-handover.mjs';
++
++const client={id:'dossier-a',tenant:'tenant',dataScope:'real',status:'actif'};
++const party={id:'manager',name:'Ana',tenant:client.tenant,role:'manager',access:[client.id]};
++const quote='Comparer les factures TVA au journal, puis faire relire le rapprochement.';
++const customQuestion='Question confidentielle à ne pas envoyer ?';
++const customAnswer='Vérifier la déclaration avec Ana avant la clôture. 📌';
++const content=conversationHandoverDraftText([
++ {kind:'conversation',topic:'workflow',quote},
++ {kind:'custom-question',question:customQuestion,answer:customAnswer},
++],['deadline']);
++const note={id:'note-vat',tenant:client.tenant,client:client.id,version:2,status:'published',
++ conversationHandoverDraft:true,handoverEvidenceStale:false,content};
++const state={
++ demo:false,conversationHandoverActionsEnabled:true,user:party,tenant:{id:client.tenant},
++ ai:{enabled:true,realDataEnabled:true},clients:[client],cards:[note],campaigns:[
++ {id:'open',tenant:client.tenant,clientIds:[client.id],version:2,status:'collecte'},
++ {id:'closed',tenant:client.tenant,clientIds:[client.id],version:2,status:'clôturée'},
++ {id:'foreign',tenant:'other',clientIds:[client.id],version:2,status:'revue'},
++ {id:'another',tenant:client.tenant,clientIds:['dossier-b'],version:2,status:'revue'},
++ ],
++};
++
++test('exact canonical serialization projects literal excerpts and custom answers only',()=>{
++ const rows=approvedHandoverExcerpts(content);
++ assert.deepEqual(rows.map(row=>[row.label,row.quote]),[['Procédure',quote],['Réponse à une question ajoutée',customAnswer]]);
++ for(const row of rows)assert.equal(content.slice(row.start,row.end),row.quote);
++ assert.equal(rows.some(row=>row.quote.includes(customQuestion)),false);
++ assert.equal(rows.some(row=>row.quote.includes('À confirmer')),false);
++ const only=conversationHandoverDraftText([{kind:'custom-question',question:customQuestion,answer:customAnswer}],[]);
++ assert.deepEqual(approvedHandoverExcerpts(only).map(row=>row.quote),[customAnswer]);
++});
++test('short canonical answer does not fall back to sending headers or missing facts',()=>{
++ const tooShort=conversationHandoverDraftText([{kind:'custom-question',question:customQuestion,answer:'Oui'}],['deadline']);
++ assert.deepEqual(approvedHandoverExcerpts(tooShort),[]);
++});
++test('consent request contains only exact approved offset pairs for chosen statements',()=>{
++ const rows=approvedHandoverExcerpts(content);
++ assert.deepEqual(handoverActionProposalRequest(note,[rows[1],rows[0]]),{
++  noteId:note.id,version:note.version,processingConsent:true,
++  selections:rows.map(({start,end})=>({start,end})),
++ });
++ assert.equal(handoverActionProposalRequest(note,[rows[1],rows[1]]),null);
++ assert.equal(handoverActionProposalRequest(note,[{...rows[1],start:rows[1].start-1}]),null);
++ assert.equal(handoverActionProposalRequest(note,[{...rows[1],quote:customQuestion}]),null);
++ assert.equal(handoverActionProposalRequest(note,[]),null);
++});
++test('proposal validates same note and exact versioned source limited to chosen excerpts',()=>{
++ const [,custom]=approvedHandoverExcerpts(content);
++ const task={title:'Vérifier la déclaration',evidence:{id:note.id,kind:'card',version:note.version,quote:customAnswer}};
++ assert.deepEqual(validatedHandoverActionProposal({summary:'Proposition',tasks:[task]},note,[custom]),{summary:'Proposition',tasks:[task]});
++ for(const evidence of [
++  {...task.evidence,quote}, {...task.evidence,id:'another-note'}, {...task.evidence,version:1},
++  {...task.evidence,kind:'source'}, {...task.evidence,quote:customQuestion},
++ ])assert.equal(validatedHandoverActionProposal({summary:'Proposition',tasks:[{...task,evidence}]},note,[custom]),null);
++ for(const tasks of [[],[task,task],Array(9).fill(task)])assert.equal(validatedHandoverActionProposal({summary:'Proposition',tasks},note,[custom]),null);
++});
++test('fails closed across active rights, version, tenant, consent, and open campaign filters',()=>{
++ assert.equal(currentHandoverActionNote(state,client,note),note);
++ for(const altered of [
++  {...state,user:{...party,role:'reader'}},{...state,user:{...party,access:[]}},
++  {...state,clients:[{...client,status:'archived'}]},
++  {...state,cards:[{...note,status:'draft'}]},{...state,cards:[{...note,tenant:'else'}]},
++  {...state,cards:[{...note,version:1}]},{...state,cards:[{...note,handoverEvidenceStale:true}]},
++  {...state,cards:[{...note,handoverEvidenceStale:undefined}]},{...state,cards:[note,note]},
++ ])assert.equal(currentHandoverActionNote(altered,client,note),null);
++ assert.equal(canRequestHandoverActions(state,client),true);
++ assert.equal(canRequestHandoverActions({...state,demo:true},client),false);
++ assert.equal(canRequestHandoverActions({...state,conversationHandoverActionsEnabled:false},client),false);
++ assert.equal(canRequestHandoverActions({...state,ai:{enabled:true,realDataEnabled:false}},client),false);
++ assert.deepEqual(handoverActionCampaigns(state,client).map(row=>row.id),['open']);
++});
++test('participant chooser is scoped and omits unresolved duplicates rather than guessing',()=>{
++ assert.deepEqual(handoverActionParticipants([
++  {...party,id:'ana'}, {...party,id:'duplicate-a',name:'Alex'},
++  {...party,id:'duplicate-b',name:'Alex'}, {...party,id:'external',name:'Léa',access:['other']},
++  {...party,id:'revoked',name:'Jo',role:'pending'},
++ ],client.id),[{id:'ana',name:'Ana',role:'manager'}]);
++});

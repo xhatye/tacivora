@@ -1,6 +1,9 @@
 export const handoverDraftTopics=Object.freeze({
  workflow:'Procédure',owner:'Responsable',deadline:'Échéance',tool:'Outil',blocker:'Blocage',evidence:'Justificatif',
 });
+export const MAX_CUSTOM_HANDOVER_QUESTIONS=3;
+export const CUSTOM_HANDOVER_QUESTION_LIMIT=160;
+export const CUSTOM_HANDOVER_ANSWER_LIMIT=400;
 const questions=Object.freeze({
  workflow:'Quelles étapes suivre ?',owner:'Qui reprend ce travail ?',deadline:'Quelle échéance a été confirmée ?',
  tool:'Dans quel outil effectuer le travail ?',blocker:'Reste-t-il un blocage à traiter ?',evidence:'Où trouver le justificatif ?',
@@ -22,8 +25,26 @@ function currentQuote(row,ref,scope){
  return content.slice(ref.start,ref.start+ref.length);
 }
 
+// Keep custom entries separate from the fixed taxonomy and from proof. No
+// text inference, URL interpretation, or writes are performed by this parser.
+export function validateCustomHandoverQuestion(item){
+ const ownKeys=['kind','question','answer'];
+ if(!onlyKeys(item,ownKeys)||!ownKeys.every(key=>Object.hasOwn(item,key))||item.kind!=='custom-question'||
+    typeof item.question!=='string'||typeof item.answer!=='string'||
+    item.question.length>CUSTOM_HANDOVER_QUESTION_LIMIT||item.answer.length>CUSTOM_HANDOVER_ANSWER_LIMIT||
+    /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u.test(item.question)||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(item.answer))return null;
+ const question=item.question.trim(),answer=item.answer.trim();
+ return question&&answer?{kind:'custom-question',question,answer}:null;
+}
+
 export function conversationHandoverDraftText(items,missingFields=[]){
  const sections=items.map(item=>{
+  if(item.kind==='custom-question'){
+   const custom=validateCustomHandoverQuestion(item);
+   if(!custom)fail('Une question personnalisée ou sa réponse est invalide.');
+   return 'Question ajoutée : « '+custom.question+' »\nRéponse du collègue (non vérifiée) :\n« '+custom.answer+' »';
+  }
   const category=topic(item.topic)?handoverDraftTopics[item.topic]+' · ':'';
   const source=item.kind==='conversation'?'Déclaration du collègue, non vérifiée':
    (item.kind==='card'?'Extrait de la fiche validée':'Extrait du document')+(item.sourceTitle?' « '+item.sourceTitle+' »':'')+' (v'+item.version+')';
@@ -40,7 +61,18 @@ function parse(body){
  const missing=body.missingFields===undefined?[]:body.missingFields;
  if(!Array.isArray(missing)||missing.length>Object.keys(handoverDraftTopics).length||missing.some(field=>!topic(field)))
   fail('Les informations à confirmer sont invalides.');
+ const customQuestions=new Set();
  const items=body.items.map(item=>{
+  if(item?.kind==='custom-question'){
+   const custom=validateCustomHandoverQuestion(item);
+   if(!custom)fail('Une question personnalisée ou sa réponse est invalide.');
+   // Normalize only the duplicate-comparison key, not the stored question.
+   const key=custom.question.normalize('NFC').toLowerCase();
+   if(customQuestions.has(key)||customQuestions.size>=MAX_CUSTOM_HANDOVER_QUESTIONS)
+    fail('Conservez au maximum trois questions personnalisées distinctes.');
+   customQuestions.add(key);
+   return custom;
+  }
   if(!onlyKeys(item,item?.kind==='conversation'?['kind','quote','topic']:['kind','quote','topic','id','version'])||
      !['conversation','card','source'].includes(item.kind)||typeof item.quote!=='string'||!item.quote.trim()||
      item.quote.length>400||item.quote.includes('\0')||(item.topic!==undefined&&!topic(item.topic)))
@@ -53,9 +85,11 @@ function parse(body){
  return {captureId:body.captureId,items,missingFields:Object.keys(handoverDraftTopics).filter(field=>missing.includes(field))};
 }
 
-export async function saveConversationHandoverDraft(store,user,service,clientId,body){
+export async function saveConversationHandoverDraft(store,user,service,clientId,body,options){
  const input=parse(body);
  if(user.active!==true||!['admin','manager','contributor'].includes(user.role))fail('Votre rôle ne permet pas cette action.',403);
+ if(options?.allowCustomQuestions!==true&&input.items.some(item=>item.kind==='custom-question'))
+  fail('Les questions personnalisées ne peuvent pas encore être enregistrées dans cet espace.',403);
  if(!recordId(clientId))fail('Dossier introuvable ou non accessible.',404);
  const dossier=await service.client(clientId);
  if(dossier.id!==clientId||['archived','archivé','archivée'].includes(String(dossier.status??'').toLowerCase()))
@@ -65,7 +99,7 @@ export async function saveConversationHandoverDraft(store,user,service,clientId,
  // full pasted conversation is returned or written to the draft metadata.
  const items=[],proofs=[];
  for(const item of input.items){
-  if(item.kind==='conversation'){items.push(item);continue;}
+  if(item.kind==='conversation'||item.kind==='custom-question'){items.push(item);continue;}
   const isCard=item.kind==='card';
   const row=await store.get(item.id,isCard?'cards':'sources',user.tenant);
   const content=isCard?row?.content:row?.text;
@@ -76,7 +110,7 @@ export async function saveConversationHandoverDraft(store,user,service,clientId,
  }
  // Keep source proof text in separately permission-checked metadata, never a
  // second copy in the ordinary note body that could outlive source revocation.
- const bodyText=conversationHandoverDraftText(items.filter(item=>item.kind==='conversation'),input.missingFields);
+ const bodyText=conversationHandoverDraftText(items.filter(item=>item.kind==='conversation'||item.kind==='custom-question'),input.missingFields);
  const content=bodyText+(proofs.length?'\n\nJustificatifs : voir les références vérifiées lors de l’enregistrement.':'');
  const requestHash=await digest({items:input.items,missingFields:input.missingFields});
  const duplicates=(await store.list('cards',user.tenant)).filter(row=>row.tenant===user.tenant&&row.client===clientId&&row.authorId===user.id&&row.captureId===input.captureId);

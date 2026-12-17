@@ -7,6 +7,8 @@ import {activeAiModels,isAiModel,PROMPT_VERSION,hash,boundContext,validateDraft,
 import {organizeWithModel} from './instruction-ai.mjs';
 import {answerWithContext,contextRefs} from './context-chat.mjs';
 import {planAgent} from './agent-planner.mjs';
+import {requireCurrentConversationHandoverEvidence} from '../shared/conversation-handover.mjs';
+import {checkHandoverProposalRequest,requireApprovedHandoverNote,handoverActionExcerpts,narrowHandoverActionProposal} from '../shared/guided-handover-actions.mjs';
 import {registerOntologyRoutes} from './ontology-routes.mjs';
 import {registerResumptionBrief,resumptionBriefEnabled} from './resumption-brief.mjs';
 import {CABINET_AI_DAILY,CABINET_AI_WEEKLY,CABINET_AI_MONTHLY,aiPeriods} from './ai-usage.mjs';
@@ -85,6 +87,30 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   await requireEnabled(store,user,realCabinetAllowed,dossier);
   return {enabled:true};
  })));
+ app.post('/api/clients/:id/conversation-handover-proposal',async(req,res)=>{
+  const input=checkHandoverProposalRequest(req.body),client=req.params.id;
+  const prepare=async(store,user)=>{
+   requireRole(user,['admin','manager']);
+   const dossier=await checkAccess(store,user,client);
+   await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
+   const modelId=(await requireEnabled(store,user,realCabinetAllowed,dossier)).model;
+   const note=requireApprovedHandoverNote(await store.get(input.noteId,'cards',user.tenant),{...input,tenant:user.tenant,client});
+   await requireCurrentConversationHandoverEvidence(store,note);
+   return {modelId,items:handoverActionExcerpts(note,input.selections)};
+  };
+  const ctx=await tenantWork(req.accountId,async(db,store,user)=>{
+   const next=await prepare(store,user);
+   await reserve(db,user.tenant,budgetNamespace,store);
+   return next;
+  });
+  let proposed;
+  try{proposed=await agentModel({question:'Propose uniquement les tâches de reprise concrètes et vérifiables que ces extraits justifient. Ne suppose ni dates ni responsables.',...ctx});}
+  catch{fail('Aucune proposition IA disponible. Aucun changement n’a été appliqué.',503);}
+  await tenantWork(req.accountId,async(_db,store,user)=>{
+   if(hash(JSON.stringify(await prepare(store,user)))!==hash(JSON.stringify(ctx)))fail('La note ou les droits ont changé. Relancez la proposition.',409);
+  });
+  res.json(narrowHandoverActionProposal(proposed,ctx.items));
+ });
  app.post('/api/chat/context',async(req,res)=>{
   const question=text(req.body?.question,1000),refs=contextRefs(req.body?.context);
   const getContext=async(store,user)=>{

@@ -2,13 +2,25 @@
 import { checkedDate } from './workflow-model.mjs';
 import { inspectDossier, fingerprint, interviewText } from './handover-logic.mjs';
 import { INSTRUCTION_ACTION_LIMIT, INSTRUCTION_LIMIT, INSTRUCTION_TITLE_LIMIT, instructionCategories } from './instruction.mjs';
-import { coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioLimit, normalizePortfolioText } from './vat-portfolio.mjs';
+import { coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioPeriodError, portfolioLimit, normalizePortfolioText, validPortfolioDate } from './vat-portfolio.mjs';
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 const text = (v, max = 4000) => { if (typeof v !== 'string' || !v.trim() || v.length > max)
     fail('Le texte est vide ou trop long.'); return v.trim(); };
 const data = (r) => { const { id, tenant, client, version, created, updated, ...p } = r; return p; };
 const canActForClient = (member, id) => Boolean(member?.active && (member.role === 'admin' || member.access?.includes(id)));
 const passageKind = 'source-passages';
+const followUpIdPrefix = 'vat-follow-up-';
+const parisDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' });
+function returnedVatCover(cover) {
+    const time = Date.parse(cover.returnedAt);
+    return Number.isFinite(time) && validPortfolioDate(cover.start) && cover.start <= parisDay.format(time);
+}
+const followUpId = async (tenant, link) => followUpIdPrefix + await fingerprint([tenant, link.coverId, link.entryId]);
+function linkedUnfinishedEntry(cover, task, link) {
+    return task.tenant === cover.tenant && task.client === cover.client && task.campaignId === cover.campaignId &&
+        link.coverId === cover.id && link.planId === cover.planId && returnedVatCover(cover) &&
+        Array.isArray(cover.entries) && cover.entries.some((entry) => entry.id === link.entryId && entry.done === false);
+}
 function passageLabel(value) {
     const label = text(value, 32).normalize('NFC');
     if (/\p{C}/u.test(label))
@@ -48,7 +60,7 @@ export class HandoverService {
             id: member.id, name: member.name, role: member.role, initials: member.name.split(/\s+/).slice(0, 2).map((word) => word[0]).join(''), access: [id],
         }));
     }
-    async applyAgentPlan(id, body) {
+    async applyAgentPlan(id, body, { noteReferenceOnly = false } = {}) {
         this.manager();
         const client = await this.client(id);
         const requestId = text(body.requestId, 80);
@@ -72,7 +84,7 @@ export class HandoverService {
                 fail('Le passage source ne correspond plus au document.', 409);
             tasks.push({ title, evidence: { id: row.id, version: row.version, kind: ref.kind, quote } });
         }
-        const inputHash = await fingerprint({ ownerId, tasks, create: body.create === true, campaignId: body.campaignId ?? null });
+        const inputHash = await fingerprint({ ownerId, tasks, create: body.create === true, campaignId: body.campaignId ?? null, ...(noteReferenceOnly ? { noteReferenceOnly: true } : {}) });
         const previous = (await this.rows('tasks', id)).filter(t => t.agentRequestId === requestId && t.authorId === this.user.id);
         if (previous.length) {
             if (previous.some(t => t.agentInputHash !== inputHash))
@@ -91,8 +103,10 @@ export class HandoverService {
                 await this.client(otherId);
         }
         const saved = [];
-        for (const task of tasks)
-            saved.push(await this.store.put('tasks', this.user.tenant, id, { ...task, done: false, ownerId, campaignId: campaign.id, authorId: this.user.id, agentRequestId: requestId, agentInputHash: inputHash, sourceIds: task.evidence.kind === 'source' ? [task.evidence.id] : [] }));
+        for (const task of tasks) {
+            const evidenceData = noteReferenceOnly ? { title: task.title, handoverNoteRef: { id: task.evidence.id, version: task.evidence.version } } : task;
+            saved.push(await this.store.put('tasks', this.user.tenant, id, { ...evidenceData, done: false, ownerId, campaignId: campaign.id, authorId: this.user.id, agentRequestId: requestId, agentInputHash: inputHash, sourceIds: !noteReferenceOnly && task.evidence.kind === 'source' ? [task.evidence.id] : [] }));
+        }
         await this.store.audit(this.user, 'Reprise préparée dans le chat', id, `${saved.length} tâche(s) · ${member.name}`);
         return { tasks: saved, campaignId: campaign.id, clientId: id };
     }
@@ -183,9 +197,24 @@ export class HandoverService {
     }
     async bundle(id) { await this.client(id); const groups = []; for (const kind of ['cards', 'sources', 'interviews', 'points', 'tasks', 'handover-questions', 'handover-receipts', 'handover-plans'])
         groups.push(await this.rows(kind, id)); const [cards, sources, interviews, points, tasks, questions, receipts, plans] = groups; return { cards, sources, interviews, points, tasks, questions, receipts, plans }; }
+    // Post-return work doesn't rewrite what a recipient had already accepted.
+    // A marker alone is insufficient: require the exact persisted returned note and canonical task ID.
+    async receiptTasks(id, tasks) {
+        const candidates = tasks.filter(task => typeof task.id === 'string' && task.id.startsWith(followUpIdPrefix) && task.vatFollowUp);
+        if (!candidates.length)
+            return tasks;
+        const covers = new Map((await this.rows('vat-covers', id)).map(cover => [cover.id, cover]));
+        const operational = new Set();
+        for (const task of candidates) {
+            const link = task.vatFollowUp, cover = covers.get(link.coverId);
+            if (cover && linkedUnfinishedEntry(cover, task, link) && task.id === await followUpId(this.user.tenant, link))
+                operational.add(task.id);
+        }
+        return tasks.filter(task => !operational.has(task.id));
+    }
     async snapshot(b) { return fingerprint({ cards: b.cards.filter(c => c.status === 'published' && !c.invalidated).map(c => [c.id, c.version]).sort(), tasks: b.tasks.map(t => [t.id, t.version, t.done]).sort(), points: b.points.filter(p => p.status === 'open').map(p => [p.id, p.version]).sort(), questions: b.questions.map(q => [q.id, q.version, q.status]).sort(), plans: b.plans.map(p => [p.id, p.version]).sort() }); }
     async report(id) {
-        const b = await this.bundle(id), reader = this.user.role === 'reader', valid = b.cards.filter(c => c.status === 'published' && !c.invalidated), snapshot = await this.snapshot(b);
+        const b = await this.bundle(id), reader = this.user.role === 'reader', valid = b.cards.filter(c => c.status === 'published' && !c.invalidated), tasks = await this.receiptTasks(id, b.tasks), snapshot = await this.snapshot({ ...b, tasks });
         const findings = reader ? [] : inspectDossier(b);
         const resolutions = await this.rows('handover-resolutions', id);
         const pending = [];
@@ -195,7 +224,7 @@ export class HandoverService {
                 pending.push({ ...f, signature });
         }
         const practice = valid.slice().sort((a, b) => a.id.localeCompare(b.id)).slice(0, 3).map(c => ({ id: c.id + ':' + c.version, cardId: c.id, title: c.title, prompt: 'Expliquez comment vous appliquerez « ' + c.title + ' » lors de votre première intervention.', excerpt: c.content.slice(0, 800) }));
-        return { snapshot, findings: pending, practice, questions: b.questions.filter(q => !reader || q.authorId === this.user.id), receipts: b.receipts.filter(r => !reader || r.authorId === this.user.id).map(r => ({ ...r, current: r.snapshot === snapshot })), ownTasksRemaining: b.tasks.filter(t => t.ownerId === this.user.id && !t.done).length, openQuestions: b.questions.filter(q => q.authorId === this.user.id && q.status !== 'closed').length, validCards: valid.length, invalidated: b.cards.filter(c => c.invalidated && c.status !== 'archived').length, engine: 'rules', checkedAt: new Date().toISOString() };
+        return { snapshot, findings: pending, practice, questions: b.questions.filter(q => !reader || q.authorId === this.user.id), receipts: b.receipts.filter(r => !reader || r.authorId === this.user.id).map(r => ({ ...r, current: r.snapshot === snapshot })), ownTasksRemaining: tasks.filter(t => t.ownerId === this.user.id && !t.done).length, openQuestions: b.questions.filter(q => q.authorId === this.user.id && q.status !== 'closed').length, validCards: valid.length, invalidated: b.cards.filter(c => c.invalidated && c.status !== 'archived').length, engine: 'rules', checkedAt: new Date().toISOString() };
     }
     async ask(id, body) { await this.client(id); const question = text(body.question, 1000), existing = (await this.rows('handover-questions', id)).find(q => q.authorId === this.user.id && q.question === question && q.status !== 'closed'); if (existing)
         return existing; const campaigns = (await this.store.list('campaigns', this.user.tenant)).filter(c => c.clientIds?.includes(id) && !['clôturée', 'archivée'].includes(c.status)); const row = await this.store.put('handover-questions', this.user.tenant, id, { question, authorId: this.user.id, author: this.user.name, ownerId: campaigns[0]?.contributorId || null, status: 'open', answer: '', answerBy: null, cardIds: [] }); await this.store.audit(this.user, 'Question de reprise posée', id); return row; }
@@ -349,12 +378,22 @@ export class HandoverService {
             if (ref)
                 clientsByRef.set(ref, clientsByRef.has(ref) ? null : client);
         }
+        // Check the entire sheet before creating clients, changing access or updating a plan.
+        const plans = new Map();
+        if (campaign)
+            for (const plan of await this.store.list('handover-plans', tenant)) {
+                if (plan.campaignId === campaign.id)
+                    plans.set(plan.client, plan);
+            }
         const matched = rows.map((row, index) => {
             const client = clientsByRef.get(references[index]);
             if (client === null)
                 fail('Ligne ' + row.line + ' : plusieurs dossiers portent cette référence.', 409);
             if (client && (client.dataScope || 'fictional') !== scope)
                 fail('Ligne ' + row.line + ' : le type du dossier existant diffère du type choisi.', 409);
+            const issue = client && portfolioPeriodError(plans.get(client.id)?.vat?.period, row.period);
+            if (issue)
+                fail('Ligne ' + row.line + ' : ' + issue, 409);
             return { row, client };
         });
         const added = matched.filter(({ client }) => !client || !campaign || !campaign.clientIds.includes(client.id));
@@ -382,7 +421,6 @@ export class HandoverService {
             campaign = await this.store.put('campaigns', tenant, null, { ...newCampaign, clientIds });
         else if (added.length)
             campaign = await this.store.update(campaign, campaign.version, { ...data(campaign), clientIds, teamPending: true });
-        const plans = new Map((await this.store.list('handover-plans', tenant)).filter(plan => plan.campaignId === campaign.id).map(plan => [plan.client, plan]));
         for (const { row, client } of matched) {
             const id = client.id, previous = plans.get(id);
             const matches = row.responsible ? members.filter(member => [member.name, member.email].some(value => typeof value === 'string' && normalizePortfolioText(value) === normalizePortfolioText(row.responsible))) : [];
@@ -525,6 +563,45 @@ export class HandoverService {
             await this.store.audit(this.user, 'Retour du titulaire confirmé', cover.client);
         return result;
     }
+    async createVatFollowUp(coverId, entryId, body) {
+        this.write();
+        if (body?.confirmed !== true)
+            fail('Confirmez la création de la tâche de suivi.');
+        const title = text(body.title, 300), tenant = this.user.tenant;
+        const cover = await this.store.get(coverId, 'vat-covers', tenant);
+        if (!cover?.client)
+            fail('Remplacement introuvable.', 404);
+        const client = await this.client(cover.client);
+        if (!returnedVatCover(cover))
+            fail('Confirmez le retour du titulaire avant de créer un suivi.', 409);
+        const entry = Array.isArray(cover.entries) && cover.entries.find((item) => item.id === entryId);
+        if (!entry)
+            fail('Point du journal introuvable.', 404);
+        if (entry.done !== false)
+            fail('Ce point est déjà terminé.', 409);
+        const plan = await this.store.get(cover.planId, 'handover-plans', tenant);
+        const campaign = await this.store.get(cover.campaignId, 'campaigns', tenant);
+        if (!plan?.vat || plan.client !== client.id || plan.campaignId !== cover.campaignId || !campaign?.clientIds?.includes(client.id) ||
+            !['collecte', 'revue', 'prête'].includes(campaign.status) || ['archived', 'archivée', 'Archivé', 'Archivée'].includes(client.status))
+            fail('Ce dossier n’a plus de reprise TVA active dans cette passation.', 409);
+        if (this.user.role === 'contributor' && this.user.id !== plan.ownerId)
+            fail('Seul le titulaire actuel ou un responsable peut créer le suivi.', 403);
+        const owner = plan.ownerId && await this.store.member?.(plan.ownerId, tenant);
+        if (!canActForClient(owner, client.id))
+            fail('Attribuez la reprise à un membre actif ayant accès au dossier.', 409);
+        const vatFollowUp = { coverId: cover.id, entryId: entry.id, planId: plan.id };
+        const id = await followUpId(tenant, vatFollowUp);
+        const existing = await this.store.get(id, 'tasks', tenant);
+        if (existing) {
+            const link = existing.vatFollowUp;
+            if (!link || link.entryId !== vatFollowUp.entryId || !linkedUnfinishedEntry(cover, existing, link))
+                fail('Ce suivi ne peut pas être retrouvé.', 409);
+            return { task: existing, created: false };
+        }
+        const task = await this.store.put('tasks', tenant, client.id, { title, done: false, ownerId: plan.ownerId, campaignId: campaign.id, vatFollowUp, authorId: this.user.id }, id);
+        await this.store.audit(this.user, 'Suivi de remplacement créé', client.id);
+        return { task, created: true };
+    }
     async savePlan(clientId, body) {
         this.manager();
         await this.client(clientId);
@@ -612,7 +689,7 @@ export class HandoverService {
         }
     }
     async canCloseCampaign(campaign) { for (const id of campaign.clientIds) {
-        const b = await this.bundle(id), hash = await this.snapshot(b);
+        const b = await this.bundle(id), hash = await this.snapshot({ ...b, tasks: await this.receiptTasks(id, b.tasks) });
         if (b.questions.some(q => q.status !== 'closed'))
             fail('Des questions de reprise restent ouvertes.', 409);
         if (!b.receipts.some(r => r.authorId === campaign.readerId && r.snapshot === hash))

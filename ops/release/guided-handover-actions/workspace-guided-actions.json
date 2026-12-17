@@ -1,0 +1,136 @@
+{
+  "sources": {
+    "vat": "3fbdf95fce45e59c2b922a9c5cdd19041fb5ccf3",
+    "approval": "a849e7dc7e69c098aabab1e5be6b544be0c573d1",
+    "newPeriod": "9e37543e3ca20d7009b02af8d78efb1fd7f02f3a",
+    "taskDeadlines": "5b583d8c634b92d818b6b4782cedd936530b0107",
+    "vatImportPreview": "f5d4758a7b8ae7acbf229d0348fada3e45a8db60"
+  },
+  "settingsFingerprints": {
+    "clerk": "3a382b05f8ee3073da2364451ec3e9a9698b2f881325ab2042e742fd403c0a35",
+    "api": "543353ed3f87b5ac481878673851f747986ce7624941dcc4d50215fd3634ebcc"
+  },
+  "originals": {
+    "account": "f5f6ec9b43d3abe54ed07ca5f9fad068fabf4f2b49751dbbc1c9d1fd6e3b263a",
+    "wrapper": "ac3dbb6f911b763d614d0a426f8d87bcc647d2c6c229c598c91ab16b16c0c8c7"
+  },
+  "namespace": "assets/tacivora-workspace-20261217-guided-actions",
+  "newAssetsOnly": [
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/AccountApp-CAJ5XDWH.js",
+      "bytes": 1041856,
+      "sha256": "988e97e9dd69aaac17165dba1a32170c3d3fb1de1225f0283bcf9233bc777b7e"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/AccountApp-eolvgUOK.css",
+      "bytes": 687120,
+      "sha256": "901e4bba5f4279cc19fe17939c24b6ccd450efb13cb3a31eae198238d1385929"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/CabinetOnboarding-Bx6iUdoI.css",
+      "bytes": 16779,
+      "sha256": "a5fe2dc1111edc28db83f0b8971c5bb839531e8d51f1373949fee8b1d834d872"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/CabinetOnboarding-CV9frZ99.js",
+      "bytes": 19981,
+      "sha256": "b9d5762e5ead9614042edaab3e58e5193f0563015971460f3564aa484725ca6b"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/CardRichEditor-CjJbhbNe.js",
+      "bytes": 409853,
+      "sha256": "5834379a4d1703345e9d03c3a6922166ba788bec72078532f021c36b786829ec"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/DossierRelations-BLeogZFM.css",
+      "bytes": 21888,
+      "sha256": "d91479d464e7d01347e3a1f700671b0303640a81fe9c4f1349095dfa30f79291"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/DossierRelations-BX16dd6E.js",
+      "bytes": 238218,
+      "sha256": "f9c9896a43fd0164f6ca64b67a31543e4efa8802083e413be76c2c52771a29a3"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/PassageBoard-BM_49xtE.js",
+      "bytes": 41189,
+      "sha256": "e49df71ce8b0cd6790f7195124ef6bcdbcf8c5c6210733f9ec44fceda9b26567"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/VatPortfolioImport-D_9OSKX2.js",
+      "bytes": 7897,
+      "sha256": "ffa0165238e94cab6e288b82fd92c384bdcbea56cb4d75eb53192c966dac410f"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/demo-CahtmlUS.js",
+      "bytes": 143783,
+      "sha256": "4b7a2a10ecfc823298d5154d0fac82adcbfedb442d3515d67aa2ba6339fd60b0"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/index-CuV5Rn7H.js",
+      "bytes": 434837,
+      "sha256": "4fbb8ef4a32e8532cfc2ef2433d0c38b46d401b1279bd867010418f5960dac36"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/mammoth.browser-oBw_sNj4.js",
+      "bytes": 499492,
+      "sha256": "8eb718dceae24e8ede27e5c825e4a9a5c9e5876b8b63ed3206ee81dfa0ca16a4"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/pdf-DCmDpgUS.js",
+      "bytes": 456142,
+      "sha256": "043f0d4c7226cf113d64ca08e0a3fe397de26b1d0aaeb63c5a6ba098e30ba17f"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/pdf.worker.min-BGUT02Us.mjs",
+      "bytes": 1099167,
+      "sha256": "90b49a1bf7b6c4d689d7d7bc0a52869bb3b1bc5935a0fa0ea6413b49f85ac8de"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/pdf.worker.min-CdkNQGLu.js",
+      "bytes": 111,
+      "sha256": "82009b9d82945442ff8a3a7534d71109bf66813e1b3b2d2c2f36c904abfc6eb6"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/postal-mime-Cs6dHxpv.js",
+      "bytes": 77616,
+      "sha256": "eb2f1885552ffe373297b7a6e8d41e482d65a7facd5ac3f2c259e15146aa4fa3"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/task-evidence-CVrhaVgY.js",
+      "bytes": 355,
+      "sha256": "b82dd44b46a236f2223eb749adc33151b65f1bea7b0cac49970da532280c67e3"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/with-selector-CpBanmx5.js",
+      "bytes": 1834,
+      "sha256": "3c01c65ca9a03f3910f290cb74a5fab5c931904489e1656d4e1d5dc4c857534a"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/workspace-CBKxe9im.css",
+      "bytes": 88230,
+      "sha256": "98e6b20d3ba57a76b0702f52cd168e28b47f1506167f3e8d5ca9c98fda0d61dd"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/workspace-DGv0Q0Ye.js",
+      "bytes": 203404,
+      "sha256": "52aab9b5f4e4dd8fa82110cca27db95b6b553d44e6764582d8e90a56dd098e3d"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-guided-actions/xlsx-YQ4lDkt_.js",
+      "bytes": 499540,
+      "sha256": "641458ad92d6b9c702268ddafc2acc96ebbd06f7bc0e851ee5384e32837ae630"
+    }
+  ],
+  "old": {
+    "entry": "/assets/workspace-6TnfPpcn-entry-075625c81d-offers-121aa42e18.js",
+    "css": "/assets/workspace-BlOsZQyI.css"
+  },
+  "next": {
+    "entry": "/assets/tacivora-workspace-20261217-guided-actions/workspace-DGv0Q0Ye.js",
+    "css": "/assets/tacivora-workspace-20261217-guided-actions/workspace-CBKxe9im.css"
+  },
+  "previewShellSHA256": "eb73efbaf9066f4c50463ba0478370f27b4e14d397b77ad03ec7249249163557",
+  "liveCalls": 0,
+  "guide": "Transport must include the verified workspace HTML plus every new or replaced asset key."
+}
