@@ -1,0 +1,166 @@
+diff --git a/src/RollbackModelSelector.tsx b/src/RollbackModelSelector.tsx
+--- a/src/RollbackModelSelector.tsx
++++ b/src/RollbackModelSelector.tsx
+@@ -2,6 +2,7 @@
+ import {Check,ChevronDown,Settings2} from 'lucide-react';
+ import type {State,View} from './types';
+ import {describeWorkspaceModel} from './rollback-model-description';
++import {chatModelSelectionEvent,readChatModelSelection,setChatModelSelection} from './chat-model-choice';
+ import AiUsageMeter from './AiUsageMeter';
+ import './rollback-model-selector.css';
+ 
+@@ -18,7 +19,17 @@
+  const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+  const [open,setOpen]=useState(false),[openedOnce,setOpenedOnce]=useState(false);
+  const [position,setPosition]=useState({left:8,top:8});
+- const label=describeWorkspaceModel(data,{clientId,cabinet});
++ const scope={clientId,cabinet};
++ const label=describeWorkspaceModel(data,scope);
++ const [,setModelVersion]=useState(0);
++ useEffect(()=>{
++  const update=()=>setModelVersion(version=>version+1);
++  window.addEventListener(chatModelSelectionEvent,update);
++  return ()=>window.removeEventListener(chatModelSelectionEvent,update);
++ },[]);
++ const pilot=label.availability==='active'&&!disabled?readChatModelSelection(data,scope):undefined;
++ const selectedLabel=pilot?.catalog.options.find(option=>option.id===pilot.selected)?.label;
++ const buttonLabel=pilot?.selected&&pilot.selected!=='starter'?selectedLabel??label.button:label.button;
+  useEffect(()=>{
+   const menu=panel.current;
+   if(!menu)return;
+@@ -59,7 +70,7 @@
+  };
+  return <>
+   <button ref={anchor} type="button" className="rollback-model-trigger" aria-label="Modèle de l’IA" aria-haspopup="menu" aria-expanded={open} popoverTarget={id} disabled={disabled}>
+-   <ModelIcon/><span title={label.button}>{label.button}</span><ChevronDown size={15}/>
++   <ModelIcon/><span title={buttonLabel}>{buttonLabel}</span><ChevronDown size={15}/>
+   </button>
+   <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" aria-describedby={id+'-status'} className="rollback-model-menu" style={position} onKeyDown={event=>{
+    if(event.key==='Escape'){event.preventDefault();close()}
+@@ -72,10 +83,14 @@
+    }
+   }}>
+    <div className="rollback-model-heading">Modèle</div>
+-   {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail?' rollback-model-tier':'')} role="menuitemradio" aria-checked="true" onClick={close}>
++   {pilot ? pilot.catalog.options.map(option=><button type="button" className="rollback-model-row"
++     key={option.id} role="menuitemradio" aria-checked={option.id===pilot.selected}
++     onClick={()=>{if(setChatModelSelection(data,scope,option.id))close()}}>
++    <ModelIcon/><span>{option.label}</span>{option.id===pilot.selected&&<Check size={17}/>}
++   </button>) : label.checked ? <button type="button" className={'rollback-model-row'+(label.detail?' rollback-model-tier':'')} role="menuitemradio" aria-checked="true" onClick={close}>
+     <ModelIcon/><span>{label.checked}</span>{label.detail&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17}/>
+    </button> : null}
+-   <p id={id+'-status'} className="rollback-model-status" data-ai-state={label.availability}>{label.status}</p>
++   <p id={id+'-status'} className="rollback-model-status" data-ai-state={label.availability}>{pilot?'Essai de modèles en lecture seule, sur des données fictives.':label.status}</p>
+    {label.trial&&<button type="button" className="rollback-model-row" role="menuitem" onClick={goToTrial}>
+     <Settings2 size={18}/><span>Voir les conditions d’essai</span>
+    </button>}
+diff --git a/src/chat-model-choice.ts b/src/chat-model-choice.ts
+new file mode 100644
+--- /dev/null
++++ b/src/chat-model-choice.ts
+@@ -0,0 +1,61 @@
++import type {State} from './types.ts';
++export type ChatModelChoice={id:'starter'|'standard'|'premium';revision:string;scopeId:string};
++export type ProjectedChatChoices={
++ protocol:'synthetic-read-only-chat-v1';revision:string;scopeId:string;defaultOption:'starter';
++ options:{id:ChatModelChoice['id'];label:string}[];
++};
++type Scope={clientId?:string;cabinet?:boolean};
++const IDS=new Set(['starter','standard','premium']);
++const REV=/^[a-f0-9]{64}$/;
++export const chatModelSelectionEvent='tacivora:chat-model-preview:changed';
++const choices=new Map<string,ChatModelChoice>();
++const key=(data:State,scopeId:string)=>JSON.stringify([data.tenant.id,data.user.id,scopeId]);
++export function parsePreviewChatChoices(data:State,scope:Scope):ProjectedChatChoices|undefined{
++ // Feature negotiation with the server, not a local entitlement. In particular
++ // legacy ai.models is a settings catalogue and not a per-chat permission.
++ if(data.demo!==false||data.ai?.available!==true||data.ai.enabled!==true||
++    scope.cabinet||!scope.clientId||!data.tenant.id||!data.user.id)return;
++ const dossier=data.clients.filter(x=>x?.id===scope.clientId&&x.tenant===data.tenant.id&&
++   x.dataScope==='fictional'&&(!data.user.tenant||x.tenant===data.user.tenant)&&
++   (data.user.role==='admin'||data.user.access?.includes(x.id)===true));
++ if(dossier.length!==1)return;
++ const raw=(data.ai as typeof data.ai&{chatModelChoices?:unknown}).chatModelChoices;
++ if(!raw||typeof raw!=='object')return;
++ const rec=raw as Record<string,unknown>;
++ if(rec.protocol!=='synthetic-read-only-chat-v1'||rec.scopeId!==scope.clientId||
++   typeof rec.revision!=='string'||!REV.test(rec.revision)||rec.defaultOption!=='starter'||
++   !Array.isArray(rec.options)||rec.options.length<2||rec.options.length>3)return;
++ const options:ProjectedChatChoices['options']=[];
++ const unique=new Set<string>();
++ for(const o of rec.options){
++  if(!o||typeof o!=='object'||typeof o.id!=='string'||!IDS.has(o.id)||unique.has(o.id)||
++     typeof o.label!=='string'||!o.label.trim()||o.label.length>50||/[\r\n\x00-\x1f]/.test(o.label))return;
++  unique.add(o.id);options.push({id:o.id,label:o.label.trim()});
++ }
++ if(!unique.has('starter'))return;
++ return {protocol:rec.protocol,revision:rec.revision,scopeId:scope.clientId,defaultOption:'starter',options};
++}
++export function readChatModelSelection(data:State,scope:Scope){
++ const catalog=parsePreviewChatChoices(data,scope);
++ const current=scope.clientId?choices.get(key(data,scope.clientId)):undefined;
++ if(!catalog||!current||catalog.revision!==current.revision||!catalog.options.some(x=>x.id===current.id)){
++   if(current&&scope.clientId)choices.delete(key(data,scope.clientId));
++   return catalog?{catalog,selected:'starter' as const}:undefined;
++ }
++ return {catalog,selected:current.id};
++}
++export function setChatModelSelection(data:State,scope:Scope,optionId:string){
++ const catalog=parsePreviewChatChoices(data,scope);
++ const option=catalog?.options.find(x=>x.id===optionId);
++ if(!catalog||!option)return false;
++ const k=key(data,catalog.scopeId);
++ if(option.id==='starter')choices.delete(k);
++ else choices.set(k,{id:option.id,revision:catalog.revision,scopeId:catalog.scopeId});
++ if(typeof window!=='undefined')window.dispatchEvent(new Event(chatModelSelectionEvent));
++ return true;
++}
++export function getChatModelChoice(data:State,scope:Scope):ChatModelChoice|undefined{
++ const status=readChatModelSelection(data,scope);
++ if(!status||status.selected==='starter')return;
++ return {id:status.selected,revision:status.catalog.revision,scopeId:status.catalog.scopeId};
++}
+diff --git a/tests/chat-model-choice.test.mjs b/tests/chat-model-choice.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/chat-model-choice.test.mjs
+@@ -0,0 +1,39 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {getChatModelChoice,parsePreviewChatChoices,readChatModelSelection,setChatModelSelection} from '../src/chat-model-choice.ts';
++const catalog={protocol:'synthetic-read-only-chat-v1',scopeId:'a',defaultOption:'starter',revision:'a'.repeat(64),
++ options:[{id:'starter',label:'Gemma 4'},{id:'standard',label:'GPT-OSS 20B'}]};
++const s={clientId:'a'};
++function fixture(){
++ return {tenant:{id:'cabinet'},demo:false,user:{id:'operator',tenant:'cabinet',role:'manager',access:['a','b']},
++  clients:[{id:'a',tenant:'cabinet',dataScope:'fictional'},{id:'b',tenant:'cabinet',dataScope:'fictional'}],
++  ai:{available:true,enabled:true,model:'@cf/google/gemma-4-26b-a4b-it',models:[],chatModelChoices:structuredClone(catalog)}};
++}
++test('unproven choice catalogue, public demo, real dossier and cabinet scope remain hidden',()=>{
++ for(const mutate of [
++  x=>delete x.ai.chatModelChoices,
++  x=>{x.demo=true},
++  x=>{x.ai.enabled=false},
++  x=>{x.clients[0].dataScope='real'},
++  x=>{x.clients[0].tenant='foreign'},
++  x=>{x.user.access=['b']},
++  x=>{x.ai.chatModelChoices.options.push({id:'https://example.test',label:'Brute'})},
++  x=>{x.ai.chatModelChoices.options.push({id:'standard',label:'Duplicate'})}
++ ]){
++  const x=fixture();mutate(x);assert.equal(parsePreviewChatChoices(x,s),undefined);
++ }
++ assert.equal(parsePreviewChatChoices(fixture(),{cabinet:true,clientId:'a'}),undefined);
++});
++test('selection can request only an exact server option in this actor/cabinet/dossier and revision',()=>{
++ const x=fixture();
++ assert.equal(readChatModelSelection(x,s).selected,'starter');
++ assert.equal(setChatModelSelection(x,s,'@cf/other/model'),false);
++ assert.equal(setChatModelSelection(x,s,'premium'),false);
++ assert.equal(setChatModelSelection(x,s,'standard'),true);
++ assert.deepEqual(getChatModelChoice(x,s),{id:'standard',revision:'a'.repeat(64),scopeId:'a'});
++ assert.equal(getChatModelChoice(x,{clientId:'b'}),undefined);
++ assert.equal(getChatModelChoice({...x,user:{...x.user,id:'different'}},s),undefined);
++ x.ai.chatModelChoices.revision='b'.repeat(64);
++ assert.equal(getChatModelChoice(x,s),undefined);
++ assert.equal(readChatModelSelection(x,s).selected,'starter');
++});
