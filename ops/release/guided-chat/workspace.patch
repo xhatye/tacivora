@@ -1,0 +1,1374 @@
+--- /dev/null
++++ b/src/ChatFileExcerptDialog.tsx
+@@ -0,0 +1,93 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {Button,Modal} from './ui';
++import {inspectHandoverEvidenceFile,readHandoverEvidenceSelection} from './handover-document-evidence';
++import {chatExcerptLocation,chatFileExcerptValid,type ChatFileExcerpt} from './chat-file-excerpt';
++import './chat-file-excerpt.css';
++
++type Info=Awaited<ReturnType<typeof inspectHandoverEvidenceFile>>;
++type Preview=Awaited<ReturnType<typeof readHandoverEvidenceSelection>>;
++type Props={file:File;demo:boolean;onChoose:(selection:ChatFileExcerpt)=>void;onClose:()=>void};
++
++export default function ChatFileExcerptDialog({file,demo,onChoose,onClose}:Props){
++ const id=useId(),initial=useRef<AbortController|null>(null),read=useRef<AbortController|null>(null);
++ const [info,setInfo]=useState<Info|null>(null),[page,setPage]=useState(''),[sheet,setSheet]=useState(''),[range,setRange]=useState('');
++ const [approved,setApproved]=useState(!demo),[busy,setBusy]=useState(!demo),[error,setError]=useState('');
++ const [preview,setPreview]=useState<Preview|null>(null),[index,setIndex]=useState(-1);
++ const selected=preview?.passages[index];
++ const location=selected&&preview?chatExcerptLocation(preview.kind,selected.location):null;
++ const candidate=selected&&preview&&location?{fileName:preview.fileName,location,text:selected.text}:null;
++ const heading=useRef<HTMLLegendElement>(null);
++
++ useEffect(()=>{
++  if(!approved)return;
++  const abort=new AbortController();initial.current=abort;
++  setBusy(true);setError('');setInfo(null);
++  void inspectHandoverEvidenceFile(file,abort.signal).then(result=>{
++   if(!abort.signal.aborted)setInfo(result);
++  }).catch(reason=>{if(!abort.signal.aborted)setError((reason as Error).message);}).finally(()=>{
++   if(!abort.signal.aborted)setBusy(false);
++  });
++  return()=>{
++   abort.abort();read.current?.abort();read.current=null;
++   if(initial.current===abort)initial.current=null;
++  };
++ },[file,approved]);
++
++ useEffect(()=>{if(preview)heading.current?.focus();},[preview]);
++ function reset(){setPreview(null);setIndex(-1);setError('');}
++ function selectDemo(next:boolean){
++  if(!next){initial.current?.abort();read.current?.abort();setBusy(false);setInfo(null);setPage('');setSheet('');setRange('');reset();}
++  setApproved(next);
++ }
++ const validPosition=info?.kind==='pdf'?/^\d{1,2}$/.test(page)&&Number(page)>=1&&Number(page)<=info.pages:
++   info?.kind==='xlsx'&&info.sheets.includes(sheet)&&!!range.trim();
++ async function load(){
++  if(!info||!approved||!validPosition||busy||read.current)return;
++  reset();
++  const ctrl=new AbortController();read.current=ctrl;setBusy(true);
++  try{
++   const selection=info.kind==='pdf'?{kind:'pdf' as const,page:Number(page)}:{kind:'xlsx' as const,sheet,range};
++   const result=await readHandoverEvidenceSelection(file,selection,ctrl.signal);
++   if(!ctrl.signal.aborted)setPreview(result);
++  }catch(reason){if(!ctrl.signal.aborted)setError((reason as Error).message);}
++  finally{if(read.current===ctrl){read.current=null;setBusy(false);}}
++ }
++ const attach=()=>{if(candidate&&approved&&!busy&&chatFileExcerptValid(candidate))onChoose(candidate);};
++ return <Modal title="Choisir un extrait de fichier" subtitle={file.name.slice(0,180)} onClose={onClose} wide
++   className="chat-file-excerpt-dialog" footer={<><Button variant="secondary" onClick={onClose}>Annuler</Button>
++   <Button disabled={!candidate||!approved||busy||!chatFileExcerptValid(candidate)} onClick={attach}>Joindre cet extrait au chat</Button></>}>
++   <div className="chat-file-excerpt-body">
++    <p>Le fichier est lu sur cet appareil. Rien n’est envoyé ni ajouté au dossier lorsque vous joignez un extrait.</p>
++    {demo&&<label className="chat-file-excerpt-choice">
++     <input type="checkbox" checked={approved} onChange={event=>selectDemo(event.target.checked)}/>
++     <span>Ce fichier ne contient que des données fictives.</span>
++    </label>}
++    {info?.kind==='pdf'&&<label htmlFor={id+'-page'}>Page du PDF <small>1 à {info.pages}</small>
++     <input id={id+'-page'} type="number" min={1} max={info.pages} step={1} value={page} disabled={busy}
++       onChange={event=>{setPage(event.currentTarget.value);reset();}}/>
++    </label>}
++    {info?.kind==='xlsx'&&<>
++     <label htmlFor={id+'-sheet'}>Feuille du classeur
++      <select id={id+'-sheet'} value={sheet} disabled={busy} onChange={event=>{setSheet(event.currentTarget.value);reset();}}>
++       <option value="">Choisir une feuille</option>{info.sheets.map(name=><option key={name}>{name}</option>)}
++      </select>
++     </label>
++     <label htmlFor={id+'-range'}>Plage de cellules <small>24 cellules maximum</small>
++      <input id={id+'-range'} placeholder="A1:D5" value={range} maxLength={24} disabled={busy}
++       onChange={event=>{setRange(event.currentTarget.value);reset();}}/>
++     </label>
++    </>}
++    {info&&<Button variant="secondary" disabled={!validPosition||busy} onClick={()=>void load()}>Lire la sélection</Button>}
++    {preview&&<fieldset>
++      <legend ref={heading} tabIndex={-1}>Extrait à joindre</legend>
++      {preview.passages.map((passage,i)=><label className="chat-file-excerpt-choice" key={passage.location+':'+i}>
++       <input type="radio" name={id+'-choice'} checked={index===i} onChange={()=>setIndex(i)}/>
++       <span><strong>{passage.location}</strong><span>{passage.text}</span></span>
++      </label>)}
++      {preview.truncated&&<p>Seule une partie de la sélection est affichée.</p>}
++    </fieldset>}
++    {busy&&<p role="status">Lecture du fichier…</p>}
++    {error&&<p role="alert" className="form-error">{error}</p>}
++   </div>
++  </Modal>;
++}
+--- a/src/ConversationHandoverDraft.tsx
++++ b/src/ConversationHandoverDraft.tsx
+@@ -1,10 +1,8 @@
+ import {useCallback,useEffect,useId,useRef,useState} from 'react';
+ import {ArrowRight,ClipboardList,Copy} from 'lucide-react';
+-import type {Card,Client,Source,State} from './types';
++import type {Card,Client,State} from './types';
+ import {Button,Modal} from './ui';
+ import GuidedHandoverInterview,{type GuidedCustomQuestion} from './GuidedHandoverInterview';
+-import GuidedHandoverFile from './GuidedHandoverFile';
+-import {api} from './api';
+ import {buildGuidedHandover} from '../shared/guided-handover.mjs';
+ import {guidedDossierPlans} from './guided-handover-dossier';
+ import {readGuidedSource} from './guided-handover-source';
+@@ -28,7 +26,7 @@
+  useEffect(()=>{if(!enabled)setOpen(false)},[enabled]);
+  if(!enabled)return null;
+  return <section className="dossier-surface conversation-draft-entry" aria-labelledby={title}>
+-  <div><h2 id={title}><ClipboardList size={17} aria-hidden="true"/>Préparer la transmission</h2><p>Répondez aux questions utiles, joignez un justificatif et relisez le brouillon.</p></div>
++  <div><h2 id={title}><ClipboardList size={17} aria-hidden="true"/>Préparer la transmission</h2><p>Répondez à une question à la fois, puis relisez le brouillon.</p></div>
+   <Button variant="secondary" onClick={()=>setOpen(true)}>Préparer une passation <ArrowRight size={15} aria-hidden="true"/></Button>
+   {open&&<Intake key={JSON.stringify([data.demo,data.user.id,data.user.role,client.tenant,client.id])} {...props} onClose={()=>setOpen(false)}/>}
+  </section>;
+@@ -41,8 +39,7 @@
+  const [guided,setGuided]=useState<Excerpts>({}),[guiding,setGuiding]=useState(false);
+  const [customQuestions,setCustomQuestions]=useState<GuidedCustomQuestion[]>([]);
+  const customEnabled=data.conversationHandoverCustomQuestionsEnabled===true;
+- const [planChoice,setPlanChoice]=useState(''),[addingEvidence,setAddingEvidence]=useState(false);
+- const importingLock=useRef(false);
++ const [planChoice,setPlanChoice]=useState('');
+  const [passages,setPassages]=useState<string[]>([]),[reading,setReading]=useState(false);
+  const readRequest=useRef<AbortController|null>(null);
+  const captureActivity=useCallback((active:boolean)=>setGuiding(active),[]);
+@@ -75,7 +72,7 @@
+   }else if(mode==='paste')raw.current?.focus({preventScroll:true});
+  },[preview,done,mode]);
+  const cardText=(key:string,version:number)=>data.cards.find(row=>row.id===key&&row.version===version&&row.client===client.id&&row.tenant===client.tenant)?.content;
+- const close=()=>{if(!savingLock.current&&!importingLock.current)onClose()};
++ const close=()=>{if(!savingLock.current)onClose()};
+  const captureSelection=useCallback(()=>{
+   const field=raw.current;
+   if(field&&field.selectionStart!==field.selectionEnd)
+@@ -124,24 +121,6 @@
+   readRequest.current?.abort();readRequest.current=null;setReading(false);setPassages([]);
+   setPicked(key?{key,quote:''}:null);setError('');
+  }
+- async function importQuote({name,location,text}:{name:string;location:string;text:string}){
+-  if(importingLock.current||!mayUseConversationHandover(data,client))throw Error('Ce dossier n’est plus disponible.');
+-  const quote=text.trim();
+-  if(quote.length<12||quote.length>excerptLimit||quote.includes('\0'))throw Error('Choisissez un passage lisible.');
+-  importingLock.current=true;
+-  const title=name.slice(0,125)+' · extrait';
+-  const content='Extrait choisi · '+location.slice(0,140)+'\n\n'+quote;
+-  try{
+-   const result=await mutate('/imports','POST',{documents:[{clientId:client.id,name:title,type:'txt',content}]}) as {documents?:{id?:string;status?:string}[]};
+-   const imported=result.documents?.length===1?result.documents[0]:undefined;
+-   if(!imported?.id||!['imported','unchanged'].includes(imported.status??''))throw Error('L’ajout de l’extrait n’a pas pu être vérifié.');
+-   const row=await api<Source>('/sources/'+encodeURIComponent(imported.id));
+-   if(row.id!==imported.id||row.tenant!==client.tenant||row.client!==client.id||row.status!=='ready'||row.deleted||
+-      !Number.isSafeInteger(row.version)||row.version<1||row.text!==content)throw Error('L’extrait a été envoyé, mais sa version ne peut pas être citée. Vérifiez les documents du dossier.');
+-   readRequest.current?.abort();readRequest.current=null;setReading(false);setPassages([]);
+-   setPicked({key:evidenceKey({kind:'source',id:row.id,version:row.version,title:row.name}),quote});setError('');
+-  }finally{importingLock.current=false;}
+- }
+  function generatePreview(){
+   try{
+    const content=buildCurrentPreview();
+@@ -179,7 +158,7 @@
+   <Button disabled={!reviewed||saving||staleProof} onClick={()=>void save()}>{saving?'Enregistrement…':'Enregistrer le brouillon'}</Button>
+  </>:<>
+   <Button variant="secondary" onClick={close}>Annuler</Button>
+-  <Button disabled={addingEvidence||reading||(mode==='guided'?(guiding||(!picked?.quote.trim()&&!handoverPrompts.some(field=>guided[field.key]?.trim())&&!(customEnabled&&customQuestions.some(q=>q.answer?.trim())))):(!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())))} onClick={generatePreview}>Aperçu du brouillon</Button>
++  <Button disabled={reading||(mode==='guided'?(guiding||(!picked?.quote.trim()&&!handoverPrompts.some(field=>guided[field.key]?.trim())&&!(customEnabled&&customQuestions.some(q=>q.answer?.trim())))):(!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())))} onClick={generatePreview}>Aperçu du brouillon</Button>
+  </>;
+  return <Modal title="Préparer une passation" subtitle={client.name} onClose={close} className="conversation-draft-dialog" footer={footer}>
+   <div className="conversation-draft-body">
+@@ -204,24 +183,10 @@
+     <label className="conversation-draft-confirm"><input type="checkbox" checked={reviewed} disabled={saving||staleProof} onChange={event=>setReviewed(event.target.checked)}/><span>J’ai relu les extraits et les points à préciser.</span></label>
+    </>:<>
+     {data.demo&&<p className="conversation-draft-note">Démo : utilisez uniquement des données fictives.</p>}
+-    <div role="group" aria-label="Mode de préparation" className="conversation-draft-mode">
+-     <button type="button" className="button secondary" aria-pressed={mode==='guided'} disabled={guiding||addingEvidence} onClick={()=>{setMode('guided');setError('')}}>Entretien guidé</button>
+-     <button type="button" className="button secondary" aria-pressed={mode==='paste'} disabled={guiding||addingEvidence} onClick={()=>{setMode('paste');setError('')}}>Coller un échange</button>
+-    </div>
+     {mode==='guided'?<>
+-     {plans.length>1&&<label>Passation de référence <select value={planChoice} onChange={event=>setPlanChoice(event.target.value)} disabled={guiding||addingEvidence||Object.values(guided).some(Boolean)||customQuestions.some(q=>q.answer?.trim())}>
+-      <option value="">Choisir une passation</option>
+-      {plans.map(({plan,campaign})=><option key={plan.id} value={plan.id}>{campaign.name}{plan.vat?.period?' · '+plan.vat.period:''}</option>)}
+-     </select></label>}
+-     {plans.length>1&&!currentPlan&&<p className="conversation-draft-note">Choisissez une passation pour reprendre ses informations, sans mélanger les périodes.</p>}
+-     {context?.status==='open'&&!!context.knownFacts.length&&<section aria-label="Déjà dans le dossier" className="guided-handover-context">
+-      <strong>Déjà dans le dossier</strong>
+-      <dl>{context.knownFacts.map(fact=><div key={fact.topic}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+-      <small>Ces éléments restent dans le dossier. Ils ne sont pas ajoutés au brouillon sans votre choix.</small>
+-     </section>}
+      <GuidedHandoverInterview customEnabled={customEnabled} customQuestions={customQuestions} onCustomQuestionsChange={setCustomQuestions} contextHints={contextHints} data={data} client={client} answers={guided} onAnswersChange={setGuided} onActivityChange={captureActivity}/>
+-     <GuidedHandoverFile demo={data.demo} disabled={reading} onImport={importQuote} onActivityChange={setAddingEvidence}/>
+      </>:<>
++     <button type="button" className="dossier-link" onClick={()=>{setMode('guided');setError('')}}>Revenir à l’entretien guidé</button>
+     <label className="conversation-draft-notes" htmlFor={id+'-notes'}>Conversation avec le collègue</label>
+     <p id={id+'-local'} className="conversation-draft-note">Collez l’échange une fois, puis sélectionnez les passages à reprendre. Le texte complet reste dans cet écran et n’est pas envoyé.</p>
+     <textarea id={id+'-notes'} ref={raw} data-modal-focus aria-describedby={id+'-local'} rows={6} maxLength={conversationLimit} value={notes}
+@@ -237,6 +202,21 @@
+        onClick={()=>copySelection(field.key)} aria-label={'Utiliser la sélection pour '+field.label}><Copy size={14} aria-hidden="true"/>Utiliser la sélection</button>
+     </div>)}</div>
+     </>}
++    <details className="conversation-draft-options">
++     <summary>Options de la passation</summary>
++     {mode==='guided'&&<button type="button" className="dossier-link" disabled={guiding} onClick={()=>{setMode('paste');setError('')}}>Coller un échange</button>}
++     {mode==='guided'&&<>
++     {plans.length>1&&<label>Passation de référence <select value={planChoice} onChange={event=>setPlanChoice(event.target.value)} disabled={guiding||Object.values(guided).some(Boolean)||customQuestions.some(q=>q.answer?.trim())}>
++      <option value="">Choisir une passation</option>
++      {plans.map(({plan,campaign})=><option key={plan.id} value={plan.id}>{campaign.name}{plan.vat?.period?' · '+plan.vat.period:''}</option>)}
++     </select></label>}
++     {plans.length>1&&!currentPlan&&<p className="conversation-draft-note">Choisissez une passation pour reprendre ses informations, sans mélanger les périodes.</p>}
++     {context?.status==='open'&&!!context.knownFacts.length&&<section aria-label="Déjà dans le dossier" className="guided-handover-context">
++      <strong>Déjà dans le dossier</strong>
++      <dl>{context.knownFacts.map(fact=><div key={fact.topic}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
++      <small>Ces éléments restent dans le dossier. Ils ne sont pas ajoutés au brouillon sans votre choix.</small>
++     </section>}
++     </>}
+     {evidence.length>0&&<details className="conversation-draft-evidence"><summary>Ajouter un justificatif</summary>
+      {mode==='guided'&&!!context?.evidence.length&&<div>
+       <strong>Lié à cette passation</strong>
+@@ -256,6 +236,7 @@
+        {passages.length>0&&<ul className="conversation-draft-quotes">{passages.map(quote=><li key={quote}><button type="button" className="dossier-link" onClick={()=>setPicked({...picked,quote})}>{quote}</button></li>)}</ul>}
+       </>}</>}
+     </details>}
++    </details>
+    </>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+   </div>
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -17,6 +17,7 @@
+ import {chatHelpAnswer} from './chat-product-help';
+ import {normalizeGuideText} from './public-guide';
+ import {api} from './api';
++import {chatFileExcerptInput,chatFileExcerptValid,chatFilePreviewResponse,chatFileScopeKey,localChatFileAllowed} from './chat-file-excerpt';
+ import type {ChatContextRef} from './chat-workspace';
+ import ChatHistoryList from './ChatHistoryList';
+ import DictationField from './DictationField';
+@@ -26,6 +27,7 @@
+ import './sourced-search.css';
+ import './chat-dock-header.css';
+ 
++type FilePreviewTurn={key:string;question:string;answer:string;location:string;quote?:string;demo:boolean};
+ type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
+ 
+ type Props={
+@@ -69,6 +71,8 @@
+   const [composerRevision,setComposerRevision]=useState(0);
+   const [question,setQuestion]=useState('');
+   const [pending,setPending]=useState('');
++  const [filePreview,setFilePreview]=useState<FilePreviewTurn|null>(null);
++  const fileRequest=useRef<AbortController|null>(null);
+   const [proposals,setProposals]=useState<Record<string,RevisionDraft>>({});
+   const [editing,setEditing]=useState<{turnId:string;draft:RevisionDraft}|null>(null);
+   const [savingRevision,setSavingRevision]=useState(false);
+@@ -99,7 +103,10 @@
+   const demoAi=Boolean(client&&data.demoAiClients?.includes(client.id));
+   const useAi=demoAi||canUseDossierAi(data,client);
+   const feedbackPrefix='tacivora:chat-feedback:'+JSON.stringify([data.tenant.id??data.tenant.name,data.user.id])+':';
+-  const emptyChat=!answers.length&&!pending;
++  const previewKey=chatFileScopeKey(data,clientId);
++  const fileReadAllowed=localChatFileAllowed(data,clientId);
++  const visibleFilePreview=fileReadAllowed&&filePreview?.key===previewKey?filePreview:null;
++  const emptyChat=!answers.length&&!pending&&!visibleFilePreview;
+   const filteredHistory=history.filter(thread=>(showArchived||!thread.archived)&&
+     (!historyFolder||(thread.folder??thread.scope)===historyFolder)&&
+     normalizeGuideText(thread.title).includes(normalizeGuideText(historyQuery)));
+@@ -124,14 +131,23 @@
+     void ask(homeQuestion);
+   },[homeQuestion,clientId]);
+ 
++  useEffect(()=>()=>{
++    fileRequest.current?.abort();fileRequest.current=null;
++  },[]);
+   useEffect(()=>{
+-    if(!visible||!messages.current||(!answers.length&&!pending))return;
++    if(!visible||!fileReadAllowed){
++      fileRequest.current?.abort();setFilePreview(null);
++    }
++  },[visible,fileReadAllowed]);
++
++  useEffect(()=>{
++    if(!visible||!messages.current||(!answers.length&&!pending&&!visibleFilePreview))return;
+     if(!docked&&matchMedia('(max-height: 559px)').matches){
+       messages.current.closest('.assistant-chat')?.scrollIntoView({block:'end'});
+     }else{
+       messages.current.scrollTop=messages.current.scrollHeight;
+     }
+-  },[answers.length,selection.id,clientId,pending,docked,visible]);
++  },[answers.length,selection.id,clientId,pending,docked,visible,visibleFilePreview]);
+ 
+   useEffect(()=>{
+     const sync=(event:StorageEvent)=>{if(event.key===storageKey)setThreads(readChatThreads(storageKey))};
+@@ -151,16 +167,48 @@
+   function selectThread(scope:string,id:string|null,resetComposer=true){
+     if(pending)return;
+     setSelection({scope,id});
+-    setQuestion('');
++    setQuestion('');setFilePreview(null);
+     setAssistantError('');
+     setCitation(null);
+     setShowHistory(false);
+     if(resetComposer)setComposerRevision(revision=>revision+1);
+   }
+ 
++  async function askFile(request:HomeQuestion,value:string):Promise<boolean>{
++    const excerpt=request.localExcerpt;
++    if(!excerpt||!visible||!fileReadAllowed||!chatFileExcerptValid(excerpt)||fileRequest.current||
++      excerpt.key!==previewKey||excerpt.clientId!==clientId||(!data.demo&&request.attachmentConsent!==true))return false;
++    setAssistantError('');setFilePreview(null);
++    if(data.demo===true){
++      setQuestion('');
++      setFilePreview({key:previewKey,question:value,answer:'Voici le passage sélectionné. Aucune IA n’a été appelée.',
++        location:excerpt.location,quote:excerpt.text,demo:true});
++      return true;
++    }
++    const ctrl=new AbortController();fileRequest.current=ctrl;
++    setPending(value);
++    try{
++      const answer=chatFilePreviewResponse(await api<unknown>(
++        '/clients/'+encodeURIComponent(clientId)+'/chat-attachment-preview','POST',
++        chatFileExcerptInput(value,excerpt),ctrl.signal),excerpt);
++      if(ctrl.signal.aborted)return false;
++      if(!answer)throw new Error('La réponse ne peut pas être reliée à l’extrait. Aucun dossier n’a été modifié.');
++      setQuestion('');
++      setFilePreview({key:previewKey,question:value,...answer,location:excerpt.location,demo:false});
++      return true;
++    }catch(error){
++      if(!ctrl.signal.aborted)setAssistantError((error as Error).message);
++      return false;
++    }finally{
++      if(fileRequest.current===ctrl){fileRequest.current=null;setPending('');}
++    }
++  }
++
+   async function ask(request:HomeQuestion){
+     const value=request.text.trim();
+     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
++    if(request.localExcerpt)return askFile(request,value);
++    setFilePreview(null);
+     const threadId=selection.id??crypto.randomUUID();
+     setAssistantError('');
+     setQuestion('');
+@@ -488,6 +536,15 @@
+               </div>
+             </div>;
+           })}
++          {visibleFilePreview&&<div className="exchange">
++            <div className="user-question"><p>{visibleFilePreview.question}</p></div>
++            <article className="chat-file-preview-response" aria-label="Lecture de l’extrait de fichier">
++              <strong>{visibleFilePreview.demo?'Aperçu local · données fictives':'Réponse IA · extrait choisi'}</strong>
++              <p>{visibleFilePreview.answer}</p>
++              {visibleFilePreview.quote&&<blockquote>{visibleFilePreview.quote}</blockquote>}
++              <small>{visibleFilePreview.location} · extrait temporaire, non ajouté au dossier</small>
++            </article>
++          </div>}
+           {pending&&<div className="exchange" data-pending="true">
+             <div className="user-question"><p>{pending}</p></div>
+             <div className="chat-progress" aria-hidden="true">
+@@ -500,7 +557,7 @@
+         </div>
+         <SearchComposer key={composerRevision} ref={composer} layout="overview" footer data={data} clientId={clientId} onClientChange={id=>selectThread(id,null,false)}
+           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
+-          pending={!!pending} initialWeb={composerRevision===0&&homeQuestion?.web}
++          pending={!!pending} chatFileMode={{visible}} initialWeb={composerRevision===0&&homeQuestion?.web}
+           initialContext={composerRevision===0?homeQuestion?.documents:undefined}
+           voiceEnabled={visible&&(useAi||(cabinet&&data.demo))} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+--- a/src/GuidedHandoverInterview.tsx
++++ b/src/GuidedHandoverInterview.tsx
+@@ -1,8 +1,9 @@
+ import {useEffect,useId,useRef,useState} from 'react';
+-import {Mic,Plus} from 'lucide-react';
++import {ChevronDown,Mic,Plus} from 'lucide-react';
+ import {CUSTOM_HANDOVER_ANSWER_LIMIT,CUSTOM_HANDOVER_QUESTION_LIMIT,MAX_CUSTOM_HANDOVER_QUESTIONS,
+  validateCustomHandoverQuestion} from '../shared/conversation-handover.mjs';
+ import VoiceInput,{canDictate} from './VoiceInput';
++import {hostedDemo} from './api';
+ import {canUseDossierAi} from './feature-access';
+ import {excerptLimit,handoverPrompts,mayUseConversationHandover,type Excerpts,type HandoverTopic} from './conversation-handover-draft';
+ import {Button} from './ui';
+@@ -28,7 +29,13 @@
+ type Topic=HandoverTopic|`custom:${string}`;
+ type Drafts=Partial<Record<Topic,string>>;
+ type Editor={id?:string;question:string};
++type VoiceRequest='fictional'|'unavailable'|null;
+ const EMPTY_CUSTOMS:GuidedCustomQuestion[]=[];
++// Exact public dossier IDs from the fictional demo seed. Keep provider access
++// limited to these dossiers even if a visitor creates others in local storage.
++const PUBLIC_DEMO_DOSSIERS=new Set([
++ 'client-atelier','client-maison','client-studio','client-nova','client-jardin','client-restricted',
++]);
+ const toTopic=(id:string):Topic=>`custom:${id}`;
+ const customTopic=(topic:Topic):topic is `custom:${string}`=>topic.startsWith('custom:');
+ const hints:Record<HandoverTopic,string>={
+@@ -63,6 +70,16 @@
+  const additional=custom.find(item=>!passed.has(toTopic(item.id))&&!cleanAnswer(item.answer));
+  return additional?toTopic(additional.id):null;
+ }
++function hostedFictionalVoice(data:State,client:Client) {
++ // The demo endpoint takes no dossier or actor identifiers. Gate this UI on
++ // an authorized built-in dossier, not on whether the visitor edited a local note.
++ return hostedDemo&&typeof window!=='undefined'&&window.location.pathname.replace(/\/+$/,'')==='/demo'&&
++  data.demo===true&&data.realDataAllowed===false&&data.tenant.id==='demo-conseil'&&
++  data.user.tenant==='demo-conseil'&&client.tenant==='demo-conseil'&&client.dataScope!=='real'&&
++  data.user.access?.includes(client.id)===true&&PUBLIC_DEMO_DOSSIERS.has(client.id)&&
++  data.clients.some(row=>row.id===client.id&&row.tenant==='demo-conseil'&&row.dataScope!=='real'&&
++   !['archived','archivé','archivée'].includes(String(row.status).toLowerCase()))&&canDictate(data,client);
++}
+ export default function GuidedHandoverInterview(props:GuidedHandoverInterviewProps){
+  if(!mayUseConversationHandover(props.data,props.client))return null;
+  const {data,client}=props;
+@@ -78,25 +95,31 @@
+  const [topic,setTopic]=useState<Topic|null>(()=>nextMissing(answers,new Set(),contextHints,custom));
+  const [edits,setEdits]=useState<Drafts>({});
+  const [passed,setPassed]=useState<ReadonlySet<Topic>>(()=>new Set());
+- const [voiceOpen,setVoiceOpen]=useState(false);
++ const [voiceOpen,setVoiceOpen]=useState(false),[voiceRequest,setVoiceRequest]=useState<VoiceRequest>(null);
++ const [questionsOpen,setQuestionsOpen]=useState(false);
+  const [editor,setEditor]=useState<Editor|null>(null),[removing,setRemoving]=useState<string|null>(null);
+  const [customError,setCustomError]=useState(''),[customStatus,setCustomStatus]=useState('');
+  const heading=useRef<HTMLHeadingElement>(null),response=useRef<HTMLTextAreaElement>(null),voiceHeading=useRef<HTMLParagraphElement>(null);
+- const voiceLauncher=useRef<HTMLButtonElement>(null),addLauncher=useRef<HTMLButtonElement>(null),editLauncher=useRef<HTMLButtonElement>(null);
++ const questionsPanel=useRef<HTMLDivElement>(null),questionsLauncher=useRef<HTMLButtonElement>(null),voiceLauncher=useRef<HTMLButtonElement>(null),addLauncher=useRef<HTMLButtonElement>(null),editLauncher=useRef<HTMLButtonElement>(null);
+  const removeLauncher=useRef<HTMLButtonElement>(null),questionField=useRef<HTMLInputElement>(null),keepQuestion=useRef<HTMLButtonElement>(null);
+- const voiceAvailable=data.demo===false&&canDictate(data,client)&&data.ai?.available===true&&
++ const demoVoice=hostedFictionalVoice(data,client);
++ const signedVoice=!hostedDemo&&data.demo===false&&canDictate(data,client)&&data.ai?.available===true&&
+   canUseDossierAi(data,client)&&(client.dataScope==='fictional'||data.realDataAllowed===true);
++ const voiceAvailable=demoVoice||signedVoice;
++ const voiceWarning=voiceRequest==='fictional'&&demoVoice&&!disabled;
++ const voiceUnavailable=voiceRequest==='unavailable'&&!voiceAvailable;
++ const unavailableReason=data.demo?'La dictée de démonstration est réservée aux dossiers fictifs d’origine.':'La dictée n’est pas disponible pour ce dossier. Vous pouvez écrire votre réponse.';
+  const currentStandard=handoverPrompts.find(item=>item.key===topic);
+  const currentCustom=custom.find(item=>toTopic(item.id)===topic);
+  const currentQuestion=currentStandard?.question??currentCustom?.question;
+  const dialogActive=mayCustomize&&Boolean(editor||removing);
+  const voiceActive=voiceOpen&&voiceAvailable&&!disabled&&!!currentQuestion;
+- const blocked=disabled||voiceActive||dialogActive;
++ const blocked=disabled||voiceActive||voiceWarning||dialogActive;
+  const topics=[
+   ...handoverPrompts.map(({key,label})=>({key,label,answer:answers[key],documented:!!contextValue(contextHints,key),custom:false})),
+   ...custom.map(item=>({key:toTopic(item.id),label:item.question,answer:item.answer,documented:false,custom:true})),
+  ];
+- const pending=voiceActive||dialogActive||topics.some(({key,answer})=>Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answer??'').trim());
++ const pending=voiceActive||voiceWarning||dialogActive||topics.some(({key,answer})=>Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answer??'').trim());
+  const total=topics.length;
+  const retained=topics.filter(({answer})=>cleanAnswer(answer)).length;
+  const documented=topics.filter(({key,answer,documented})=>!cleanAnswer(answer)&&!passed.has(key)&&documented).length;
+@@ -111,7 +134,7 @@
+  useEffect(()=>{onActivityChange?.(pending);},[onActivityChange,pending]);
+  useEffect(()=>()=>onActivityChange?.(false),[onActivityChange]);
+  useEffect(()=>{heading.current?.focus({preventScroll:true});},[topic]);
+- useEffect(()=>{if(voiceActive)voiceHeading.current?.focus({preventScroll:true});},[voiceActive]);
++ useEffect(()=>{if(voiceActive||voiceWarning)voiceHeading.current?.focus({preventScroll:true});},[voiceActive,voiceWarning]);
+  useEffect(()=>{if(!voiceAvailable||disabled||!currentQuestion)setVoiceOpen(false);},[voiceAvailable,disabled,currentQuestion]);
+  useEffect(()=>{if(editorActive)questionField.current?.focus();},[editorActive]);
+  useEffect(()=>{if(removing)keepQuestion.current?.focus();},[removing]);
+@@ -121,15 +144,22 @@
+   if(topic&&customTopic(topic))setTopic(nextMissing(answers,passed,contextHints,EMPTY_CUSTOMS));
+  },[answers,contextHints,mayCustomize,passed,topic]);
+ 
++ function closeQuestions(){
++  // Keep the focus inside the modal even if Esc repeats before the next frame.
++  questionsLauncher.current?.focus({preventScroll:true});
++  setQuestionsOpen(false);
++ }
+  function openTopic(key:Topic){
+   if(blocked)return;
+-  setTopic(key);
++  setVoiceRequest(null);setQuestionsOpen(false);setTopic(key);
++  requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
+  }
+  function edit(key:Topic,text:string){
+   setEdits(current=>({...current,[key]:text}));
+  }
+  function finish(key:Topic,text?:string){
+   if(blocked)return;
++  setVoiceRequest(null);setQuestionsOpen(false);
+   const moved=new Set(passed);
+   if(text)moved.delete(key);else moved.add(key);
+   if(customTopic(key)){
+@@ -149,14 +179,29 @@
+   setEdits(previous=>{const later={...previous};delete later[key];return later;});
+   setPassed(moved);
+  }
++ function requestVoice(){
++  if(disabled||dialogActive||voiceActive)return;
++  setQuestionsOpen(false);
++  if(demoVoice){setVoiceRequest(previous=>previous==='fictional'?null:'fictional');return;}
++  if(signedVoice){setVoiceRequest(null);setVoiceOpen(true);return;}
++  setVoiceRequest(previous=>previous==='unavailable'?null:'unavailable');
++ }
++ function continueFictionalVoice(){
++  if(!demoVoice||!voiceWarning)return;
++  setVoiceRequest(null);setVoiceOpen(true);
++ }
+  function closeVoice(useField=false){
+-  setVoiceOpen(false);
++  setVoiceRequest(null);setVoiceOpen(false);
+   requestAnimationFrame(()=>{(useField?response.current:voiceLauncher.current)?.focus({preventScroll:true});});
+  }
+  function closeEditor(){
+   const origin=editor?.id?editLauncher:addLauncher;
++  const panel=questionsPanel.current;
++  panel?.focus({preventScroll:true});
+   setEditor(null);setCustomError('');
+-  requestAnimationFrame(()=>origin.current?.focus({preventScroll:true}));
++  requestAnimationFrame(()=>{
++   if(panel&&document.activeElement===panel)origin.current?.focus({preventScroll:true});
++  });
+  }
+  function saveQuestion(){
+   if(!mayCustomize||disabled||!editor)return;
+@@ -184,12 +229,16 @@
+    onCustomQuestionsChange?.([...custom,{id,question:prompt}]);
+    setTopic(toTopic(id));setCustomStatus('Question ajoutée à cet entretien.');
+   }
+-  setEditor(null);setCustomError('');
++  setEditor(null);setCustomError('');setQuestionsOpen(false);setVoiceRequest(null);
+   requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
+  }
+  function closeRemoval(){
++  const panel=questionsPanel.current;
++  panel?.focus({preventScroll:true});
+   setRemoving(null);
+-  requestAnimationFrame(()=>removeLauncher.current?.focus({preventScroll:true}));
++  requestAnimationFrame(()=>{
++   if(panel&&document.activeElement===panel)removeLauncher.current?.focus({preventScroll:true});
++  });
+  }
+  function removeQuestion(){
+   if(!mayCustomize||disabled||!removingQuestion)return;
+@@ -198,16 +247,31 @@
+   onCustomQuestionsChange?.(next);
+   setEdits(previous=>{const later={...previous};delete later[key];return later;});
+   setPassed(current=>new Set([...current].filter(item=>item!==key)));
+-  setRemoving(null);setCustomStatus('Question retirée de cet entretien.');
++  setRemoving(null);setCustomStatus('Question retirée de cet entretien.');setQuestionsOpen(false);setVoiceRequest(null);
+   if(topic===key)setTopic(nextMissing(answers,passed,contextHints,next));
+   requestAnimationFrame(()=>heading.current?.focus({preventScroll:true}));
+  }
+- return <section className="guided-handover" aria-labelledby={base+'-heading'}>
+-  <header className="guided-handover-heading">
+-   <h3 id={base+'-heading'}>Entretien guidé</h3>
+-   <p className="guided-handover-summary">Une question par rubrique. Vous pouvez passer ce qui reste à confirmer.</p>
+-  </header>
+-  <p className="guided-handover-progress" role="status">{retained} réponse{retained===1?'':'s'} retenue{retained===1?'':'s'} sur {total} rubriques
++ return <section className="guided-handover" aria-labelledby={base+'-heading'} onKeyDown={event=>{
++  if(event.key!=='Escape'||event.nativeEvent.isComposing)return;
++  if(!questionsOpen&&!voiceActive&&!voiceWarning&&!voiceUnavailable)return;
++  event.preventDefault();event.stopPropagation();
++  if(editor)closeEditor();
++  else if(removing)closeRemoval();
++  else if(questionsOpen)closeQuestions();
++  else closeVoice();
++ }}>
++  <h3 id={base+'-heading'} className="visually-hidden guided-handover-sr-only">Entretien guidé</h3>
++  <div className="guided-handover-toolbar">
++   <button type="button" ref={questionsLauncher} className="guided-handover-questions-toggle"
++    aria-expanded={questionsOpen} aria-controls={questionsOpen?base+'-questions':undefined}
++    disabled={disabled||voiceActive||voiceWarning||dialogActive}
++    onClick={()=>{if(questionsOpen)closeQuestions();else{setVoiceRequest(null);setQuestionsOpen(true);}}}>
++    Questions <ChevronDown size={14} aria-hidden="true"/>
++   </button>
++  </div>
++  {questionsOpen&&<div id={base+'-questions'} className="guided-handover-questions-panel" ref={questionsPanel} tabIndex={-1}
++   role="region" aria-label="Questions de l’entretien">
++  <p className="guided-handover-progress">{retained} réponse{retained===1?'':'s'} retenue{retained===1?'':'s'} sur {total} rubriques
+    {documented>0&&(' · '+documented+' déjà dans le dossier')}</p>
+   <ol className="guided-handover-topics" aria-label="Rubriques de l’entretien">
+    {topics.map(({key,label,answer,documented,custom})=>{
+@@ -222,10 +286,7 @@
+     </li>;
+    })}
+   </ol>
+-  {mayCustomize&&<div className="guided-handover-custom" onKeyDown={event=>{
+-   if(event.key!=='Escape'||(!editor&&!removing)||event.nativeEvent.isComposing)return;
+-   event.stopPropagation();event.preventDefault();if(editor)closeEditor();else closeRemoval();
+-  }}>
++  {mayCustomize&&<div className="guided-handover-custom">
+    {editor?<div className="guided-handover-custom-form">
+     <label htmlFor={base+'-custom'}>{editor.id?'Modifier votre question':'Votre question personnalisée'}</label>
+     <input id={base+'-custom'} ref={questionField} type="text" maxLength={GUIDED_CUSTOM_QUESTION_LIMIT}
+@@ -246,29 +307,43 @@
+    </div>:<div className="guided-handover-custom-actions">
+     <button type="button" className="button secondary" ref={addLauncher} disabled={blocked||custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS}
+      onClick={()=>{setEditor({question:''});setCustomError('');setCustomStatus('');}}><Plus size={15} aria-hidden="true"/> Ajouter une question</button>
+-    {custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS&&<small>3 questions personnalisées maximum.</small>}
++    {custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS&&<small>{MAX_GUIDED_CUSTOM_QUESTIONS} questions personnalisées maximum.</small>}
++    {currentCustom&&<>
++     <button type="button" className="dossier-link" ref={editLauncher} disabled={blocked}
++      onClick={()=>{setEditor({id:currentCustom.id,question:currentCustom.question});setCustomError('');setCustomStatus('');}}>Modifier la question</button>
++     <button type="button" className="dossier-link" ref={removeLauncher} disabled={blocked}
++      onClick={()=>{setRemoving(currentCustom.id);setCustomStatus('');}}>Supprimer la question</button>
++    </>}
+    </div>}
+-   <p className="guided-handover-tip" role="status">{customStatus}</p>
+   </div>}
++  </div>}
++  <span className="visually-hidden guided-handover-sr-only" role="status">{customStatus}</span>
+   {currentQuestion&&topic?<section className="guided-handover-question" data-custom={!!currentCustom||undefined} aria-labelledby={base+'-prompt'}>
+-   <h4 id={base+'-prompt'} tabIndex={-1} ref={heading}>{currentQuestion}</h4>
+-   {currentCustom&&<div className="guided-handover-custom-actions">
+-    <button type="button" className="dossier-link" ref={editLauncher} disabled={blocked}
+-     onClick={()=>{setEditor({id:currentCustom.id,question:currentCustom.question});setCustomError('');setCustomStatus('');}}>Modifier la question</button>
+-    <button type="button" className="dossier-link" ref={removeLauncher} disabled={blocked}
+-     onClick={()=>{setRemoving(currentCustom.id);setCustomStatus('');}}>Supprimer la question</button>
++   <div className="guided-handover-prompt">
++    <h4 id={base+'-prompt'} tabIndex={-1} ref={heading}>{currentQuestion}</h4>
++    <p id={base+'-hint'} className="visually-hidden guided-handover-sr-only">{currentStandard?hints[currentStandard.key]:'Retenez uniquement ce que votre collègue a répondu. Vous pourrez le relire avant d’enregistrer le brouillon.'}</p>
++    {currentStandard&&contextValue(contextHints,currentStandard.key)&&<p className="guided-handover-context"><strong>Déjà dans le dossier : </strong>{contextValue(contextHints,currentStandard.key)}</p>}
++   </div>
++   <div className="guided-handover-composer">
++    <label htmlFor={base+'-answer'} className="visually-hidden guided-handover-sr-only">Votre réponse</label>
++    <textarea id={base+'-answer'} ref={response} rows={2} maxLength={answerLimit} placeholder="Écrivez votre réponse…"
++     aria-describedby={base+'-hint'} disabled={blocked} value={value}
++     onChange={event=>edit(topic,event.currentTarget.value)}/>
++    <button type="button" className="guided-handover-mic" ref={voiceLauncher} aria-label="Dicter la réponse"
++     title="Dicter la réponse" aria-expanded={voiceActive||voiceWarning||voiceUnavailable}
++     aria-controls={voiceActive||voiceWarning||voiceUnavailable?base+'-voice':undefined}
++     disabled={disabled||voiceActive||dialogActive} onClick={requestVoice}><Mic size={18} aria-hidden="true"/></button>
++   </div>
++   {value.trim()&&!permissible&&<p className="guided-handover-tip">Corrigez la réponse ou passez cette question si l’information n’est pas connue.</p>}
++   {voiceUnavailable&&<p id={base+'-voice'} className="guided-handover-voice-note" role="status">{unavailableReason}</p>}
++   {voiceWarning&&<div id={base+'-voice'} className="guided-handover-voice-note" role="group" aria-label="Dictée dans la démo">
++    <p ref={voiceHeading} tabIndex={-1}>Utilisez uniquement des informations fictives. Vous pourrez choisir si vous souhaitez envoyer l’extrait à la transcription.</p>
++    <div className="guided-handover-actions">
++     <Button variant="secondary" onClick={()=>closeVoice()}>Annuler</Button>
++     <Button onClick={continueFictionalVoice}>Continuer avec un extrait fictif</Button>
++    </div>
+    </div>}
+-   <p id={base+'-hint'} className="guided-handover-tip">{currentStandard?hints[currentStandard.key]:'Retenez uniquement ce que votre collègue a répondu. Vous pourrez le relire avant d’enregistrer le brouillon.'}</p>
+-   {currentStandard&&contextValue(contextHints,currentStandard.key)&&<p className="guided-handover-context"><strong>Déjà dans le dossier, à confirmer : </strong>{contextValue(contextHints,currentStandard.key)}</p>}
+-   <label htmlFor={base+'-answer'}>Votre réponse</label>
+-   <textarea id={base+'-answer'} ref={response} rows={4} maxLength={answerLimit}
+-    aria-describedby={base+'-hint'} disabled={blocked} value={value}
+-    onChange={event=>edit(topic,event.currentTarget.value)}/>
+-   {value.trim()&&!permissible&&<p className="guided-handover-tip">Corrigez la réponse ou passez cette question si l’information n’est pas connue.</p>}
+-   {data.demo&&currentCustom&&<p className="guided-handover-tip">Dans cet exercice, répondez au clavier. La dictée peut être utilisée dans l’espace connecté.</p>}
+-   {voiceAvailable&&!voiceActive&&<button type="button" className="dossier-link" ref={voiceLauncher}
+-    disabled={blocked} onClick={()=>setVoiceOpen(true)}><Mic size={15} aria-hidden="true"/> Dicter la réponse</button>}
+-   {voiceActive&&<div className="guided-handover-dictation">
++   {voiceActive&&<div id={base+'-voice'} className="guided-handover-dictation">
+     <p ref={voiceHeading} tabIndex={-1}>Seul l’extrait que vous autorisez part en transcription. Relisez le texte avant de l’ajouter à votre réponse.</p>
+     <VoiceInput key={topic} clientId={client.id} value={value} maxLength={answerLimit} mode="note" initiallyOpen
+      onAppend={next=>edit(topic,next)} onClose={()=>closeVoice(true)}/>
+--- a/src/OntologyPlan.tsx
++++ b/src/OntologyPlan.tsx
+@@ -11,6 +11,7 @@
+ const labels:Record<string,string>={import_document:'Classer le document',create_instruction:'Créer une consigne',create_task:'Créer une action',update_task:'Modifier l’action',create_point:'Ajouter un point',close_point:'Clore le point',prepare_handover:'Préparer la passation',update_handover_plan:'Organiser la reprise',revise_document:'Modifier le document'};
+ 
+ export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[]):Promise<OntologyAnswer>{
++ if(request.localExcerpt)throw new Error('Cet extrait de fichier nécessite la lecture privée du chat.');
+  const history=turns.slice(-6).flatMap(turn=>{
+   const ontology='kind' in turn&&turn.kind==='context'?turn.ontology:undefined;
+   const answer='answer' in turn?turn.answer:'';
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -11,6 +11,8 @@
+ import type {Source,State,View} from './types';
+ import VoiceInput,{canDictate,type VoiceInputHandle} from './VoiceInput';
+ import RollbackModelSelector from './RollbackModelSelector';
++import ChatFileExcerptDialog from './ChatFileExcerptDialog';
++import {chatFileScopeKey,localChatFileAllowed,type ChatFileExcerpt,type ScopedChatExcerpt} from './chat-file-excerpt';
+ import './search-composer.css';
+ 
+ const icons={Dossier:FolderOpen,Page:LayoutTemplate,Fiche:FileText,Document:Paperclip,Question:MessageSquare};
+@@ -25,15 +27,15 @@
+   ref?:Ref<SearchComposerHandle>;
+   data:State;clientId:string;onClientChange:(id:string)=>void;
+   question:string;setQuestion:(text:string)=>void;label:string;
+-  onAsk:(question:HomeQuestion)=>void;getSuggestions?:(text:string)=>SearchSuggestion[];
++  onAsk:(question:HomeQuestion)=>void|Promise<boolean|void>;getSuggestions?:(text:string)=>SearchSuggestion[];
+   navigate:(view:View,client?:string,tab?:string)=>void;
+   footer?:boolean;pending?:boolean;voiceEnabled?:boolean;initialWeb?:boolean;onVoiceChange?:(active:boolean)=>void;
+   layout?:'default'|'overview';onVoiceAvailabilityChange?:(available:boolean)=>void;
+-  initialContext?:SearchDocument[];
++  initialContext?:SearchDocument[];chatFileMode?:{visible:boolean};
+ };
+ 
+ export default function SearchComposer({ref,data,clientId,onClientChange,question,setQuestion,label,onAsk,getSuggestions,navigate,
+-  footer=false,pending=false,voiceEnabled=true,initialWeb=false,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange}:Props){
++  footer=false,pending=false,voiceEnabled=true,initialWeb=false,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange,chatFileMode}:Props){
+   const overview=layout==='overview';
+   const popupId=useId(),resultsId=useId(),lengthId=useId();
+   const [menu,setMenu]=useState<Menu|null>(null);
+@@ -43,6 +45,9 @@
+   const [taxSource,setTaxSource]=useState<'manual'|'suggestion'|null>(null);
+   const publicTax=taxSource!==null;
+   const [attachments,setAttachments]=useState<SearchDocument[]>(()=>initialContext?.slice(0,contextLimit)??[]);
++  const [localFile,setLocalFile]=useState<{file:File;key:string}|null>(null);
++  const [localExcerpt,setLocalExcerpt]=useState<ScopedChatExcerpt|null>(null);
++  const [attachmentConsent,setAttachmentConsent]=useState(false);
+   const [mention,setMention]=useState<Mention|null>(null);
+   const [mentionIndex,setMentionIndex]=useState(0);
+   const [busy,setBusy]=useState(false),[error,setError]=useState('');
+@@ -52,6 +57,7 @@
+   const connectorGroup=useRef<HTMLDivElement>(null);
+   const connectorAnchor=useRef<HTMLButtonElement|null>(null);
+   const uploadProvider=useRef<ConnectorId|undefined>(undefined);
++  const pickerScope=useRef<string|null>(null);
+   const popup=useRef<HTMLDivElement>(null),results=useRef<HTMLUListElement>(null),voice=useRef<VoiceInputHandle>(null);
+   const client=data.clients.find(item=>item.id===clientId);
+   const cabinet=clientId===CABINET_SCOPE;
+@@ -59,6 +65,11 @@
+   const sources=data.sources.filter(item=>!item.deleted&&inScope(item.client));
+   const cards=data.cards.filter(item=>item.status==='published'&&!item.invalidated&&inScope(item.client));
+   const documents=attachments.filter(item=>!item.id||(item.kind==='card'?cards:sources).some(row=>row.id===item.id&&row.version===item.version));
++  const fileKey=chatFileScopeKey(data,clientId);
++  const allowFile=!!chatFileMode&&localChatFileAllowed(data,clientId);
++  const scopedFile=allowFile&&localExcerpt?.key===fileKey?localExcerpt:null;
++  const scopedOpen=allowFile&&chatFileMode?.visible&&localFile?.key===fileKey?localFile:null;
++  const pickerTypes=chatFileMode?defaultAttachmentTypes+',.xlsx':defaultAttachmentTypes;
+   const contextItems=[
+     ...sources.map(source=>({id:source.id,name:source.name,client:source.client,kind:'source' as const})),
+     ...cards.map(card=>({id:card.id,name:card.title,client:card.client,kind:'card' as const})),
+@@ -90,6 +101,13 @@
+     onVoiceChange?.(false);
+   },[allowedVoice,dictating,onVoiceChange]);
+ 
++  useLayoutEffect(()=>{
++    if(localFile&&(!allowFile||!chatFileMode?.visible||localFile.key!==fileKey))setLocalFile(null);
++    if(localExcerpt&&(!allowFile||localExcerpt.key!==fileKey)){
++      setLocalExcerpt(null);setAttachmentConsent(false);
++    }
++  },[allowFile,chatFileMode?.visible,fileKey,localExcerpt,localFile]);
++
+   function startVoice(){
+     if(!allowedVoice||!voiceClient||busy||pending||dictating)return;
+     setMenu(null);setShow(false);setDictating(true);onVoiceChange?.(true);voice.current?.start();
+@@ -119,11 +137,20 @@
+ 
+   function submit(text:string){
+     const value=text.trim();
+-    if(!value||value.length>1000||busy||dictating||pending)return;
++    if(!value||value.length>1000||busy||dictating||pending||scopedOpen||scopedFile&&!data.demo&&!attachmentConsent)return;
+     if(!client&&!cabinet){setError(data.clients.length?'Choisissez le dossier de votre question.':'Ajoutez un dossier pour lancer la recherche.');scope.current?.focus();return}
+     setMenu(null);
+     setShow(false);
+     setError('');
++    if(scopedFile){
++      const submitted=scopedFile;
++      const result=onAsk({clientId,text:value,documents:[],localExcerpt:submitted,attachmentConsent:!data.demo&&attachmentConsent});
++      void Promise.resolve(result).then(accepted=>{
++        if(accepted!==true)return;
++        setLocalExcerpt(current=>current===submitted?null:current);setAttachmentConsent(false);
++      });
++      return;
++    }
+     onAsk({clientId,text:value,documents,publicTax,web});
+   }
+ 
+@@ -137,7 +164,7 @@
+   function updateMention(text:string,position:number){
+     const prefix=text.slice(0,position);
+     const match=prefix.match(/(?:^|[\s(])@([^@\n,;?!]{0,80})$/u);
+-    if(!match||documents.length>=contextLimit){
++    if(!match||scopedFile||documents.length>=contextLimit){
+       if(menu==='mention')setMenu(null);
+       setMention(null);
+       return;
+@@ -149,10 +176,42 @@
+ 
+   function attachFile(id?:ConnectorId){
+     if(!file.current)return;
++    if(scopedFile){setMenu(null);setError('Retirez l’extrait actuel avant de joindre un autre fichier.');return;}
+     uploadProvider.current=id;
+-    file.current.accept=['gmail','outlook'].includes(id||'')?'.eml,.txt,.pdf':id==='pennylane'?'.csv,.tsv,.pdf,.txt':defaultAttachmentTypes;
++    pickerScope.current=fileKey;
++    file.current.accept=['gmail','outlook'].includes(id||'')?'.eml,.txt,.pdf':id==='pennylane'?'.csv,.tsv,.pdf,.txt'+(chatFileMode?',.xlsx':''):pickerTypes;
+     setMenu(null);
+     file.current.click();
++  }
++
++  function chooseLocalFile(upload:File){
++    const extension=upload.name.split('.').at(-1)?.toLowerCase();
++    if(chatFileMode&&(extension==='pdf'||extension==='xlsx')){
++      if(!chatFileMode.visible)return;
++      if(pickerScope.current&&pickerScope.current!==fileKey){
++        setError('Le dossier a changé. Choisissez à nouveau le fichier.');return;
++      }
++      if(!allowFile){
++        setError(cabinet?'Choisissez un dossier avant de joindre un PDF ou un fichier Excel.':
++         'L’analyse de fichiers n’est pas disponible pour ce dossier.');return;
++      }
++      if(documents.length||scopedFile){
++        setError('Retirez le contexte actuel avant de joindre un extrait de fichier.');return;
++      }
++      setError('');setShow(false);setLocalFile({file:upload,key:fileKey});return;
++    }
++    void loadDocument(()=>chatAttachment(upload,uploadProvider.current));
++  }
++
++  function closeLocalFile(){
++    setLocalFile(null);
++    requestAnimationFrame(()=>plus.current?.focus({preventScroll:true}));
++  }
++
++  function attachLocalFile(item:ChatFileExcerpt){
++    if(!scopedOpen||documents.length||scopedFile||busy||pending)return;
++    setLocalExcerpt({...item,key:fileKey,clientId});setAttachmentConsent(false);setLocalFile(null);
++    requestAnimationFrame(()=>input.current?.focus({preventScroll:true}));
+   }
+ 
+   useImperativeHandle(ref,()=>({
+@@ -239,6 +298,7 @@
+   }
+ 
+   function selectContext(item:typeof contextItems[number],selection?:Mention){
++    if(scopedFile)return;
+     void loadDocument(async()=>{
+       if(item.kind==='card'){
+         const card=cards.find(card=>card.id===item.id);
+@@ -306,6 +366,18 @@
+                 onClick={()=>setAttachments(current=>current.filter(item=>item!==document))}><X size={14}/></button>
+             </span>)}
+           </div>}
++          {scopedFile&&<div className="composer-context" aria-label="Extrait de fichier sélectionné">
++            <span className="home-search-file" title={scopedFile.fileName}>
++              <FileText size={14} aria-hidden="true"/><span>{scopedFile.fileName} · {scopedFile.location}</span>
++              <button type="button" aria-label="Retirer l’extrait de fichier" disabled={pending}
++                onClick={()=>{setLocalExcerpt(null);setAttachmentConsent(false);}}><X size={14}/></button>
++            </span>
++          </div>}
++          {scopedFile&&!data.demo&&<label className="chat-file-consent">
++            <input type="checkbox" checked={attachmentConsent} disabled={pending} onChange={event=>setAttachmentConsent(event.currentTarget.checked)}/>
++            <span>J’accepte d’envoyer uniquement cet extrait et ma question à l’IA. Le fichier ne sera pas ajouté au dossier. {client?.dataScope==='fictional'?'Pour ce dossier fictif, utilisez uniquement des données fictives.':''}</span>
++          </label>}
++          {scopedFile&&data.demo&&<p className="home-search-status">Extrait fictif : aperçu local, sans envoi à l’IA.</p>}
+           {publicTax&&<span className="home-search-file"><ChatConnectorIcon id="bofip"/><span>BOFiP · Références TVA</span>
+             <button type="button" aria-label="Retirer le BOFiP" disabled={busy||pending} onClick={()=>setTaxSource(null)}><X size={15}/></button>
+           </span>}
+@@ -333,12 +405,12 @@
+                 {cabinet?<WorkspaceIcon size={16}/>:client?<WorkspaceIcon clientId={client.id} size={16}/>:<FolderOpen size={16} aria-hidden="true"/>}
+                 <span className="search-scope-name">{scopeName}</span>
+               </button>}
+-              <input type="file" ref={file} hidden style={{display:'none'}} aria-label="Fichier pour cette question" accept={defaultAttachmentTypes}
++              <input type="file" ref={file} hidden style={{display:'none'}} aria-label="Fichier pour cette question" accept={pickerTypes}
+                 onChange={event=>{
+                   const upload=event.target.files?.[0];
+                   event.target.value='';
+-                  const id=uploadProvider.current;
+-                  if(upload)void loadDocument(()=>chatAttachment(upload,id));
++                  if(upload)chooseLocalFile(upload);
++                  pickerScope.current=null;
+                 }}/>
+               <button ref={options} className="search-composer-tool" type="button" title="Options de recherche" aria-haspopup="dialog"
+                 aria-label="Options de recherche" aria-expanded={menu==='options'} aria-controls={menu==='options'?popupId:undefined}
+@@ -346,7 +418,7 @@
+               {allowedVoice&&<button ref={mic} className="search-dictate" type="button" title="Dicter une question" aria-label="Dicter une question" disabled={busy||pending}
+                 onClick={startVoice}><Mic size={18}/>{!overview&&<span>Dicter</span>}</button>}
+               {(!overview||!!question.trim())&&<button type="submit" className="home-search-send" aria-label="Envoyer la question"
+-                disabled={busy||pending||!question.trim()||tooLong}><ArrowUp size={19}/></button>}
++                disabled={busy||pending||!question.trim()||tooLong||Boolean(scopedFile&&!data.demo&&!attachmentConsent)}><ArrowUp size={19}/></button>}
+             </div>
+           </div>
+         </>}
+@@ -414,12 +486,12 @@
+         </button>
+       </>}
+       {menu==='add'&&<>
+-        <button type="button" className="search-popup-row" disabled={!contextItems.length||documents.length>=contextLimit} onClick={()=>setMenu('documents')}>
++        <button type="button" className="search-popup-row" disabled={!contextItems.length||!!scopedFile||documents.length>=contextLimit} onClick={()=>setMenu('documents')}>
+           <FileText size={17}/><span>Ajouter du contexte<small>Choisir un document ou une fiche</small></span><ArrowRight size={15}/>
+         </button>
+         <button type="button" className="search-popup-row" aria-label="Joindre un fichier"
+           aria-describedby={popupId+'-attachment-help'} onClick={()=>attachFile()}>
+-          <Paperclip size={17} aria-hidden="true"/><span>Joindre un fichier<small id={popupId+'-attachment-help'}>Pour la conversation</small></span>
++          <Paperclip size={17} aria-hidden="true"/><span>Joindre un fichier<small id={popupId+'-attachment-help'}>{chatFileMode?'PDF, Excel et autres formats':'Pour la conversation'}</small></span>
+         </button>
+       </>}
+       {menu==='catalog'&&connectors.map(({id,name,description})=>
+@@ -440,6 +512,7 @@
+           setTaxSource(publicTax?null:'manual');setMenu(null);input.current?.focus();
+         }}><ChatConnectorIcon id={provider}/><span>{publicTax?'Retirer les références TVA':'Activer les références TVA'}</span>{publicTax&&<Check size={15}/>}</button>:<>
+           {data.demo&&<button type="button" className="search-popup-row" onClick={()=>{
++            if(scopedFile){setError('Retirez l’extrait actuel avant d’ajouter un exemple.');return;}
+             const sample=demoConnectorDocument(provider,client?.name??data.clients[0]?.name??'Cabinet Horizon');
+             void loadDocument(async()=>sample);
+           }}><ChatConnectorIcon id={provider}/><span>Essayer avec un exemple fictif</span></button>}
+@@ -455,10 +528,11 @@
+       {menu==='documents'&&<>
+         <button type="button" className="search-popup-row" onClick={()=>setMenu('add')}><ArrowLeft size={17}/><span>{cabinet?'Documents du cabinet':'Documents du dossier'}</span></button>
+         {contextItems.map(item=><button key={item.kind+item.id} type="button" className="search-popup-row"
+-          disabled={documents.length>=contextLimit||documents.some(doc=>doc.id===item.id&&doc.kind===item.kind)}
++          disabled={!!scopedFile||documents.length>=contextLimit||documents.some(doc=>doc.id===item.id&&doc.kind===item.kind)}
+           onClick={()=>selectContext(item)}><FileText size={17}/><span>{item.name}
+           {cabinet&&<small>{data.clients.find(dossier=>dossier.id===item.client)?.name}</small>}</span></button>)}
+       </>}
+     </div>}
++    {scopedOpen&&<ChatFileExcerptDialog file={scopedOpen.file} demo={data.demo===true} onChoose={attachLocalFile} onClose={closeLocalFile}/>}
+   </>;
+ }
+--- /dev/null
++++ b/src/chat-file-excerpt.css
+@@ -0,0 +1,14 @@
++.chat-file-excerpt-body {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere;}
++.chat-file-excerpt-body p {margin:0;}
++.chat-file-excerpt-body>label:not(.chat-file-excerpt-choice) {display:grid;gap:5px;min-width:0;}
++.chat-file-excerpt-body :is(input:not([type=checkbox],[type=radio]),select) {min-height:44px;width:100%;max-width:100%;}
++.chat-file-excerpt-body fieldset {margin:0;min-width:0;border:1px solid var(--ui-border);border-radius:8px;padding:8px 10px;}
++.chat-file-excerpt-body legend {color:var(--ui-text);font-weight:550;padding:0 6px;}
++.chat-file-excerpt-choice {display:flex;align-items:flex-start;gap:9px;min-height:44px;padding:6px;min-width:0;cursor:pointer;}
++.chat-file-excerpt-choice input {flex:none;margin-top:3px;}
++.chat-file-excerpt-choice>span {display:grid;gap:2px;white-space:pre-wrap;min-width:0;}
++.chat-file-consent {display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:8px 12px;color:var(--ui-text);font-size:.875rem;}
++.chat-file-consent input {flex:none;margin-top:3px;}
++.chat-file-preview-response {padding:12px 14px;min-width:0;max-width:100%;border:1px solid var(--ui-border);border-radius:12px;overflow-wrap:anywhere;}
++.chat-file-preview-response p {white-space:pre-wrap;}
++.chat-file-preview-response blockquote {margin-inline:0;padding-inline-start:10px;border-inline-start:2px solid var(--ui-border);white-space:pre-wrap;}
+--- /dev/null
++++ b/src/chat-file-excerpt.ts
+@@ -0,0 +1,36 @@
++import {canUseDossierAi} from './feature-access.ts';
++import type {State} from './types';
++
++export type ChatFileExcerpt={fileName:string;location:string;text:string};
++export type ScopedChatExcerpt=ChatFileExcerpt&{key:string;clientId:string};
++const locationPattern=/^(?:Page (?:[1-9]|[1-4][0-9]|50)|Cellule [A-Z]{1,2}[1-9][0-9]{0,2})$/u;
++export function chatExcerptLocation(kind:'pdf'|'xlsx',position:string){
++ const location=kind==='pdf'?position:'Cellule '+position.split(' · ').at(-1);
++ return locationPattern.test(location)?location:null;
++}
++export function localChatFileAllowed(data:State,clientId:string){
++ if(data.demo===true)return true;
++ const client=data.clients.find(row=>row.id===clientId);
++ return data.demo===false&&data.chatAttachmentPreviewEnabled===true&&!!client&&
++  (!data.tenant.id||client.tenant===data.tenant.id)&&
++  (!data.user.tenant||client.tenant===data.user.tenant)&&
++  (data.user.role==='admin'||data.user.access?.includes(clientId)===true)&&
++  !['archived','archivé','archivée'].includes(client.status.toLowerCase())&&canUseDossierAi(data,client);
++}
++export const chatFileScopeKey=(data:State,clientId:string)=>JSON.stringify([data.tenant.id??data.tenant.name,
++ data.user.id,data.user.role,data.demo,clientId]);
++export function chatFileExcerptValid(doc:ChatFileExcerpt){
++ return locationPattern.test(doc.location)&&doc.text.length>=1&&doc.text.length<=400&&
++  !!doc.text.trim()&&!doc.text.includes('\0');
++}
++export function chatFileExcerptInput(question:string,doc:ChatFileExcerpt){
++ return {question,excerpts:[{location:doc.location,text:doc.text}],processingConsent:true as const};
++}
++export function chatFilePreviewResponse(raw:unknown,source:ChatFileExcerpt){
++ if(!raw||typeof raw!=='object'||!('answer' in raw)||typeof raw.answer!=='string'||
++   !raw.answer.trim()||raw.answer.length>12000)return null;
++ const refs='excerpts' in raw?raw.excerpts:undefined;
++ if(refs!==undefined&&(!Array.isArray(refs)||refs.length>8||refs.some(ref=>
++   !ref||ref.index!==0||typeof ref.quote!=='string'||!ref.quote.trim()||!source.text.includes(ref.quote))))return null;
++ return {answer:raw.answer,quote:refs?.[0]?.quote as string|undefined};
++}
+--- a/src/conversation-handover-draft.css
++++ b/src/conversation-handover-draft.css
+@@ -63,3 +63,41 @@
+ @media (max-width:520px) {
+   .conversation-draft-entry {gap:8px;padding:12px;}
+ }
++
++
++/* The main interview stays visible; secondary tools live behind a native disclosure. */
++.conversation-draft-options {min-inline-size:0;border-top:1px solid var(--ui-rule,#e6e6df);}
++.conversation-draft-options > summary {
++  display:list-item;
++  min-height:44px;
++  padding:11px 1px 5px;
++  box-sizing:border-box;
++  color:var(--ui-secondary,#4d5659);
++  font-size:12px;
++  font-weight:650;
++  line-height:1.5;
++  cursor:pointer;
++}
++.conversation-draft-options > summary:hover {color:var(--ui-accent,#245de0);}
++.conversation-draft-options > summary:focus-visible {outline:2px solid var(--ui-accent,#245de0);outline-offset:2px;}
++
++/* Keep this one-question dialog compact without changing shared modal chrome. */
++.app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .modal-heading {padding-block:14px;}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .workspace-dialog-body {padding-block:12px;}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .workspace-dialog-footer {padding-block:10px;}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .workspace-dialog-footer > .button.secondary {
++  color:var(--ui-text,#272e30);
++  background:var(--ui-surface,#fdfcf9);
++  border-color:var(--ui-border,#ddded7);
++}
++.app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .workspace-dialog-footer > .button.secondary:hover:not(:disabled) {
++  background:var(--ui-hover,#e9e9e3);
++}
++@media (max-width:520px) {
++  .app-shell.sw-workspace.tc-workbench .conversation-draft-dialog .modal-heading h2 {font-size:18px;line-height:1.35;}
++  .app-shell.sw-workspace.tc-workbench .conversation-draft-dialog :is(.workspace-dialog-footer,.guided-handover-actions) > .button {
++    min-height:44px;
++    padding-inline:8px;
++    font-size:12px;
++  }
++}
+--- a/src/handover-readiness.css
++++ b/src/handover-readiness.css
+@@ -66,44 +66,65 @@
+   color:var(--ui-text,#272e30);
+ }
+ 
+-/* Guided interview steps stay in normal flow; the existing dialog owns scroll. */
++/* One prompt and one composer; the dialog owns vertical scrolling. */
+ .guided-handover {
+   display:grid;
+-  gap:14px;
+-  min-inline-size:0;
+-  max-inline-size:100%;
+-  color:var(--ui-text,#272e30);
+-  overflow-wrap:anywhere;
+-}
+-.guided-handover .guided-handover-heading {
+-  display:flex;
+-  flex-wrap:wrap;
+-  align-items:baseline;
+-  justify-content:space-between;
+-  gap:4px 12px;
+-  min-inline-size:0;
+-}
+-.guided-handover .guided-handover-heading :is(h2,h3,h4),
+-.guided-handover .guided-handover-question :is(h3,h4),
+-.guided-handover .guided-handover-complete :is(h3,h4) {
+-  margin:0;
+-  line-height:1.35;
+-  letter-spacing:normal;
+-}
+-.guided-handover :is(.guided-handover-summary,.guided-handover-tip,.guided-handover-progress),
++  gap:8px;
++  min-inline-size:0;
++  max-inline-size:100%;
++  color:var(--ui-text,#272e30);
++  overflow-wrap:anywhere;
++}
++.guided-handover .guided-handover-toolbar {
++  display:flex;
++  flex-wrap:wrap;
++  justify-content:flex-start;
++  align-items:center;
++  gap:4px 10px;
++  min-inline-size:0;
++}
++.guided-handover .guided-handover-questions-toggle {
++  display:inline-flex;
++  align-items:center;
++  gap:6px;
++  justify-self:start;
++  min-height:44px;
++  max-inline-size:100%;
++  padding:0;
++  border:0;
++  background:transparent;
++  color:var(--ui-secondary,#4d5659);
++  font:inherit;
++  font-size:12px;
++  font-weight:650;
++  cursor:pointer;
++}
++.guided-handover .guided-handover-questions-toggle:hover:not(:disabled) {color:var(--ui-accent,#245de0);}
++.guided-handover .guided-handover-questions-panel {
++  display:grid;
++  gap:8px;
++  min-inline-size:0;
++  margin-block-end:3px;
++  padding:10px 12px;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:10px;
++  background:var(--ui-quiet,#eeede8);
++}
++.guided-handover .guided-handover-questions-panel[hidden] {display:none;}
++.guided-handover :is(.guided-handover-tip,.guided-handover-progress,.guided-handover-voice-note),
+ .guided-handover .guided-handover-dictation > p,
+ .guided-handover .guided-handover-complete > p {
+   margin:0;
+   min-inline-size:0;
+-  font-size:13px;
+-  line-height:1.5;
++  font-size:12px;
++  line-height:1.55;
+   color:var(--ui-secondary,#4d5659);
+ }
+-.guided-handover .guided-handover-progress {font-size:12px;font-weight:650;}
++.guided-handover .guided-handover-progress {font-weight:650;}
+ .guided-handover .guided-handover-topics {
+   display:grid;
+   grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));
+-  gap:6px;
++  gap:5px;
+   min-inline-size:0;
+   margin:0;
+   padding:0;
+@@ -116,12 +137,11 @@
+   align-items:center;
+   gap:2px 6px;
+   inline-size:100%;
+-  block-size:100%;
+-  min-height:44px;
+-  box-sizing:border-box;
+-  padding:7px 9px;
+-  border:1px solid var(--ui-border,#ddded7);
+-  border-radius:8px;
++  min-height:44px;
++  box-sizing:border-box;
++  padding:6px 8px;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:7px;
+   background:var(--ui-surface,#fdfcf9);
+   color:var(--ui-text,#272e30);
+   font:inherit;
+@@ -139,65 +159,140 @@
+ }
+ .guided-handover .guided-handover-topic > button svg {flex:none;}
+ .guided-handover .guided-handover-topic > button small {font-size:11px;color:var(--ui-secondary,#4d5659);}
+-.guided-handover .guided-handover-question,
+-.guided-handover .guided-handover-complete {
+-  display:grid;
+-  gap:10px;
+-  min-inline-size:0;
+-  box-sizing:border-box;
+-  padding:12px 14px;
+-  border:1px solid var(--ui-border,#ddded7);
+-  border-radius:10px;
+-  background:var(--ui-surface,#fdfcf9);
+-}
++.guided-handover :is(.guided-handover-question,.guided-handover-complete) {display:grid;min-inline-size:0;gap:8px;}
++.guided-handover .guided-handover-prompt {
++  display:grid;
++  justify-self:start;
++  gap:4px;
++  min-inline-size:0;
++  max-inline-size:min(100%,58ch);
++  box-sizing:border-box;
++  padding:10px 12px;
++  border-radius:10px 10px 10px 3px;
++  background:var(--ui-quiet,#eeede8);
++}
++.guided-handover .guided-handover-prompt :is(h3,h4),
++.guided-handover .guided-handover-complete :is(h3,h4) {
++  margin:0;
++  color:var(--ui-text,#272e30);
++  font-size:15px;
++  font-weight:650;
++  line-height:1.45;
++  letter-spacing:normal;
++}
++.guided-handover .guided-handover-prompt :is(h3,h4):focus:not(:focus-visible) {outline:none;}
+ .guided-handover .guided-handover-context {
+   min-inline-size:0;
+   margin:0;
+   padding-inline-start:8px;
+-  border-inline-start:2px solid var(--ui-rule,#e6e6df);
++  border-inline-start:2px solid var(--ui-border,#ddded7);
+   color:var(--ui-secondary,#4d5659);
+-  font-size:13px;
+-}
+-.guided-handover .guided-handover-question > label {
+-  display:grid;
++  font-size:12px;
++}
++.guided-handover .guided-handover-composer {
++  display:grid;
++  grid-template-columns:minmax(0,1fr) 44px;
++  align-items:end;
+   gap:4px;
+   min-inline-size:0;
+-}
+-.guided-handover .guided-handover-question textarea {
++  box-sizing:border-box;
++  padding:5px;
++  border:1px solid var(--ui-field-border,var(--ui-border,#ddded7));
++  border-radius:11px;
++  background:var(--ui-surface,#fdfcf9);
++}
++.guided-handover .guided-handover-composer:focus-within {
++  border-color:var(--ui-accent,#245de0);
++  outline:2px solid var(--ui-accent-border,#c9d9ff);
++  outline-offset:1px;
++}
++.guided-handover .guided-handover-sr-only {
++  position:absolute;
++  inline-size:1px;
++  block-size:1px;
++  padding:0;
++  border:0;
++  margin:-1px;
++  overflow:hidden;
++  clip-path:inset(50%);
++  white-space:nowrap;
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-composer > textarea,
++.guided-handover .guided-handover-composer > textarea {
++  grid-column:1;
+   box-sizing:border-box;
+   inline-size:100%;
+   min-inline-size:0;
+   max-inline-size:100%;
+-  min-height:96px;
++  min-height:64px;
++  max-height:190px;
++  margin:0;
++  padding:8px;
++  border:0;
++  background:transparent;
++  color:var(--ui-text,#272e30);
++  font-size:14px;
++  line-height:1.5;
+   resize:vertical;
+ }
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-composer > textarea:focus,
++.guided-handover .guided-handover-composer > textarea:focus {outline:0;box-shadow:none;}
++.guided-handover .guided-handover-composer > textarea::placeholder {color:var(--ui-muted,#626b6d);opacity:1;}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-mic,
++.guided-handover .guided-handover-mic {
++  grid-column:2;
++  grid-row:1;
++  display:grid;
++  place-items:center;
++  box-sizing:border-box;
++  inline-size:44px;
++  block-size:44px;
++  min-width:44px;
++  min-height:44px;
++  padding:0;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:8px;
++  background:var(--ui-quiet,#eeede8);
++  color:var(--ui-text,#272e30);
++  cursor:pointer;
++}
++.guided-handover .guided-handover-mic:hover:not(:disabled) {background:var(--ui-hover,#e9e9e3);}
++.guided-handover .guided-handover-mic:disabled {color:var(--ui-muted,#626b6d);cursor:not-allowed;}
+ .guided-handover .guided-handover-actions {
+   display:flex;
+   flex-wrap:wrap;
+-  align-items:center;
+-  gap:6px 10px;
+-  min-inline-size:0;
+-}
++  justify-content:flex-end;
++  align-items:center;
++  gap:2px 8px;
++  min-inline-size:0;
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-actions > button,
+ .guided-handover .guided-handover-actions > :is(a,button),
+-.guided-handover .guided-handover-dictation > :is(a,button),
+-.guided-handover .guided-handover-question > .dossier-link {
++.guided-handover .guided-handover-dictation > :is(a,button) {
+   min-height:44px;
+   max-inline-size:100%;
+   white-space:normal;
+   overflow-wrap:anywhere;
+   text-align:start;
+ }
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-actions > :is(.button.secondary,.button.ghost) {
++  border-color:transparent;
++  background:transparent;
++  color:var(--ui-secondary,#4d5659);
++}
++.app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-actions > :is(.button.secondary,.button.ghost):hover:not(:disabled) {
++  background:var(--ui-hover,#e9e9e3);
++}
+ .guided-handover :is(.guided-handover-topic,.guided-handover-actions,.guided-handover-dictation) > :is(a,button):focus-visible,
+-.guided-handover .guided-handover-question > .dossier-link:focus-visible {
++.guided-handover :is(.guided-handover-mic,.guided-handover-questions-toggle):focus-visible {
+   outline:2px solid var(--ui-accent,#245de0);
+   outline-offset:2px;
+ }
+ @media (max-width:520px) {
+-  .guided-handover {gap:10px;}
+-  .guided-handover :is(.guided-handover-question,.guided-handover-complete) {padding:10px 12px;}
+-  .guided-handover .guided-handover-question textarea {font-size:16px;}
+-}
+-
++  .guided-handover {gap:6px;}
++  .app-shell.sw-workspace.tc-workbench .guided-handover .guided-handover-composer > textarea,
++  .guided-handover .guided-handover-composer > textarea {font-size:16px;}
++}
+ 
+ /* A local question is an inline addition; it never creates another scroll area. */
+ .guided-handover .guided-handover-custom {
+--- a/src/home-chat-overview.css
++++ b/src/home-chat-overview.css
+@@ -78,3 +78,21 @@
+   .app-shell.sw-workspace.tc-workbench .search-composer-overview .home-search-actions>button.search-scope-trigger {width:36px;max-width:36px;padding:0;}
+   .tc-workbench .search-composer-overview .search-scope-name {display:none;}
+ }
++
++/* A narrow full-page chat has two control groups. Keep each group's controls
++   in its own space; once Send appears, wrap the row rather than overlay Add. */
++@media(max-width:520px) {
++  .app-shell.sw-workspace.tc-workbench .workspace-chat-page .search-composer-overview .home-search-controls {
++    flex-wrap:wrap;
++    gap:4px 8px;
++  }
++  .app-shell.sw-workspace.tc-workbench .workspace-chat-page .search-composer-overview .search-composer-start {
++    flex:0 0 auto;
++    max-inline-size:100%;
++  }
++  .app-shell.sw-workspace.tc-workbench .workspace-chat-page .search-composer-overview .home-search-actions {
++    flex-wrap:wrap;
++    justify-content:flex-end;
++    max-inline-size:100%;
++  }
++}
+--- a/src/home-search.ts
++++ b/src/home-search.ts
+@@ -1,8 +1,9 @@
+ import type {Card} from './types';
+ import {normalizeSearch} from './workspace-search';
++import type {ScopedChatExcerpt} from './chat-file-excerpt';
+ 
+ export type SearchDocument={name:string;text:string;id?:string;version?:number;kind?:'source'|'card';clientId?:string};
+-export type HomeQuestion={clientId:string;text:string;documents:SearchDocument[];publicTax?:boolean;web?:boolean};
++export type HomeQuestion={clientId:string;text:string;documents:SearchDocument[];publicTax?:boolean;web?:boolean;localExcerpt?:ScopedChatExcerpt;attachmentConsent?:boolean};
+ export const CABINET_SCOPE='@cabinet';
+ 
+ const stopWords=new Set('avec avant avoir cabinet cette comment dans depuis doit dois dont est être faire faut information informations notre par pour puis quel quelle quels quelles que qui savoir sont sur tout une vos votre trouve trouver dossier dossiers client clients'.split(' ').map(normalizeSearch));
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -19,7 +19,7 @@
+ export type HandoverQuestion=RecordBase&{authorId:string;author:string;ownerId?:string;question:string;status:string;answer?:string};
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={conversationHandoverCustomQuestionsEnabled?:boolean;conversationHandoverActionsEnabled?:boolean;conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={chatAttachmentPreviewEnabled?:boolean;conversationHandoverCustomQuestionsEnabled?:boolean;conversationHandoverActionsEnabled?:boolean;conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
+ export const ROLE_LABELS:Record<Role,string>={admin:'Administration',manager:'Responsable de mission',contributor:'Transmission',reader:'Reprise'};
+--- /dev/null
++++ b/tests/chat-file-excerpt.test.mjs
+@@ -0,0 +1,44 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {chatExcerptLocation,chatFileExcerptInput,chatFileExcerptValid,chatFilePreviewResponse,chatFileScopeKey,localChatFileAllowed}
++ from '../src/chat-file-excerpt.ts';
++
++const id='dossier-a',tenant='tenant';
++const client={id,tenant,status:'actif',dataScope:'real'};
++const state={demo:false,chatAttachmentPreviewEnabled:true,tenant:{id:tenant},user:{id:'manager',tenant,role:'manager',access:[id]},
++ ai:{enabled:true,realDataEnabled:true},clients:[client]};
++const source={fileName:'CONTAINS_REAL_NAME.xlsx',location:'Cellule B2',text:'Seulement une valeur · très précise.',key:'private-scope',clientId:id};
++
++test('scope needs known signed dossier, matching identity and existing AI capability',()=>{
++ assert.equal(localChatFileAllowed(state,id),true);
++ assert.equal(localChatFileAllowed(state,'@cabinet'),false);
++ assert.equal(localChatFileAllowed({...state,chatAttachmentPreviewEnabled:undefined},id),false);
++ assert.equal(localChatFileAllowed({...state,ai:{enabled:true,realDataEnabled:false}},id),false);
++ assert.equal(localChatFileAllowed({...state,clients:[{...client,tenant:'else'}]},id),false);
++ assert.equal(localChatFileAllowed({...state,user:{...state.user,access:[]}},id),false);
++ assert.equal(localChatFileAllowed({...state,clients:[{...client,status:'archivé'}]},id),false);
++ assert.equal(localChatFileAllowed({...state,demo:true,ai:undefined,clients:[]},'@cabinet'),true);
++ assert.notEqual(chatFileScopeKey(state,id),chatFileScopeKey(state,'another'));
++ assert.notEqual(chatFileScopeKey(state,id),chatFileScopeKey({...state,user:{...state.user,id:'different'}},id));
++});
++test('locators discard workbook sheet names and reject fabricated paths',()=>{
++ assert.equal(chatExcerptLocation('xlsx','NOM DE CABINET · Adresse · BL250'),'Cellule BL250');
++ assert.equal(chatExcerptLocation('pdf','Page 12'),'Page 12');
++ for(const location of ['Page 0','Page 51','Page 12 · Fournisseur','file://secret.pdf'])assert.equal(chatExcerptLocation('pdf',location),null);
++ for(const text of ['',' ','\0','x'.repeat(401)])assert.equal(chatFileExcerptValid({...source,text}),false);
++});
++test('hosted payload contains only the approved excerpt coordinates and literal text',()=>{
++ const question='Quelle est la prochaine vérification ?';
++ const body=chatFileExcerptInput(question,source);
++ assert.deepEqual(body,{question,excerpts:[{location:source.location,text:source.text}],processingConsent:true});
++ for(const forbidden of [source.fileName,source.key,'clientId','history','uploads'])
++  assert.equal(JSON.stringify(body).includes(forbidden),false);
++});
++test('generated returned quote must be exact within the single bounded excerpt',()=>{
++ assert.deepEqual(chatFilePreviewResponse({answer:'Réponse.',excerpts:[{index:0,quote:'une valeur'}]},source),
++ {answer:'Réponse.',quote:'une valeur'});
++ for(const raw of [
++  {answer:'',excerpts:[]},{answer:'Réponse.',excerpts:[{index:1,quote:'une valeur'}]},
++  {answer:'Réponse.',excerpts:[{index:0,quote:'inventée'}]},{answer:'Réponse.',excerpts:{}},
++ ])assert.equal(chatFilePreviewResponse(raw,source),null);
++});
