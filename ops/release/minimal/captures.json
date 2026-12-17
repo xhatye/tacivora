@@ -1,0 +1,38 @@
+{
+  "scenario": "Atelier Lumière · public fictional Cabinet Horizon demo, isolated browser profiles",
+  "shellSHA256": "e73642c2714b7004b7de710eeea4d872add515a68564c8f5d92aa3653252c10c",
+  "fixedTime": "2026-12-17T09:00:00Z",
+  "externalRequests": 0,
+  "privateData": false,
+  "toolchain": {
+    "playwright": "1.64.1",
+    "chromium": "158.0.8127.0",
+    "ffmpeg": "7.1.6-0+deb13u1"
+  },
+  "assets": [
+    {
+      "file": "ecran-atelier-dossier-20261217.webp",
+      "width": 1320,
+      "height": 880,
+      "route": "/demo/",
+      "sha256": "7fc952584310b42a2b3bb7ab4cf724be24b6c0f8b4860c438bc48560d95635c8",
+      "bytes": 59038
+    },
+    {
+      "file": "ecran-atelier-mobile-20261217.webp",
+      "width": 390,
+      "height": 817,
+      "route": "/demo/",
+      "sha256": "7a53deed9872891106d53e4ed99ce89eca568fad35f0d46ace9d76133db82663",
+      "bytes": 27150
+    },
+    {
+      "file": "ecran-atelier-tva-20261217.webp",
+      "width": 390,
+      "height": 817,
+      "route": "/demo/?vue=tva&reprise=demo-vat-atelier",
+      "sha256": "c434951e588e82adb149daa8f8e8fe666d420c517614f060c3aba40a34d43027",
+      "bytes": 22570
+    }
+  ]
+}
