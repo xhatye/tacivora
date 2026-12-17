@@ -28,7 +28,7 @@ export function registerOntologyRoutes(app,{tenantWork,access,reserve,model=inte
   await access(store,user);const graph=await snapshot(store,user,run.scope);
   // Server-only rollback guard for newly written point links.
   const persistPointLinks=true; // Writer candidate after validation only.
-  return applyOntologyRun(store,user,run.id,graph,{persistPointLinks});
+  return applyOntologyRun(store,user,run.id,graph,{persistPointLinks,taskDeadlineClearPreview:req.body?.taskDeadlineClearPreview===true});
  })));
  app.get('/api/ontology/runs/:id',async(req,res)=>res.json(await tenantWork(req.accountId,async(_db,store,user)=>{
   const run=await store.get(req.params.id,'ontology-runs',user.tenant);if(!run||run.authorId!==user.id)fail('Proposition introuvable.',404);

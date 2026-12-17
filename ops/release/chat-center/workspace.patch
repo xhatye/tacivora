@@ -1,0 +1,830 @@
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -33,7 +33,6 @@
+ import Clients from './DossierViews';
+ import Knowledge from './KnowledgeWorkspace';
+ import WorkspaceCreateMenu from './WorkspaceCreateMenu';
+-import WorkspaceSearch from './WorkspaceSearch';
+ import './workspace-polish.css';
+ import './workspace-library.css';
+ import './workspace-system.css';
+@@ -53,7 +52,7 @@
+ import './product-workspace.css';
+ import {WorkspaceAppearance,useWorkspaceAppearance} from "./WorkspaceAppearance";
+ import {lazy,Suspense,useState,useEffect,useLayoutEffect,useCallback,useMemo,useRef,type FormEvent} from 'react';
+-import {House,Repeat2,FolderClosed,BookText,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Search,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
++import {ArrowUpRight,House,Repeat2,FolderClosed,BookText,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
+ import {api,loadState,hostedDemo} from './api';
+ import Landing from './Landing';
+ import CloudSettings from './CloudSettings';
+@@ -69,13 +68,26 @@
+ const percent=(cards:Card[])=>cards.length?Math.round(cards.filter(c=>c.status==='published'&&!c.invalidated).length/cards.length*100):0;
+ 
+ export default function App({initialState,exerciseState,onExit}:{initialState?:State;exerciseState?:State;onExit?:()=>void}={}){
+-  const[state,setState]=useState<State|null>(initialState||null),[boot,setBoot]=useState(!initialState),[view,setView]=useState<View>(()=>!initialState?.demo&&(new URLSearchParams(window.location.search).has('billing')||new URLSearchParams(window.location.search).has('agreement'))?'settings':new URLSearchParams(window.location.search).get('vue')==='tva'||exerciseState||(initialState&&initialState.user.role==='reader'&&hasPersonalVat(initialState)&&getStartView()==='dashboard')?'vat':getStartView()),[clientId,setClientId]=useState<string|null>(null),[clientTab,setClientTab]=useState('summary'),[mobileNav,setMobileNav]=useState(false),[toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[modal,setModal]=useState<'campaign'|'client'|'search'|'profiles'|null>(null),[selectedCard,setSelectedCard]=useState<Card|null>(null),[selectedSource,setSelectedSource]=useState<(Source & {passageId?:string})|null>(null),[interviewClient,setInterviewClient]=useState<Client|null>(null),[interviewCategory,setInterviewCategory]=useState('context'),[busy,setBusy]=useState(false);
++  const[state,setState]=useState<State|null>(initialState||null),[boot,setBoot]=useState(!initialState),[view,setView]=useState<View>(()=>!initialState?.demo&&(new URLSearchParams(window.location.search).has('billing')||new URLSearchParams(window.location.search).has('agreement'))?'settings':new URLSearchParams(window.location.search).get('vue')==='tva'||exerciseState||(initialState&&initialState.user.role==='reader'&&hasPersonalVat(initialState)&&getStartView()==='dashboard')?'vat':getStartView()),[clientId,setClientId]=useState<string|null>(null),[clientTab,setClientTab]=useState('summary'),[mobileNav,setMobileNav]=useState(false),[toast,setToast]=useState<{text:string;error?:boolean}|null>(null),[modal,setModal]=useState<'campaign'|'client'|'profiles'|null>(null),[selectedCard,setSelectedCard]=useState<Card|null>(null),[selectedSource,setSelectedSource]=useState<(Source & {passageId?:string})|null>(null),[interviewClient,setInterviewClient]=useState<Client|null>(null),[interviewCategory,setInterviewCategory]=useState('context'),[busy,setBusy]=useState(false);
+   const [vatView,setVatView]=useState<VatViewState>(()=>{
+     const id=new URLSearchParams(window.location.search).get('reprise');
+     const plan=initialState?.handoverPlans?.find(item=>item.id===id&&item.vat);
+     return plan?{...initialVatView,campaign:plan.campaignId,selected:plan.client||'',owner:'all'}:initialVatView;
+   });
+   const [sideChat,setSideChat]=useState(false);
++  const [chatVisited,setChatVisited]=useState(false);
++  const [chatEntrance,setChatEntrance]=useState<{client?:string;key:number}>({key:0});
++  const fullChat=view==='assistant';
++  const dockedChat=sideChat&&!fullChat;
++  useEffect(()=>{
++    if(fullChat||sideChat)setChatVisited(true);
++  },[fullChat,sideChat]);
++  useEffect(()=>{
++    const wide=window.matchMedia('(min-width: 1200px)');
++    const onNarrow=(event:MediaQueryListEvent)=>{if(!event.matches)setSideChat(false)};
++    wide.addEventListener('change',onNarrow);
++    return ()=>wide.removeEventListener('change',onNarrow);
++  },[]);
+   const [fromVat,setFromVat]=useState(false);
+   const [openVatImport,setOpenVatImport]=useState(false);
+   const [homeQuestion,setHomeQuestion]=useState<HomeQuestion|null>(null);
+@@ -95,11 +107,11 @@
+   const navPanel=useRef<HTMLElement>(null);
+   const main=useRef<HTMLElement>(null);
+   useLayoutEffect(()=>{
+-    if(boot||!main.current||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
++    if(boot||dockedChat||!main.current||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
+     const motion=main.current.animate([{opacity:.7,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],
+       {duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});
+     return ()=>motion.cancel();
+-  },[view,clientId,clientTab,boot]);
++  },[view,clientId,clientTab,boot,dockedChat]);
+   const[tourRequest,setTourRequest]=useState(0);
+   const[dictationEntry,setDictationEntry]=useState(()=>Boolean(initialState?.demo&&new URLSearchParams(window.location.search).get('dictee')==='1'));
+   const[noteOpen,setNoteOpen]=useState(dictationEntry),[syncing,setSyncing]=useState(false);
+@@ -153,10 +165,17 @@
+   },[mobileNav]);
+   useEffect(()=>{if(initialState)return;let active=true;api('/session').then(async r=>{if(r.user){const next=await loadState();if(active)setState(next)}}).catch(e=>{if(active)notify(e.message,true)}).finally(()=>{if(active)setBoot(false)});return()=>{active=false}},[notify]);
+   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),5000);return()=>clearTimeout(t)},[toast]);
+-  useEffect(()=>{const h=(e:KeyboardEvent)=>{if(e.defaultPrevented||document.querySelector('.gt-layer'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(state&&!document.querySelector('dialog.workspace-dialog[open]'))setModal('search')}};window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h)},[state]);
+   useEffect(()=>{if(!initialState||initialState.demo)return;const update=()=>{if(document.visibilityState==='visible')loadState().then(setState).catch(e=>{if([401,403].includes(e.status))onExit?.();else notify('Le partage n’a pas pu être actualisé. Réessayez.',true)})};const timer=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update)}},[initialState,onExit,notify]);
+   const navigate:Nav=useCallback((v,c,tab,planId)=>{
+     const destination=v==='campaigns'&&tab==='vat'?'vat':v;
++    if(destination==='assistant'){
++      setSideChat(false);
++      // A dossier's Chat action explicitly changes the scope. Opening or
++      // expanding Chat from the shell keeps the ongoing conversation.
++      if(c)setChatEntrance(previous=>({client:c,key:previous.key+1}));
++    }else if(view==='assistant'){
++      setSideChat(window.matchMedia('(min-width: 1200px)').matches);
++    }
+     if(planId){
+       const plan=state?.handoverPlans?.find(item=>item.id===planId);
+       if(plan)setVatView(previous=>({...previous,campaign:plan.campaignId,selected:plan.client||'',filter:'all',query:'',owner:'all'}));
+@@ -167,7 +186,7 @@
+     if(destination!=='vat')setExercise(false);
+     setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+-  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
++  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
+   async function source(id:string,passageId?:string){try{setSelectedSource({...await api<Source>('/sources/'+id),passageId})}catch(e){notify((e as Error).message,true)}}
+   if(boot)return <div className="boot"><Brand/><Loading/></div>;
+@@ -201,8 +220,8 @@
+       <button className={'nav-item'+(view==='settings'?' active':'')} onClick={()=>navigate('settings')} aria-current={view==='settings'?'page':undefined}><Settings2 size={18} strokeWidth={1.65} aria-hidden="true"/><span>Paramètres du cabinet</span></button>
+       <button className="profile" onClick={()=>setModal('profiles')}><Avatar user={state.user}/><span><strong>{state.user.name}</strong><small>{ROLE_LABELS[state.user.role]}</small></span><ChevronDown size={16}/></button></div>
+     </aside>
+-    <div className="workspace-main" data-side-chat={sideChat&&view!=='assistant'||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
+-      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><span>{state.tenant.name}</span><ChevronRight className="desk-breadcrumb-chevron" size={14}/><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <button className="search-trigger" aria-label="Rechercher dans votre cabinet" aria-keyshortcuts="Control+K Meta+K" onClick={()=>setModal('search')}><Search size={16}/><span>Rechercher dans votre cabinet</span><kbd aria-hidden="true">Ctrl / <span>⌘</span><strong>K</strong></kbd></button><span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
++    <div className="workspace-main" data-side-chat={dockedChat||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
++      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+       <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+@@ -225,21 +244,37 @@
+           {view==='matrix'&&<MatrixWorkspace data={state} onSource={source} onCard={setSelectedCard} onImport={()=>navigate('imports')}/>}
+           {view==='clients'&&<Clients data={state} navigate={navigate} onCreate={()=>setModal('client')}/>}
+           {(view==='knowledge'||view==='review')&&<Knowledge key={view} data={state} review={view==='review'} onCard={setSelectedCard} onSource={source} navigate={navigate}/>}
+-          {view==='assistant'&&<DossierAssistant key={state.user.id+':'+(clientId||'assistant')} initialClientId={clientId||undefined} homeQuestion={homeQuestion} data={state} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
+-            onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>}
+           {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)}/>}
+           {view==='settings'&&(state.demo?<SettingsView key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>:<CloudSettings key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>)}
+         </>}
++        {(chatVisited||fullChat||dockedChat)&&<div className={dockedChat?'workspace-side-chat':undefined}
++          hidden={!fullChat&&!dockedChat} role={dockedChat?'complementary':undefined} aria-label={dockedChat?'Chat latéral':undefined}
++          onKeyDown={event=>{if(dockedChat&&event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')){
++            event.stopPropagation();
++            setSideChat(false);
++            document.querySelector<HTMLElement>('.topbar [aria-label="Ouvrir le chat latéral"]')?.focus({preventScroll:true});
++          }}}>
++          {dockedChat&&<header><strong>Chat</strong><div className="workspace-chat-dock-actions">
++            <button type="button" aria-label="Ouvrir le chat en plein écran" title="Plein écran" onClick={()=>navigate('assistant')}><ArrowUpRight size={17} aria-hidden="true"/></button>
++            <button type="button" aria-label="Fermer le chat latéral" title="Fermer" onClick={()=>{
++              setSideChat(false);
++              document.querySelector<HTMLElement>('.topbar [aria-label="Ouvrir le chat latéral"]')?.focus({preventScroll:true});
++            }}><X size={18} aria-hidden="true"/></button>
++          </div></header>}
++          <DossierAssistant key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id,state.user.role,state.demo,chatEntrance.key])}
++            initialClientId={chatEntrance.client||(!chatVisited&&dockedChat?clientId||undefined:undefined)}
++            homeQuestion={homeQuestion} data={state} docked={dockedChat} visible={!mobileNav&&(fullChat||dockedChat)}
++            onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
++            onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>
++        </div>}
+         <footer className="workspace-footer"><span><LockKeyhole size={12}/>{state.demo?`Données fictives · ${hostedDemo?(state.demoTemporary?'temporaires, perdues au rechargement':'sauvegardées sur cet appareil'):'serveur local de démonstration'}`:'Données partagées · accès contrôlés par le serveur'}</span><span>Tacivora <span className="footer-dot">✦</span> Suivi des passations</span></footer>
+       </main>
+       {view!=='assistant'&&<div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>}
+     </div>
+-    {sideChat&&view!=='assistant'&&<aside className="workspace-side-chat" aria-label="Chat latéral"><header><strong>Chat</strong><button aria-label="Fermer le chat latéral" onClick={()=>setSideChat(false)}><X size={18}/></button></header><DossierAssistant key={'side:'+state.user.id+':'+(clientId||'cabinet')} data={state} initialClientId={clientId||undefined} onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}/></aside>}
+     <GuidedTour key={state.user.id+state.user.role+(state.tenant.id||state.tenant.name)} data={state} request={tourRequest} navigate={navigate} mode={appearance.mode} chooseMode={appearance.chooseMode}/>
+     {toast&&<div role={toast.error?'alert':'status'} className={'toast'+(toast.error?' error':'')} aria-live="polite">{toast.error?<AlertCircle size={20}/>:<CheckCircle2 size={20}/>}<span>{toast.text}</span><button onClick={()=>setToast(null)} aria-label="Fermer"><X size={16}/></button></div>}
+     {modal==='campaign'&&<CampaignModal data={state} onClose={()=>setModal(null)} mutate={mutate}/>}
+     {modal==='client'&&<ClientModal onClose={()=>setModal(null)} mutate={mutate} realDataAllowed={state.realDataAllowed}/>}
+-    {modal==='search'&&<WorkspaceSearch data={state} onClose={()=>setModal(null)} onClient={client=>{setModal(null);navigate('clients',client.id)}} onCard={card=>{setModal(null);setSelectedCard(card)}}/>}
+     {noteOpen&&canWrite(state.user)&&<QuickNote data={state} clientId={noteDraft?.clientId||noteClient?.id} initialText={noteDraft?.text} openDictation={dictationEntry} mutate={mutate} onClose={closeNote} onSaved={openCapturedCard} onSourceSaved={id=>navigate('clients',id,'sources')}/>}
+     {noteOpen&&dictationEntry&&!canWrite(state.user)&&<Modal title="Essayer la dictée" subtitle="Votre profil actuel est en lecture seule. Passez au profil de démonstration de Léa Martin pour ajouter une consigne." onClose={closeNote}>
+       <div className="modal-actions"><Button variant="secondary" onClick={closeNote}>Annuler</Button><Button disabled={busy} onClick={()=>void persona()}>Continuer avec Léa Martin</Button></div>
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -29,6 +29,8 @@
+ type Props={
+   data:State;
+   initialClientId?:string;
++  docked?:boolean;
++  visible?:boolean;
+   homeQuestion?:HomeQuestion|null;
+   onCard:(card:Card)=>void;
+   onSource?:(id:string)=>void;
+@@ -47,7 +49,7 @@
+   return <p>{card.content.slice(0,start)}<mark>{quote}</mark>{card.content.slice(start+quote.length)}</p>;
+ }
+ 
+-export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft}:Props){
++export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,docked=false,visible=true}:Props){
+   const storageKey=chatHistoryKey(data);
+   const [threads,setThreads]=useState(()=>readChatThreads(storageKey));
+   const history=visibleChatThreads(threads,data);
+@@ -103,13 +105,13 @@
+   },[homeQuestion,clientId]);
+ 
+   useEffect(()=>{
+-    if(!messages.current||(!answers.length&&!pending))return;
+-    if(matchMedia('(max-height: 559px)').matches){
++    if(!visible||!messages.current||(!answers.length&&!pending))return;
++    if(!docked&&matchMedia('(max-height: 559px)').matches){
+       messages.current.closest('.assistant-chat')?.scrollIntoView({block:'end'});
+     }else{
+       messages.current.scrollTop=messages.current.scrollHeight;
+     }
+-  },[answers.length,selection.id,clientId,pending]);
++  },[answers.length,selection.id,clientId,pending,docked,visible]);
+ 
+   useEffect(()=>{
+     const sync=(event:StorageEvent)=>{if(event.key===storageKey)setThreads(readChatThreads(storageKey))};
+@@ -222,11 +224,17 @@
+   }
+ 
+   return <div className="page-enter dossier-assistant">
+-    <Heading eyebrow="" title="Chat" action={<div className="chat-history-mobile">
++    {!docked&&<Heading eyebrow="" title="Chat" action={<div className="chat-history-mobile">
+       <Button variant="secondary" onClick={()=>setShowHistory(true)}><History size={16}/>Historique</Button>
+       <button type="button" className="button secondary" disabled={!!pending||dictating}
+         onClick={()=>selectThread(clientId,null)} aria-label="Nouveau chat" title="Nouveau chat"><Plus size={17} aria-hidden="true"/></button>
+-    </div>}/>
++    </div>}/>}
++    {docked&&<div className="workspace-docked-history" aria-label="Conversations du chat">
++      <span title={client?.name??'Tout le cabinet'}>{client?.name??'Tout le cabinet'}</span>
++      <button type="button" className="text-button" onClick={()=>setShowHistory(true)}><History size={15} aria-hidden="true"/> Historique</button>
++      <button type="button" className="icon-button" disabled={!!pending||dictating} onClick={()=>selectThread(clientId,null)}
++        aria-label="Nouveau chat" title="Nouveau chat"><Plus size={16} aria-hidden="true"/></button>
++    </div>}
+     <div className={'assistant-layout'+(previewCard?' has-citation-preview':'')}>
+       <div className="chat-context-column">
+         <nav className="chat-history" aria-label="Historique des chats">
+@@ -442,7 +450,7 @@
+           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
+           pending={!!pending} initialWeb={composerRevision===0&&homeQuestion?.web}
+           initialContext={composerRevision===0?homeQuestion?.documents:undefined}
+-          voiceEnabled={useAi||(cabinet&&data.demo)} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
++          voiceEnabled={visible&&(useAi||(cabinet&&data.demo))} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+         <p className="sourced-search-note">
+           {data.demo&&<span>Utilisez uniquement des données fictives dans cet espace.</span>}
+@@ -460,7 +468,7 @@
+         <Button variant="secondary" onClick={()=>onCard(previewCard)}>Ouvrir la fiche <ChevronRight size={16} aria-hidden="true"/></Button>
+       </aside>}
+     </div>
+-    {showHistory&&<Modal title="Historique des chats" className="chat-history-modal" onClose={()=>setShowHistory(false)}>
++    {visible&&showHistory&&<Modal title="Historique des chats" className="chat-history-modal" onClose={()=>setShowHistory(false)}>
+       <div className="chat-history-filters">
+         <label>Rechercher un chat<input data-modal-focus type="search" value={historyQuery} onChange={event=>setHistoryQuery(event.target.value)}/></label>
+         <label>Dossier<select aria-label="Dossier" value={historyFolder} onChange={event=>setHistoryFolder(event.target.value)}>
+@@ -471,7 +479,7 @@
+       </div>
+       {filteredHistory.length?historyList(filteredHistory):<p className="muted">Aucun chat correspondant.</p>}
+     </Modal>}
+-    {editing&&<Modal title="Relire la modification" subtitle={editing.draft.name+' · version '+editing.draft.version}
++    {visible&&editing&&<Modal title="Relire la modification" subtitle={editing.draft.name+' · version '+editing.draft.version}
+       wide onClose={()=>{if(!savingRevision)setEditing(null)}}
+       footer={<>
+         <Button variant="secondary" disabled={savingRevision} onClick={()=>setEditing(null)}>Annuler</Button>
+@@ -484,7 +492,7 @@
+       <p className="muted">Les fiches qui citent ce document seront à relire.</p>
+       {revisionError&&<p className="form-error" role="alert">{revisionError}</p>}
+     </Modal>}
+-    {pointDraft&&<Modal title="Ajouter un point à clarifier" subtitle={pointDraft.clientName}
++    {visible&&pointDraft&&<Modal title="Ajouter un point à clarifier" subtitle={pointDraft.clientName}
+       onClose={()=>{if(!savingPoint)setPointDraft(null)}}
+       footer={<>
+         <Button variant="secondary" disabled={savingPoint} onClick={()=>setPointDraft(null)}>Annuler</Button>
+diff --git a/src/OntologyPlan.tsx b/src/OntologyPlan.tsx
+--- a/src/OntologyPlan.tsx
++++ b/src/OntologyPlan.tsx
+@@ -1,12 +1,13 @@
+ import {useEffect,useState} from 'react';
+-import {api} from './api';
++import {api,hostedDemo} from './api';
+ import type {HandoverPlan,State} from './types';
+ import type {HomeQuestion} from './home-search';
+ import type {VisibleChatTurn} from './chat-history';
+ import './ontology-plan.css';
+ 
+-type Action={type:string;clientId:string;campaignId?:string|null;title:string;content:string;ownerId:string|null;targetId:string|null;due:string|null;contributorId:string|null;clientIds:string[];done:boolean;blocker:string;evidence:{id:string;quote:string}[]};
++type Action={type:string;clientId:string;campaignId?:string|null;title:string;content:string;ownerId:string|null;targetId:string|null;due:string|null;clearDeadline?:boolean;contributorId:string|null;clientIds:string[];done:boolean;blocker:string;evidence:{id:string;quote:string}[]};
+ export type OntologyAnswer={engine:'ai';runId:string;answer:string;questions:string[];actions:Action[];references:{id:string;kind:'source'|'card';version:number;quote:string}[]};
++const deadlinePreviewCapability=()=>hostedDemo?{}:{taskDeadlineClearPreview:true as const};
+ const labels:Record<string,string>={import_document:'Classer le document',create_instruction:'Créer une consigne',create_task:'Créer une action',update_task:'Modifier l’action',create_point:'Ajouter un point',close_point:'Clore le point',prepare_handover:'Préparer la passation',update_handover_plan:'Organiser la reprise',revise_document:'Modifier le document'};
+ 
+ export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[]):Promise<OntologyAnswer>{
+@@ -20,7 +21,7 @@
+  }).filter(turn=>turn.text.trim());
+  const context=request.documents.filter(doc=>doc.id&&doc.kind&&doc.version).map(doc=>({id:doc.id,kind:doc.kind,version:doc.version}));
+  const uploads=request.documents.filter(doc=>!doc.id).map(doc=>({name:doc.name,text:doc.text}));
+- return api('/ontology/chat','POST',{question:request.text,scope:request.clientId,context,uploads,history});
++ return api('/ontology/chat','POST',{question:request.text,scope:request.clientId,context,uploads,history,...deadlinePreviewCapability()});
+ }
+ 
+ const shortDate=new Intl.DateTimeFormat('fr-FR',{timeZone:'UTC'});
+@@ -84,7 +85,7 @@
+   return()=>{mounted=false};
+  },[result.runId]);
+  const name=(id:string|null)=>data.clients.find(c=>c.id===id)?.name??data.members.find(m=>m.id===id)?.name??data.sources.find(s=>s.id===id&&!s.deleted)?.name??data.tasks.find(t=>t.id===id)?.title??data.points.find(p=>p.id===id)?.title??'';
+- async function apply(){if(status==='saving'||status==='applied')return;setStatus('saving');setError('');try{await mutate('/ontology/runs/'+result.runId+'/apply','POST',{confirmed:true},'Modifications enregistrées');setStatus('applied')}catch(e){setStatus('');setError((e as Error).message)}}
++ async function apply(){if(status==='saving'||status==='applied')return;setStatus('saving');setError('');try{await mutate('/ontology/runs/'+result.runId+'/apply','POST',{confirmed:true,...deadlinePreviewCapability()},'Modifications enregistrées');setStatus('applied')}catch(e){setStatus('');setError((e as Error).message)}}
+  return <section className="ontology-plan" aria-label="Réponse et modifications proposées">
+   {result.questions.length>0&&<ul className="ontology-questions">{result.questions.map(q=><li key={q}>{q}</li>)}</ul>}
+   {result.references.length>0&&<details><summary>Sources</summary>{result.references.map((r,i)=><blockquote key={i}>{r.quote}</blockquote>)}</details>}
+@@ -94,6 +95,7 @@
+    <div className="ontology-action-heading"><strong>{a.title||name(a.targetId)||labels[a.type]}</strong><span>{labels[a.type]}</span></div>
+    <p className="ontology-action-meta">{[a.type==='prepare_handover'?a.clientIds.map(id=>name(id)).join(', '):name(a.clientId),a.type==='prepare_handover'&&a.contributorId?'Sortant : '+name(a.contributorId):'',a.ownerId?'Responsable : '+name(a.ownerId):'',a.due?new Intl.DateTimeFormat('fr-FR').format(new Date(a.due+'T12:00:00')):'',a.type==='update_task'?(a.done?'Terminée':'À faire'):''].filter(Boolean).join(' · ')}</p>
+    {a.content&&<details><summary>{a.type==='revise_document'?'Voir le nouveau texte':'Voir le contenu'}</summary><p className="ontology-action-content">{a.content}</p></details>}
++   {a.type==='update_task'&&a.clearDeadline===true&&<p><strong>Échéance à supprimer</strong></p>}
+    {a.blocker&&<p>{a.blocker}</p>}
+    {a.evidence.length>0&&<details><summary>Sources</summary>{a.evidence.map((e,j)=><blockquote key={j}>{e.quote}</blockquote>)}</details>}
+   </li>)}</ol>
+diff --git a/src/RollbackModelSelector.tsx b/src/RollbackModelSelector.tsx
+--- a/src/RollbackModelSelector.tsx
++++ b/src/RollbackModelSelector.tsx
+@@ -1,7 +1,7 @@
+ import {useEffect,useId,useRef,useState} from 'react';
+ import {Check,ChevronDown,Settings2} from 'lucide-react';
+ import type {State,View} from './types';
+-import {gemmaModel} from '../shared/workers-ai-models.mjs';
++import {describeRollbackModel} from './rollback-model-description';
+ import AiUsageMeter from './AiUsageMeter';
+ import './rollback-model-selector.css';
+ 
+@@ -18,7 +18,7 @@
+  const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+  const [open,setOpen]=useState(false),[openedOnce,setOpenedOnce]=useState(false);
+  const [position,setPosition]=useState({left:8,top:8});
+- const label=(data.ai?.models?.find(model=>model.id===data.ai?.model)||gemmaModel).label.replace(' de Google','');
++ const label=describeRollbackModel(data.ai);
+  useEffect(()=>{
+   const menu=panel.current;
+   if(!menu)return;
+@@ -44,7 +44,7 @@
+   place();
+   window.addEventListener('resize',place);
+   window.addEventListener('scroll',place,true);
+-  panel.current?.querySelector<HTMLButtonElement>('[role=menuitemradio]')?.focus();
++  (panel.current?.querySelector<HTMLButtonElement>('button[role^=menuitem]') ?? panel.current)?.focus();
+   return ()=>{
+    window.removeEventListener('resize',place);
+    window.removeEventListener('scroll',place,true);
+@@ -53,21 +53,22 @@
+  const close=()=>{panel.current?.hidePopover();anchor.current?.focus()};
+  return <>
+   <button ref={anchor} type="button" className="rollback-model-trigger" aria-label="Modèle de l’IA" aria-haspopup="menu" aria-expanded={open} popoverTarget={id} disabled={disabled}>
+-   <ModelIcon/><span>Standard</span><ChevronDown size={15}/>
++   <ModelIcon/><span title={label.button}>{label.button}</span><ChevronDown size={15}/>
+   </button>
+-  <div ref={panel} id={id} popover="auto" role="menu" aria-label="Modèle de l’IA" className="rollback-model-menu" style={position} onKeyDown={event=>{
++  <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" className="rollback-model-menu" style={position} onKeyDown={event=>{
+    if(event.key==='Escape'){event.preventDefault();close()}
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+     event.preventDefault();
+-    const rows=Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('.rollback-model-row')??[]);
++    const rows=Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button.rollback-model-row')??[]);
++    if(!rows.length)return;
+     const current=rows.indexOf(event.target as HTMLButtonElement);
+     rows[(current+(event.key==='ArrowDown'?1:-1)+rows.length)%rows.length]?.focus();
+    }
+   }}>
+    <div className="rollback-model-heading">Modèle</div>
+-   <button type="button" className="rollback-model-row rollback-model-tier" role="menuitemradio" aria-checked="true" onClick={close}>
+-    <ModelIcon/><span>Standard</span><span className="rollback-model-name">{label}</span><Check size={17}/>
+-   </button>
++   {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail?' rollback-model-tier':'')} role="menuitemradio" aria-checked="true" onClick={close}>
++    <ModelIcon/><span>{label.checked}</span>{label.detail&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17}/>
++   </button> : <div className="rollback-model-row"><ModelIcon/><span>Modèle non renseigné</span></div>}
+    {!data.demo&&data.user.role==='admin'&&
+     <button type="button" className="rollback-model-row" role="menuitem" onClick={()=>{close();navigate('settings',undefined,'ai')}}>
+      <Settings2 size={18}/><span>Paramètres de l’IA</span>
+diff --git a/src/SearchComposer.tsx b/src/SearchComposer.tsx
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -69,8 +69,12 @@
+       const label=normalizeSearch(item.name+' '+(data.clients.find(dossier=>dossier.id===item.client)?.name??''));
+       return mentionQuery.every(word=>label.includes(word));
+     }).slice(0,8):[];
+-  const voiceClient=client||(cabinet?(data.clients.find(item=>canDictate(data,item)&&canUseDossierAi(data,item))||data.clients.find(item=>canDictate(data,item))):undefined);
+-  const allowedVoice=voiceEnabled&&canDictate(data,voiceClient);
++  // The public demo uses a fictional example. For a signed-in cabinet, never route
++  // an audio clip through a dossier the user has not selected.
++  const voiceClient=client||(cabinet&&data.demo===true?(data.clients.find(item=>canDictate(data,item)&&canUseDossierAi(data,item))||data.clients.find(item=>canDictate(data,item))):undefined);
++  const allowedVoice=voiceEnabled&&canDictate(data,voiceClient)&&(data.demo===true||canUseDossierAi(data,voiceClient));
++  const selectVoiceDossier=voiceEnabled&&data.demo===false&&cabinet&&
++    data.clients.some(item=>canDictate(data,item)&&canUseDossierAi(data,item));
+   const example=useSearchExample(overviewExamples,!overview||pending||dictating||!!question.trim()||!!menu);
+   const scopeName=cabinet?'Tout le cabinet':client?.name??'Choisir un dossier';
+   const filteredClients=menu==='scope'?data.clients.filter(item=>normalizeSearch(item.name+' '+item.reference).includes(normalizeSearch(scopeQuery))):[];
+@@ -78,6 +82,13 @@
+   const matches=show&&!menu&&!busy&&!dictating&&!pending&&!tooLong&&question.trim()?getSuggestions?.(question)??[]:[];
+ 
+   useEffect(()=>{onVoiceAvailabilityChange?.(allowedVoice)},[allowedVoice,onVoiceAvailabilityChange]);
++  // VoiceInput unmounts and discards the stream when the workspace hides
++  // Chat. Unblock the still-mounted composer without discarding its draft.
++  useLayoutEffect(()=>{
++    if(allowedVoice||!dictating)return;
++    setDictating(false);
++    onVoiceChange?.(false);
++  },[allowedVoice,dictating,onVoiceChange]);
+ 
+   function startVoice(){
+     if(!allowedVoice||!voiceClient||busy||pending||dictating)return;
+@@ -356,6 +367,9 @@
+           })}
+         </ul>}
+       </div>
++      {selectVoiceDossier&&<p className="home-search-status">Pour dicter, <button type="button" className="text-button"
++        aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
++        disabled={busy||pending} onClick={()=>open('scope')}>choisissez un dossier</button>.</p>}
+       {busy&&<p className="home-search-status" role="status">Lecture du document…</p>}
+       {error&&<p className="home-search-status" role="alert">{error}</p>}
+       {tooLong&&!dictating&&<p id={lengthId} className="home-search-status" role="alert">Raccourcissez la question à 1 000 caractères.</p>}
+diff --git a/src/VoiceInput.tsx b/src/VoiceInput.tsx
+--- a/src/VoiceInput.tsx
++++ b/src/VoiceInput.tsx
+@@ -363,7 +363,7 @@
+       if (controller.signal.aborted) return;
+       const result = hostedDemo
+         ? await askPublicAi<Transcript>('demo-transcribe', payload, controller.signal)
+-        : await api<Transcript>('/clients/' + clientId + '/transcribe', 'POST', {...payload, engine: 'ai'});
++        : await api<Transcript>('/clients/' + clientId + '/transcribe', 'POST', {...payload, engine: 'ai'}, controller.signal);
+       if (controller.signal.aborted) return;
+       const text = result.transcript?.trim();
+       if (!text) throw new Error('Aucune parole n’a été reconnue. Vérifiez l’extrait ou réenregistrez-le.');
+diff --git a/src/api.ts b/src/api.ts
+--- a/src/api.ts
++++ b/src/api.ts
+@@ -3,11 +3,13 @@
+ export let hostedDemo=window.location.pathname.replace(/\/+$/,'')==='/demo';
+ let tokenProvider:(()=>Promise<string|null>)|null=null;
+ export function configureApi(demo:boolean,provider?:()=>Promise<string|null>){hostedDemo=demo;tokenProvider=provider||null}
+-export async function api<T=any>(path:string,method='GET',body?:unknown):Promise<T>{
++export async function api<T=any>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
++  signal?.throwIfAborted();
+   if(hostedDemo){const{demoRequest}=await import('./demo');return demoRequest(path,method,body) as Promise<T>}
+   const token=await tokenProvider?.();
++  signal?.throwIfAborted();
+   const {url,...transport}=hostedApiRequest(path);
+-  const r=await fetch(url,{...transport,method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
++  const r=await fetch(url,{...transport,method,signal,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+   if(!r.headers.get('content-type')?.includes('application/json'))throw new Error('Le serveur du cabinet ne répond pas correctement. Réessayez dans un instant.');
+   const result=await r.json();if(!r.ok)throw Object.assign(new Error(result.error||'La demande a échoué.'),{status:r.status});return result;
+ }
+diff --git a/src/product-workspace.css b/src/product-workspace.css
+--- a/src/product-workspace.css
++++ b/src/product-workspace.css
+@@ -3,10 +3,109 @@
+ .tc-workbench :is(.product-dossiers,.product-knowledge) .page-heading{margin-bottom:28px}
+ .tc-workbench :is(.product-dossiers,.product-knowledge) .page-heading h1{font-size:30px;font-weight:550;letter-spacing:-.04em}
+ .tc-workbench :is(.product-dossiers,.product-knowledge) .page-heading p{font-size:14px;line-height:1.6;color:var(--ui-muted)}
+-.tc-workbench :is(.product-dossier-toolbar,.product-knowledge-toolbar){display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0}
+-.tc-workbench :is(.product-dossier-toolbar,.product-knowledge-toolbar) .input-search{min-width:190px;flex:1;max-width:340px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:8px;min-height:36px;padding:0 10px}
+-.tc-workbench :is(.product-dossier-toolbar,.product-knowledge-toolbar) input[type=search]{height:34px;min-height:34px;max-height:34px;min-width:0;flex:1;padding:0 6px;background:transparent;border:0;width:100%;font-size:13px}
+-.tc-workbench :is(.product-dossier-toolbar,.product-knowledge-toolbar,.product-knowledge-mobile-filters) select{max-width:210px;min-height:36px;padding:7px 28px 7px 10px;border:1px solid var(--ui-border);border-radius:8px;font-size:12px;background:var(--ui-surface);color:var(--ui-secondary)}
++.tc-workbench .product-knowledge-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:20px 0}
++.tc-workbench .product-knowledge-toolbar .input-search{min-width:190px;flex:1;max-width:340px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:8px;min-height:36px;padding:0 10px}
++.tc-workbench .product-knowledge-toolbar input[type=search]{height:34px;min-height:34px;max-height:34px;min-width:0;flex:1;margin:0;padding:0 6px;background:transparent;border:0;width:100%;font-size:13px}
++.tc-workbench :is(.product-knowledge-toolbar,.product-knowledge-mobile-filters) select{max-width:210px;min-height:36px;padding:7px 28px 7px 10px;border:1px solid var(--ui-border);border-radius:8px;font-size:12px;background:var(--ui-surface);color:var(--ui-secondary)}
++
++/* Dossier filters form one aligned toolbar; narrow screens keep the search full-width. */
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar {
++  --dossier-control-height: 44px;
++  display: grid;
++  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
++  align-items: center;
++  gap: 8px;
++  margin: 16px 0 12px;
++}
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .input-search {
++  grid-column: 1 / -1;
++  width: 100%;
++  min-width: 0;
++  height: var(--dossier-control-height);
++  min-height: 0;
++  align-items: center;
++  gap: 8px;
++  padding: 0 11px;
++  border: 1px solid var(--ui-border);
++  border-radius: 8px;
++  background: var(--ui-surface);
++}
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .input-search > input[type=search] {
++  flex: 1;
++  align-self: stretch;
++  min-width: 0;
++  min-height: 0;
++  height: auto;
++  margin: 0;
++  padding: 0;
++  border: 0;
++  background: transparent;
++  box-shadow: none;
++  font-size: 16px;
++}
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > select,
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .product-columns > summary {
++  height: var(--dossier-control-height);
++  min-height: 0;
++  min-width: 0;
++  border: 1px solid var(--ui-border);
++  border-radius: 8px;
++  padding: 0 10px;
++  background: var(--ui-surface);
++  color: var(--ui-secondary);
++  font-size: 13px;
++}
++.app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > select {
++  appearance: auto;
++  display: block;
++  width: 100%;
++  white-space: nowrap;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++.tc-workbench .product-dossier-toolbar > .product-columns { justify-self: start; }
++.tc-workbench .product-dossier-toolbar > .product-columns > div {
++  left: 0;
++  right: auto;
++  width: min(220px, calc(100vw - 32px));
++  min-width: 0;
++}
++.tc-workbench .product-dossier-toolbar > .wl-layout {
++  justify-self: end;
++  align-items: center;
++  height: var(--dossier-control-height);
++  margin: 0;
++  padding: 0 2px;
++  gap: 2px;
++  border: 0;
++  background: var(--ui-surface);
++  box-shadow: inset 0 0 0 1px var(--ui-border);
++}
++.tc-workbench .product-dossier-toolbar > .wl-layout > button {
++  width: 44px;
++  height: 44px;
++  min-height: 0;
++  border: 2px solid transparent;
++  background-clip: padding-box;
++}
++@media (max-width: 360px) {
++  .app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .input-search { padding-inline: 7px; gap: 7px; }
++}
++@media (min-width: 750px) {
++  .app-shell.sw-workspace.tc-workbench .product-dossier-toolbar {
++    --dossier-control-height: 42px;
++    grid-template-columns: minmax(0, .86fr) minmax(0, 1.18fr) minmax(0, .86fr) minmax(0, 1.1fr) max-content max-content;
++  }
++  .app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .input-search > input[type=search] { font-size: 13px; }
++  .tc-workbench .product-dossier-toolbar > .product-columns > div { left: auto; right: 0; }
++  .tc-workbench .product-dossier-toolbar > .wl-layout > button { width: 36px; height: 36px; }
++}
++@media (min-width: 1320px) {
++  .app-shell.sw-workspace.tc-workbench .product-dossier-toolbar {
++    grid-template-columns: minmax(250px, 1.65fr) minmax(0, .8fr) minmax(0, 1.22fr) minmax(0, .84fr) minmax(0, 1.14fr) max-content max-content;
++  }
++  .app-shell.sw-workspace.tc-workbench .product-dossier-toolbar > .input-search { grid-column: auto; }
++}
+ .tc-workbench .product-view-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+ .tc-workbench .product-view-bar>button{padding:9px 13px;border:0;border-radius:8px;font:inherit;font-size:12px;font-weight:450;background:transparent;color:var(--ui-secondary);cursor:pointer}
+ .tc-workbench .product-view-bar>button.selected{background:var(--ui-quiet);color:var(--ui-text);font-weight:550}
+@@ -88,7 +187,7 @@
+ .tc-workbench .product-home-recent p{font-size:12px;color:var(--ui-muted)}
+ @media(max-width:1200px){.tc-workbench .product-knowledge-grid{grid-template-columns:minmax(220px,.8fr) minmax(0,1.2fr)}.tc-workbench .product-knowledge-tree{display:none}.tc-workbench .product-knowledge-mobile-filters{display:flex;gap:10px;margin-bottom:16px}.tc-workbench .product-data-table table{min-width:760px!important}}
+ @media(max-width:820px){.tc-workbench .product-knowledge-grid{display:block}.tc-workbench .product-knowledge-reader,.tc-workbench .product-reader-empty{display:none}.tc-workbench .product-knowledge-grid.reading .product-knowledge-reader{display:block}.tc-workbench .product-knowledge-grid.reading .product-knowledge-list{display:none}.tc-workbench .product-knowledge-list{max-height:none;padding:0}.tc-workbench .product-reader-back{display:block;background:none;border:0;font:inherit;font-size:11px;color:var(--ui-accent);padding:4px 0;cursor:pointer}.tc-workbench .product-knowledge-reader>header>span{display:none}.app-shell.sw-workspace.tc-workbench .tw-home .desk-home-grid{grid-template-columns:1fr}.tc-workbench .product-view-bar{gap:4px}.tc-workbench .product-save-view{margin-left:0}.tc-workbench .product-knowledge-total{margin-left:0}}
+-@media(max-width:520px){.tc-workbench :is(.product-dossier-toolbar,.product-knowledge-toolbar) .input-search{max-width:none;flex-basis:100%}.tc-workbench .product-dossier-toolbar select{max-width:100%;flex:1;min-width:140px}.tc-workbench .product-columns>div{left:0;right:auto}.tc-workbench .product-save-form{align-items:center}.tc-workbench .product-save-form label{width:100%}.tc-workbench .product-save-form input{max-width:none}.tc-workbench .product-knowledge-mobile-filters select{max-width:calc(50% - 5px)}.app-shell.sw-workspace.tc-workbench .product-home-summary{gap:8px}.tc-workbench .product-home-summary>button{padding:14px 12px}.tc-workbench .product-home-summary>button>span{font-size:11px;line-height:1.5}.tc-workbench .product-home-summary small{display:none}.tc-workbench .product-home-summary strong{font-size:22px}}
++@media(max-width:520px){.tc-workbench .product-knowledge-toolbar .input-search{max-width:none;flex-basis:100%}.tc-workbench .product-columns>div{left:0;right:auto}.tc-workbench .product-save-form{align-items:center}.tc-workbench .product-save-form label{width:100%}.tc-workbench .product-save-form input{max-width:none}.tc-workbench .product-knowledge-mobile-filters select{max-width:calc(50% - 5px)}.app-shell.sw-workspace.tc-workbench .product-home-summary{gap:8px}.tc-workbench .product-home-summary>button{padding:14px 12px}.tc-workbench .product-home-summary>button>span{font-size:11px;line-height:1.5}.tc-workbench .product-home-summary small{display:none}.tc-workbench .product-home-summary strong{font-size:22px}}
+ /* Compact home work area; HomeSearch and voice controls deliberately retain their styles. */
+ .app-shell.sw-workspace.tc-workbench .product-home-summary{display:flex;gap:28px;flex-wrap:wrap;margin:28px 0 18px}
+ .tc-workbench .product-home-summary>button{display:flex;align-items:center;gap:10px;padding:8px 0;background:none;border-radius:0}
+diff --git a/src/rollback-model-description.ts b/src/rollback-model-description.ts
+new file mode 100644
+--- /dev/null
++++ b/src/rollback-model-description.ts
+@@ -0,0 +1,13 @@
++import {gemmaModel} from '../shared/workers-ai-models.mjs';
++
++type Model = {id: string; label: string};
++type Selection = {model?: string; models?: Model[]};
++
++export function describeRollbackModel(ai: Selection | undefined) {
++ const models = Array.isArray(ai?.models) ? ai.models : [];
++ const matching = models.filter(option => option?.id === ai?.model);
++ const configured = matching.length === 1 && typeof matching[0]?.label === 'string' && matching[0].label.trim() ? matching[0] : null;
++ if(!configured)return {button:'Modèle', checked:null, detail:null};
++ if(models.length===1 && configured.id===gemmaModel.id)return {button:'Base',checked:'Base',detail:configured.label};
++ return {button:configured.label,checked:configured.label,detail:null};
++}
+diff --git a/src/workbench-panels.css b/src/workbench-panels.css
+--- a/src/workbench-panels.css
++++ b/src/workbench-panels.css
+@@ -9,3 +9,14 @@
+ .app-shell.sw-workspace.tc-workbench .sidebar{display:flex;flex-direction:column;height:100dvh;overflow-y:auto}.app-shell.sw-workspace.tc-workbench .sidebar nav{flex:0 0 auto}.app-shell.sw-workspace.tc-workbench .sidebar-lower{margin-top:auto;flex-shrink:0;padding-top:24px}.app-shell.sw-workspace.tc-workbench .sidebar .product-icon{background:none!important;color:inherit!important;width:18px;height:22px;border-radius:0}.app-shell.sw-workspace.tc-workbench[data-theme=dark] .sidebar .nav-item,.app-shell.sw-workspace.tc-workbench[data-theme=dark] .sidebar .workspace-help{color:#e9edee}.app-shell.sw-workspace.tc-workbench .sidebar :is(.nav-item,.workspace-help)>svg{color:currentColor!important}.app-shell.sw-workspace.tc-workbench .sidebar .nav-item.active{color:var(--ui-text);font-weight:500}.app-shell.sw-workspace.tc-workbench .workspace-icon-picker{background:transparent;border:0}.workspace-uploaded-logo{object-fit:contain;flex:none;border-radius:4px}.workspace-logo-upload{display:grid;gap:12px;margin-top:24px;font-size:14px;color:var(--ui-text)}.workspace-logo-upload input{font:inherit;font-size:12px;padding:12px;border:1px solid var(--ui-border);border-radius:8px;width:100%}
+ .app-shell.sw-workspace.tc-workbench .sidebar .product-icon,.app-shell.sw-workspace.tc-workbench .sidebar .nav-item>svg,.app-shell.sw-workspace.tc-workbench .sidebar .workspace-help>svg{color:var(--ui-text)!important}.app-shell.sw-workspace.tc-workbench .workspace-icon{background:transparent}
+ .app-shell.sw-workspace.tc-workbench .sidebar-lower{margin-top:auto!important}
++
++/* The same chat session stays mounted in either presentation. The fixed pane
++   spends its available height on the conversation, not on a second toolbar. */
++.workspace-side-chat .workspace-chat-dock-actions{display:flex;align-items:center;gap:6px}
++.workspace-side-chat .workspace-chat-dock-actions button{display:inline-grid;place-items:center;min-width:34px;min-height:34px;border-radius:7px;color:var(--ui-text)}
++.workspace-side-chat .workspace-chat-dock-actions button:is(:hover,:focus-visible){background:var(--ui-quiet)}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant{display:flex;flex-direction:column;min-width:0;height:calc(100% - 67px)}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-layout{flex:1;min-height:0;height:auto}
++.workspace-docked-history{display:flex;align-items:center;gap:8px;min-width:0;padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid var(--ui-rule);color:var(--ui-muted);font-size:.82rem}
++.workspace-docked-history>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
++.workspace-docked-history button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
+diff --git a/tests/chat-center-shell.browser.mjs b/tests/chat-center-shell.browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/chat-center-shell.browser.mjs
+@@ -0,0 +1,82 @@
++import assert from 'node:assert/strict';
++import {chromium} from 'playwright';
++import {createServer} from 'vite';
++import react from '@vitejs/plugin-react';
++const server=await createServer({configFile:false,envFile:false,cacheDir:'qa/vite-cache',plugins:[react(),{
++  name:'qa-workspace',configureServer(server){
++    server.middlewares.use((request,_response,next)=>{
++      if(request.url?.startsWith('/demo/'))request.url='/workspace.html';
++      next();
++    });
++  },
++}],server:{host:'127.0.0.1',port:0,watch:{ignored:['**/qa/**','**/tmp/**']}},optimizeDeps:{entries:['workspace.html']}});
++await server.listen();
++const origin='http://127.0.0.1:'+server.httpServer.address().port;
++const browser=await chromium.launch({headless:true,ignoreDefaultArgs:['--disable-dev-shm-usage'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
++const report=[];
++try{
++ for(const width of [1440,768,390]){
++  const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
++  const page=await context.newPage();
++  const external=[],errors=[];
++  page.on('pageerror',error=>errors.push(error.message));
++  await context.route('**/*',route=>{
++   if(route.request().url().startsWith(origin+'/'))return route.continue();
++   external.push(route.request().url());
++   return route.abort();
++  });
++  await context.addInitScript(()=>{
++   sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
++   localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
++   localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done');
++  });
++  try{
++   await page.goto(origin+'/demo/',{waitUntil:'domcontentloaded'});
++   const bar=page.locator('.topbar');
++   await bar.waitFor();
++   assert.equal(await bar.getByRole('button',{name:'Rechercher dans votre cabinet'}).count(),0);
++   assert.doesNotMatch(await bar.locator('.breadcrumbs').innerText(),/Cabinet Horizon/);
++   await page.evaluate(()=>window.addEventListener('keydown',event=>{if(event.key==='k'&&(event.ctrlKey||event.metaKey))window.qaKeyPrevented=event.defaultPrevented}));
++   for(const keys of ['Control+k','Meta+k']){
++     await page.keyboard.press(keys);
++     assert.equal(await page.evaluate(()=>window.qaKeyPrevented),false);
++     assert.equal(await page.locator('dialog[open]').count(),0);
++   }
++   async function nav(name){
++     const mobile=page.getByRole('button',{name:'Ouvrir la navigation',exact:true});
++     if(await mobile.isVisible())await mobile.click();
++     await page.locator('#workspace-sidebar').getByRole('button',{name,exact:true}).click();
++   }
++   await nav('Dossiers clients');
++   const search=page.getByRole('searchbox',{name:'Rechercher un dossier'});
++   await search.waitFor();
++   await search.fill('Atelier');
++   assert.match(await page.locator('.product-dossiers').innerText(),/Atelier Lumière/i);
++   await search.fill('ne-correspond-a-rien-qa');
++   assert.doesNotMatch(await page.locator('.product-dossiers').innerText(),/Atelier Lumière/i);
++   await search.fill('');
++   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
++   await nav('Chat');
++   const chat=page.getByRole('region',{name:'Conversation',exact:true});
++   await chat.waitFor();
++   const draft='Quels points reprendre dans ce dossier fictif ?';
++   await chat.locator('textarea').fill(draft);
++   if(process.env.CHECK_DOCK==='1'){
++     await nav('Dossiers clients');
++     const side=page.getByRole('complementary',{name:'Chat latéral'});
++     if(width>=1200)await side.waitFor();
++     else if(!await side.isVisible())await page.getByRole('button',{name:'Ouvrir le chat latéral'}).click();
++     await side.waitFor();
++     assert.equal(await side.locator('textarea').inputValue(),draft);
++     await side.getByRole('button',{name:'Fermer le chat latéral'}).click();
++     await side.waitFor({state:'hidden'});
++     await nav('Chat');
++     assert.equal(await chat.locator('textarea').inputValue(),draft);
++   }
++   assert.deepEqual(errors,[]);
++   assert.equal(external.filter(url=>/\/api\/|\/functions\/v1\//.test(url)).length,0);
++   report.push({width,header:true,search:true,chat:true,dock:process.env.CHECK_DOCK==='1',apiCalls:0});
++  }finally{await context.close();}
++ }
++ console.log(JSON.stringify(report));
++}finally{await browser.close();await server.close();}
+diff --git a/tests/chat-dock.browser.mjs b/tests/chat-dock.browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/chat-dock.browser.mjs
+@@ -0,0 +1,134 @@
++import assert from 'node:assert/strict';
++import {chromium} from 'playwright';
++import react from '@vitejs/plugin-react';
++import {createServer} from 'vite';
++
++const server=await createServer({configFile:false,envFile:false,cacheDir:'.chat-dock-vite-cache',plugins:[react(),{
++ name:'demo-entry',configureServer(vite){vite.middlewares.use((request,_response,next)=>{
++  if(request.url?.match(/^\/demo\/?(?:\?|$)/))request.url='/workspace.html';
++  next();
++ })},
++}],server:{host:'127.0.0.1',port:0},optimizeDeps:{entries:['workspace.html']}});
++await server.listen();
++const base='http://127.0.0.1:'+server.httpServer.address().port;
++const browser=await chromium.launch({headless:true,ignoreDefaultArgs:['--disable-dev-shm-usage'],args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'],
++ ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});
++try{
++ for(const width of [1440,390]){
++  const context=await browser.newContext({viewport:{width,height:900}});
++  try{
++   const page=await context.newPage();
++   const errors=[];
++   page.on('pageerror',error=>errors.push(error.message));
++   const initialThread=(id,scope,title,answer)=>({id,scope,title,turns:[
++    {kind:'context',id:'turn-'+id,text:'Question '+title,answer,engine:'workspace',references:[],context:[],created:'2026-12-17T08:00:00Z'},
++   ]});
++   await context.addInitScript(threads=>localStorage.setItem('tacivora:chat-history:v1:'+JSON.stringify(['demo-conseil','user-lea']),JSON.stringify(threads)),[
++    initialThread('chat-101','client-atelier','Historique Atelier','Réponse Atelier fictive'),
++    initialThread('chat-102','client-maison','Historique Maison','Réponse Maison fictive'),
++   ]);
++   await context.addInitScript(()=>{
++    sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
++    localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
++    localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done');
++    const capture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
++    window.testChatTracks=[];
++    navigator.mediaDevices.getUserMedia=async constraints=>{
++     const stream=await capture(constraints);
++     window.testChatTracks.push(...stream.getAudioTracks());
++     return stream;
++    };
++   });
++   let releaseReply;
++   let voicePosts=0;
++   let modelRequests=0;
++   await page.route('**/*',async route=>{
++    const url=new URL(route.request().url());
++    if(url.origin!==base)return route.abort();
++    if(url.pathname==='/api/public/demo-transcribe'){
++     voicePosts++;
++     return route.fulfill({status:500,json:{error:'Unexpected transcription'}});
++    }
++    if(url.pathname!=='/api/public/demo-ontology-chat')return route.continue();
++    modelRequests++;
++    const input=route.request().postDataJSON();
++    assert.equal(input.scope,'client-maison');
++    assert.match(input.history[0].text,/Historique Maison/);
++    await new Promise(resolve=>{releaseReply=resolve});
++    await route.fulfill({json:{engine:'ai',runId:'synthetic-run',answer:'Réponse fictive encore disponible',
++      questions:[],actions:[],references:[]}});
++   });
++   const nav=page.getByRole('navigation',{name:'Navigation principale'});
++   async function navigate(name){
++    if(width<900)await page.getByRole('button',{name:'Ouvrir la navigation',exact:true}).click();
++    await nav.getByRole('button',{name,exact:true}).click();
++   }
++   await page.goto(base+'/demo/',{waitUntil:'domcontentloaded'});
++   await page.locator('.topbar').waitFor();
++   await navigate('Chat');
++   const assistant=page.locator('.dossier-assistant');
++   const input=assistant.locator('textarea').first();
++   if(width<900)await assistant.getByRole('button',{name:'Historique',exact:true}).click();
++   await page.locator('.chat-history-row[title="Historique Maison"]:visible').click();
++   await assistant.getByText('Réponse Maison fictive',{exact:true}).waitFor();
++   const scope=assistant.getByRole('button',{name:/^Périmètre du chat : Maison/});
++   await scope.waitFor();
++   // Verify the exact mounted composer persists across navigation, including draft text.
++   await input.evaluate(node=>node.dataset.testDockInstance='original');
++   await input.fill('Choix du prochain contrôle');
++   await navigate('Dossiers clients');
++   const side=page.getByRole('complementary',{name:'Chat latéral'});
++   if(width>=1200){
++    await side.waitFor();
++    assert(await side.getByRole('button',{name:'Historique',exact:true}).isVisible());
++    assert(await side.getByText('Réponse Maison fictive',{exact:true}).isVisible());
++    const rect=await side.boundingBox();
++    assert(rect.x>width*.65);
++    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
++    await side.getByRole('button',{name:'Ouvrir le chat en plein écran'}).click();
++   }else{
++    assert.equal(await side.count(),0,'mobile must not open over selected content on navigation');
++    await navigate('Chat');
++   }
++   assert.equal(await input.getAttribute('data-test-dock-instance'),'original');
++   assert.equal(await input.inputValue(),'Choix du prochain contrôle');
++   assert(await scope.isVisible());
++   await assistant.getByRole('button',{name:'Envoyer la question',exact:true}).click();
++   await assistant.locator('.exchange[data-pending]').waitFor();
++   for(let i=0;!releaseReply&&i<100;i++)await page.waitForTimeout(10);
++   assert.equal(modelRequests,1);
++   await navigate('Accueil');
++   if(width>=1200)assert(await side.locator('.exchange[data-pending]').isVisible());
++   else assert.equal(await side.count(),0);
++   releaseReply();
++   if(width<1200)await navigate('Chat');
++   await assistant.getByText('Réponse fictive encore disponible',{exact:true}).waitFor();
++   assert(await assistant.getByText('Réponse Maison fictive',{exact:true}).isVisible());
++   assert.equal(modelRequests,1,'navigation must not restart the model request');
++   if(width>=1200){
++    await side.getByRole('button',{name:'Historique',exact:true}).click();
++    await page.getByRole('dialog',{name:'Historique des chats',exact:true}).locator('.chat-history-row[title="Historique Atelier"]').click();
++    await side.getByText('Réponse Atelier fictive',{exact:true}).waitFor();
++    await side.getByRole('button',{name:'Dicter une question',exact:true}).click();
++    await side.getByRole('button',{name:'Arrêter l’enregistrement',exact:true}).waitFor();
++    assert(await page.evaluate(()=>window.testChatTracks.some(track=>track.readyState==='live')));
++    await side.getByRole('button',{name:'Fermer le chat latéral'}).click();
++    await page.waitForFunction(()=>window.testChatTracks.every(track=>track.readyState==='ended'));
++    assert.equal(await side.count(),0);
++    await navigate('Chat');
++    await assistant.getByText('Réponse Atelier fictive',{exact:true}).waitFor();
++   }else{
++    await assistant.getByRole('button',{name:'Dicter une question',exact:true}).click();
++    await assistant.getByRole('button',{name:'Arrêter l’enregistrement',exact:true}).waitFor();
++    assert(await page.evaluate(()=>window.testChatTracks.some(track=>track.readyState==='live')));
++    await navigate('Dossiers clients');
++    await page.waitForFunction(()=>window.testChatTracks.every(track=>track.readyState==='ended'));
++    await navigate('Chat');
++    await input.waitFor();
++   }
++   assert.equal(voicePosts,0);
++   assert.deepEqual(errors,[]);
++   console.log('Chat docking and state continuity verified:',width);
++  }finally{await context.close()}
++ }
++}finally{await browser.close();await server.close()}
+diff --git a/tests/rollback-model-description.test.mjs b/tests/rollback-model-description.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/rollback-model-description.test.mjs
+@@ -0,0 +1,23 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {gemmaModel} from '../shared/workers-ai-models.mjs';
++import {describeRollbackModel} from '../src/rollback-model-description.ts';
++
++test('single configured exact Gemma is Base; unrelated configuration is correctly named',()=>{
++ const other={id:'google/gemini-3.5-flash',label:'Gemini 3.5 Flash'};
++ assert.deepEqual(describeRollbackModel({model:gemmaModel.id,models:[gemmaModel]}),
++  {button:'Base',checked:'Base',detail:'Gemma 4 de Google'});
++ assert.deepEqual(describeRollbackModel({model:other.id,models:[other]}),
++  {button:other.label,checked:other.label,detail:null});
++ assert.deepEqual(describeRollbackModel({model:gemmaModel.id,models:[gemmaModel,other]}),
++  {button:gemmaModel.label,checked:gemmaModel.label,detail:null});
++ assert.equal(describeRollbackModel({model:other.id,models:[{...other,label:'Gemma 4 de Google'}]}).button,
++  'Gemma 4 de Google','a label alone does not establish Base');
++});
++
++test('missing, conflicting or mismatched settings never claim a configured model',()=>{
++ for(const value of [undefined,{}, {model:'unknown',models:[gemmaModel]}, {model:gemmaModel.id,models:[gemmaModel,gemmaModel]},
++   {model:gemmaModel.id,models:[{...gemmaModel,label:''}]}]) {
++  assert.deepEqual(describeRollbackModel(value),{button:'Modèle',checked:null,detail:null});
++ }
++});
