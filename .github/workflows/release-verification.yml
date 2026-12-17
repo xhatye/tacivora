@@ -61,8 +61,8 @@ jobs:
           TACIVORA_RESUMPTION_AI_PROFILE=opt-in npm run build:supabase
           sha256sum --strict -c ops/release/guided-chat/opt-in.sha256
           node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs tests/ontology-demo-timeout.test.mjs tests/ontology-demo-quick-help.test.mjs tests/documented-brief.contract.test.mjs tests/ontology-demo-compound.test.mjs tests/ontology-demo-scoped-campaign.test.mjs tests/conversation-handover.test.mjs tests/vat-period-review.contract.test.mjs tests/custom-conversation-handover.test.mjs tests/guided-handover-actions.test.mjs tests/guided-handover-route.test.mjs tests/chat-attachment-preview.test.mjs
-      - name: Rebuild the workspace and verify pinned inputs and output
-        run: bash ops/release/guided-question-entry/rebuild.sh "$RUNNER_TEMP/tacivora-guided-question-entry"
+      - name: Rebuild home chat and connector UI from pinned inputs
+        run: bash ops/release/home-chat-connectors/rebuild.sh "$RUNNER_TEMP/tacivora-home-chat-connectors"
       - name: Rebuild active pricing and information pages from source
         run: |
           node --test ops/release/pricing/pricing.test.mjs
