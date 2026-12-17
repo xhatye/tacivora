@@ -29,3 +29,12 @@ sessions ne peuvent ni proposer ni confirmer une suppression sans la
 capacité de prévisualisation explicite. Le retour arrière du serveur est
 distinct du retour arrière de l’interface. Ces changements ne doivent ni
 réutiliser des données de clients pour les tests, ni modifier les plans Stripe.
+
+Après activation du nouveau serveur, restaurer immédiatement le **lecteur
+compatible tiré de ce même serveur**, pas un ancien binaire qui ignorerait le
+nouveau signal. Dans une copie dédiée du commit publié : appliquer
+`git apply ops/release/chat-center/edge-reader-rollback.patch`, exécuter
+`TACIVORA_RESUMPTION_AI_PROFILE=opt-in npm run build:supabase`, puis contrôler
+`sha256sum --strict -c ops/release/chat-center/edge-reader-opt-in.sha256`. Cette
+version bloque les suppressions d’échéance en attente, sans désactiver le brief
+ni modifier les données.

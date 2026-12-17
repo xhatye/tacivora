@@ -17,14 +17,14 @@
   "namespace": "assets/tacivora-workspace-20261217-chat-center",
   "newAssetsOnly": [
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/AccountApp-On4jlik2.css",
-      "bytes": 652032,
-      "sha256": "39a584c4beb19d6bbd5ae5ce83101c4a23980447ee5f1b736f4a08de667e91ad"
+      "path": "assets/tacivora-workspace-20261217-chat-center/AccountApp-DIpswry2.js",
+      "bytes": 940406,
+      "sha256": "6ad4c41a47f41080c39fb32592e1d49bf5c2af53432edcf813b595d6e55887b8"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/AccountApp-vwAANeaF.js",
-      "bytes": 940406,
-      "sha256": "840fc0d1e38a18b5d6266c3be928d1a5c7d88df5fd6abb7af5833b471beb7f02"
+      "path": "assets/tacivora-workspace-20261217-chat-center/AccountApp-DeIgFvUv.css",
+      "bytes": 652693,
+      "sha256": "c5294080462372633df38ed9f9da0dfe48361ed82a70f2afa9afa6c46ed02815"
     },
     {
       "path": "assets/tacivora-workspace-20261217-chat-center/CabinetOnboarding-Bx6iUdoI.css",
@@ -32,14 +32,14 @@
       "sha256": "a5fe2dc1111edc28db83f0b8971c5bb839531e8d51f1373949fee8b1d834d872"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/CabinetOnboarding-Dv-9lf5m.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/CabinetOnboarding-CnHpKJN7.js",
       "bytes": 19981,
-      "sha256": "86a838a9d7864bc85b91d81fa5b422e8bca8c36b9be1e8785368087dfd03860a"
+      "sha256": "39bd6d960f1e2a60cdc3f65abcac1537b5e95de0e314c76b07435c6c0b6216c3"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/CardRichEditor-D-HNqomU.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/CardRichEditor-U9gIUxLw.js",
       "bytes": 409853,
-      "sha256": "d21dd1b01defe8e69d1ffbfee1688465aa0139b52c23369951b7b19bc8468a95"
+      "sha256": "9c9ff4e3569f67cda93c66812a127961f492d9b9e7fe1c56555129a3ca5e540c"
     },
     {
       "path": "assets/tacivora-workspace-20261217-chat-center/DossierRelations-BLeogZFM.css",
@@ -47,34 +47,34 @@
       "sha256": "d91479d464e7d01347e3a1f700671b0303640a81fe9c4f1349095dfa30f79291"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/DossierRelations-O-tXlYFo.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/DossierRelations-Bl0R8MnM.js",
       "bytes": 238218,
-      "sha256": "e9b443a5b919b0149b461dda9703a8b42dc3b3fe035cee51d45f4b03af85221c"
+      "sha256": "7bb3cdb825ae8279ea1f8c6e5b50fef6b9350cd27f115f6f58ba0d155e8b0865"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/PassageBoard-DDyGEc8v.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/PassageBoard-CvYFzSMC.js",
       "bytes": 41189,
-      "sha256": "9f8951b2de994d575ea5fe97ef7b822b901f4c6eb5a579d65a624cccb75cad7a"
+      "sha256": "6eb57bf04f6f7a564b909a40fdccea41148fbeea08c05156f00fd4f13dbe706c"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/VatPortfolioImport-CP_uJK8v.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/VatPortfolioImport-DcU6BNzF.js",
       "bytes": 7897,
-      "sha256": "4e491d69f623fd0a2a8a9e202b12c7aa7eeae59c3697d5f3a037831eff70a68b"
+      "sha256": "e07a9b6fbc7c70451512731a11c7d9dd17a649c5f025eaec11c2e638045d5c8a"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/demo-B9FxjauF.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/demo-Dk889ImM.js",
       "bytes": 142253,
-      "sha256": "f53eb7d1a8b3e43f286ebde1e93fde8f99d224b822440ee6cecb1849e2239186"
+      "sha256": "f8a1bee161d1aff0409e981c95eb990589592aecbd2d781fc33ef72c51ecb70c"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/index-BdnFKT0h.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/index-Bv-ox65T.js",
       "bytes": 434837,
-      "sha256": "65923b31bbc15630dc050e0bc3c9335063117ffde313fab1796b7f7061c7372e"
+      "sha256": "2113de099e80b0f0178799101473ae7c13cd072ee0436964d1c748d72dba18ab"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/mammoth.browser-CLbbjlyM.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/mammoth.browser-L7AGrutS.js",
       "bytes": 499492,
-      "sha256": "fd9b47e5a859126e26b6341c29a74048fb4a54c47391d0b6dbe957f165a53958"
+      "sha256": "758a8ca765e9e0920a395b2869e510a27dcb4a8eab7d6f1db14d2b3960f088e6"
     },
     {
       "path": "assets/tacivora-workspace-20261217-chat-center/pdf-DCmDpgUS.js",
@@ -102,19 +102,19 @@
       "sha256": "b82dd44b46a236f2223eb749adc33151b65f1bea7b0cac49970da532280c67e3"
     },
     {
-      "path": "assets/tacivora-workspace-20261217-chat-center/with-selector-Cn_i5BFg.js",
+      "path": "assets/tacivora-workspace-20261217-chat-center/with-selector-BSUdYUUX.js",
       "bytes": 1834,
-      "sha256": "7eb5556ba257dc4a4c89e672e00dd34b15f6a48977bd73ee1d608fbc5266bbca"
+      "sha256": "b120633c8eb12b9701a202d0202dd937d6cd87035fcd83fe2c7ebeda738dba98"
+    },
+    {
+      "path": "assets/tacivora-workspace-20261217-chat-center/workspace-Behr44X7.js",
+      "bytes": 203401,
+      "sha256": "7cd5c52c17bebb765a359d4e9272ff8c21f4071251f6cc1205f371ea0b4f2a20"
     },
     {
       "path": "assets/tacivora-workspace-20261217-chat-center/workspace-BhaBWCiM.css",
       "bytes": 88184,
       "sha256": "9dd9959f726c9f17eda37841f16cb267f0aef57464c6e853a126ede9be4402d7"
-    },
-    {
-      "path": "assets/tacivora-workspace-20261217-chat-center/workspace-_gi4OgdZ.js",
-      "bytes": 203401,
-      "sha256": "3fcac0ba97ee13fa5a5b7d53cf15354ba3df86c97330e44643bdeea9c34b4452"
     },
     {
       "path": "assets/tacivora-workspace-20261217-chat-center/xlsx-YQ4lDkt_.js",
@@ -127,10 +127,10 @@
     "css": "/assets/workspace-BlOsZQyI.css"
   },
   "next": {
-    "entry": "/assets/tacivora-workspace-20261217-chat-center/workspace-_gi4OgdZ.js",
+    "entry": "/assets/tacivora-workspace-20261217-chat-center/workspace-Behr44X7.js",
     "css": "/assets/tacivora-workspace-20261217-chat-center/workspace-BhaBWCiM.css"
   },
-  "previewShellSHA256": "43dfa13c0083aa03c30b01b3f6293a9fa3ea8b0d04fb95b037bc6aac5e9b9f38",
+  "previewShellSHA256": "096bec14a7731ab558d9a121b27bcb1e68ef057327f86073bc47569d00f3b8b9",
   "liveCalls": 0,
   "guide": "Transport must include the verified workspace HTML plus every new or replaced asset key."
 }
