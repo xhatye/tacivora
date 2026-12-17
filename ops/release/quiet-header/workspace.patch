@@ -1,0 +1,302 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -52,7 +52,7 @@
+ import './product-workspace.css';
+ import {WorkspaceAppearance,useWorkspaceAppearance} from "./WorkspaceAppearance";
+ import {lazy,Suspense,useState,useEffect,useLayoutEffect,useCallback,useMemo,useRef,type FormEvent} from 'react';
+-import {ArrowUpRight,House,Repeat2,FolderClosed,BookText,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
++import {ArrowUpRight,House,Repeat2,FolderClosed,LibraryBig,Grid3X3,ShieldCheck,Sparkles,Sparkle,Settings2,Plus,ChevronRight,ChevronDown,CalendarCheck2,Clock3,FileText,Check,CheckCheck,MoreHorizontal,Menu,X,Send,Paperclip,LogOut,CheckCircle2,Link2,LockKeyhole,Users,Activity,SlidersHorizontal,ArrowDownToLine,LoaderCircle,Info,Trash2,ListChecks,AlertCircle,RefreshCw,Target,Map} from 'lucide-react';
+ import {api,loadState,hostedDemo} from './api';
+ import Landing from './Landing';
+ import CloudSettings from './CloudSettings';
+@@ -86,6 +86,7 @@
+   const dockAction=useRef<HTMLButtonElement>(null);
+   const focusMobileDock=useRef(false);
+   const restoreCreateLauncher=useRef(false);
++  const headerCreate=useRef<HTMLDivElement>(null);
+   useEffect(()=>{
+     if(!dockedChat||!focusMobileDock.current)return;
+     focusMobileDock.current=false;
+@@ -239,46 +240,33 @@
+   const selectedClient=view==='clients'?state.clients.find(c=>c.id===clientId):undefined;
+   function openCapturedCard(card:Card){navigate('clients',card.client||undefined,'cards');setSelectedCard(card)}
+   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
+-  function restoreSidebarCreateFocus(){
++  function restoreHeaderCreateFocus(){
+     if(!restoreCreateLauncher.current)return;
+     restoreCreateLauncher.current=false;
+     requestAnimationFrame(()=>{
+       if(document.querySelector('dialog[open]'))return;
++      const target=headerCreate.current?.querySelector<HTMLElement>('summary');
+       const desktop=window.matchMedia('(min-width: 901px)').matches;
+-      const target=desktop&&!sidebarHidden?navPanel.current?.querySelector<HTMLElement>('.sidebar-create summary'):null;
+       (target??(desktop?desktopMenuButton.current:menuButton.current))?.focus({preventScroll:true});
+     });
+   }
+-  function closeCreateModal(){setModal(null);restoreSidebarCreateFocus()}
+-  function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null);restoreSidebarCreateFocus()}
+-  const currentPageLabel=selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet');
+-  const workspaceMode=state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif';
++  function closeCreateModal(){setModal(null);restoreHeaderCreateFocus()}
++  function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null);restoreHeaderCreateFocus()}
++  const currentSection=NAV_ITEMS.find(item=>item.key===view);
++  const CurrentPageIcon=currentSection?.icon??(view==='profile'?Users:Settings2);
++  const currentPageLabel=selectedClient?.name||currentSection?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet');
++  const workspaceMode=state.demo?'Démo':state.realDataAllowed?null:'Essai fictif';
+   function fromSidebar(action:()=>void){setMobileNav(false);action()}
+-  function createFromSidebar(action:()=>void,opensModal=true){
++  function createFromHeader(action:()=>void,opensModal=true){
+     restoreCreateLauncher.current=opensModal;
+-    fromSidebar(action);
++    action();
+   }
+   const noteClient=dictationEntry?(state.clients.find(c=>c.id==='client-atelier')||state.clients[0]):selectedClient;
+   return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-conversation-frame="" data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
+     {mobileNav&&<button className="sidebar-scrim" tabIndex={-1} aria-label="Fermer la navigation" onClick={()=>setMobileNav(false)}/>}
+-    <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')} onKeyDownCapture={event=>{
+-      if(event.key!=='Escape'||!(event.target instanceof Element))return;
+-      const details=event.target.closest<HTMLDetailsElement>('.sw-create[open]');
+-      if(!details)return;
+-      event.preventDefault();event.stopPropagation();details.open=false;
+-      details.querySelector('summary')?.focus();
+-    }}>
++    <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')}>
+       <button ref={closeNavButton} className="icon-button sidebar-close" onClick={()=>setMobileNav(false)} aria-label="Fermer le menu"><X size={16}/></button>
+-      <a href="#dashboard" className="brand-link" onClick={e=>{e.preventDefault();navigate('dashboard')}} aria-label="Tacivora, accueil"><Brand/></a>
+       <div className="workspace-switch"><span className="workspace-icon"><WorkspaceIcon initials={state.tenant.name[0]?.toUpperCase()}/></span><div><strong>{state.tenant.name}</strong><span>{state.demo?<a className="demo-pricing" href="/tarifs#offres">Voir les offres</a>:'Espace du cabinet'}</span></div><LockKeyhole size={16}/></div>
+-      <div className="sidebar-workspace-mode"><span className="demo-chip"><i aria-hidden="true"/>{workspaceMode}</span></div>
+-      {canWrite(state.user)&&<div className="sidebar-create">
+-        <WorkspaceCreateMenu canManage={canValidate(state.user)}
+-          onNote={()=>createFromSidebar(openNote,Boolean(state.clients.length||canValidate(state.user)))}
+-          onDossier={()=>createFromSidebar(()=>setModal('client'))}
+-          onCampaign={()=>createFromSidebar(()=>setModal('campaign'))}
+-          onImport={()=>navigate('imports')}/>
+-      </div>}
+       <nav aria-label="Navigation principale">
+         {[{label:'Pilotage',items:NAV_ITEMS.filter(i=>['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))},{label:'Dossiers et consignes',items:NAV_ITEMS.filter(i=>!['dashboard','campaigns','vat','assistant','matrix'].includes(i.key))}].map(group=>
+           <div className="desk-nav-group" key={group.label}>
+@@ -292,7 +280,7 @@
+           </div>)}
+       </nav>
+       <div className="workspace-glyph-region"><WorkspaceGlyphs className="workspace-glyph-fill"/></div>
+-      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div><button className="nav-item" onClick={()=>fromSidebar(()=>setTourRequest(n=>n+1))}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button><a className="workspace-help" href="/aide"><BookText size={18} strokeWidth={1.65} aria-hidden="true"/><span>Guide de passation</span></a>
++      <div className="sidebar-lower"><div className="tw-scope"><span>VOTRE PÉRIMÈTRE</span><strong>{state.clients.length} dossiers accessibles</strong><small>{state.demo?'Données de démonstration':'Accès contrôlés par le serveur'}</small></div><button className="nav-item" onClick={()=>fromSidebar(()=>setTourRequest(n=>n+1))}><Map size={18} strokeWidth={1.65} aria-hidden="true"/><span>Visite guidée</span></button>
+       <button className={'nav-item'+(view==='settings'?' active':'')} onClick={()=>navigate('settings')} aria-current={view==='settings'?'page':undefined}><Settings2 size={18} strokeWidth={1.65} aria-hidden="true"/><span>Paramètres du cabinet</span></button>
+       <div className="sidebar-workspace-actions" role="group" aria-label="Actions de l’espace">
+         {view!=='assistant'&&<button type="button" ref={dockAction} className="icon-button sidebar-chat-action"
+@@ -312,8 +300,26 @@
+           aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20} aria-hidden="true"/></button>
+         <button type="button" ref={desktopMenuButton} className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar"
+           aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'}
+-          title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16} aria-hidden="true"/><span>Menu</span></button>
+-        <strong title={currentPageLabel}>{currentPageLabel}</strong>
++          title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={18} aria-hidden="true"/></button>
++        <span className="workspace-page-label"><CurrentPageIcon size={16} strokeWidth={1.7} aria-hidden="true"/><strong title={currentPageLabel}>{currentPageLabel}</strong></span>
++        {canWrite(state.user)&&<div className="topbar-create" ref={headerCreate} onBlur={event=>{
++          if(!(event.relatedTarget instanceof Node)||event.currentTarget.contains(event.relatedTarget))return;
++          const details=event.currentTarget.querySelector<HTMLDetailsElement>('.sw-create[open]');
++          if(details)details.open=false;
++        }} onKeyDownCapture={event=>{
++          if(event.key!=='Escape')return;
++          const details=event.currentTarget.querySelector<HTMLDetailsElement>('.sw-create[open]');
++          if(!details)return;
++          event.preventDefault();event.stopPropagation();details.open=false;
++          details.querySelector('summary')?.focus({preventScroll:true});
++        }}>
++          <WorkspaceCreateMenu canManage={canValidate(state.user)}
++            onNote={()=>createFromHeader(openNote,Boolean(state.clients.length||canValidate(state.user)))}
++            onDossier={()=>createFromHeader(()=>setModal('client'))}
++            onCampaign={()=>createFromHeader(()=>setModal('campaign'))}
++            onImport={()=>navigate('imports')}/>
++        </div>}
++        {workspaceMode&&<span className="workspace-context-label" title="Données fictives">{workspaceMode}</span>}
+       </div></div>
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+--- a/src/workbench-panels.css
++++ b/src/workbench-panels.css
+@@ -126,3 +126,85 @@
+   }
+   .app-shell.sw-workspace.tc-workbench>.sidebar .brand-link {margin-right:48px;}
+ }
++
++/* R8: one compact command row on the workspace surface, not a second panel. */
++.app-shell.sw-workspace.tc-workbench .workspace-main>.topbar.workspace-section-bar {
++  --workspace-heading-gutter:clamp(10px,2vw,24px);
++  --workspace-heading-height:50px;
++  min-height:var(--workspace-heading-height);height:auto;
++  padding:3px var(--workspace-heading-gutter);
++  /* Published-neutral theme supplies an important topbar fill. */
++  background-color:transparent!important;border:0;box-shadow:none;
++  -webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs {
++  gap:clamp(4px,1vw,10px);position:static;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>:is(.menu-toggle,.desktop-sidebar-toggle) {
++  flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;
++  margin:0;padding:0;justify-content:center;align-items:center;
++  border:1px solid transparent;border-radius:8px;
++  background:transparent;color:var(--ui-text);
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>:is(.menu-toggle,.desktop-sidebar-toggle):hover {
++  background:var(--ui-hover);
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>.workspace-page-label {
++  display:flex;flex:0 1 auto;min-width:0;align-items:center;gap:6px;
++  margin:0;padding:0;border:0;color:var(--ui-text);
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .workspace-page-label>svg {
++  display:block;flex:none;width:16px;height:16px;color:var(--ui-secondary);
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .workspace-page-label>strong {
++  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar :is(.topbar-create,.topbar-create .sw-create) {
++  position:static;flex:none;min-width:0;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create>summary {
++  box-sizing:border-box;min-inline-size:44px;min-block-size:44px;
++  gap:4px;padding:0 7px;border:1px solid transparent;border-radius:8px;
++  background:transparent;color:var(--ui-secondary);font-size:12px;font-weight:550;white-space:nowrap;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create>summary>svg {
++  display:block;flex:none;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create>summary:is(:hover,[aria-expanded=true]),
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create[open]>summary {
++  background:var(--ui-hover);color:var(--ui-text);
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .breadcrumbs>.workspace-context-label {
++  display:block;flex:none;margin-inline-start:auto;padding:0;border:0;
++  color:var(--ui-muted);font-size:11px;white-space:nowrap;
++}
++/* Anchor to the command row, not the variable-width title or viewport.
++   Keep the menu inside the outer frame even when its workspace is docked. */
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create-menu {
++  z-index:52;left:auto;right:auto;inset-inline-start:var(--workspace-heading-gutter);
++  top:calc(100% + 3px);width:min(304px,calc(100% - 2 * var(--workspace-heading-gutter)));
++  max-block-size:min(340px,calc(100dvh - var(--workspace-heading-height) - 2 * var(--workspace-frame-gutter,0px) - 12px));
++  padding:8px;overflow:auto;overscroll-behavior:contain;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create-menu>button {
++  min-block-size:44px;white-space:normal;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create-menu>button>svg {flex:none;}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar .topbar-create .sw-create-menu>button span {
++  min-width:0;overflow-wrap:anywhere;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-section-bar :is(.menu-toggle,.desktop-sidebar-toggle,.sw-create>summary,.sw-create-menu>button):focus-visible {
++  outline:2px solid var(--ui-accent);outline-offset:2px;
++}
++@media (max-width:1199px) {
++  /* Here the document can scroll under the sticky row. Match its surface
++     without putting a translucent, blurred reading layer over the text. */
++  .app-shell.sw-workspace.tc-workbench .workspace-main>.topbar.workspace-section-bar {
++    background-color:var(--ui-background)!important;
++  }
++}
++@media (max-width:900px) {
++  .app-shell.sw-workspace.tc-workbench>.sidebar:has(>.sidebar-close)>.workspace-switch {
++    margin-inline-end:44px;
++  }
++}
+--- a/src/WorkspaceSettings.tsx
++++ b/src/WorkspaceSettings.tsx
+@@ -72,6 +72,9 @@
+ function SupportCard(){
+   const subject=encodeURIComponent('Tacivora — signalement d’un problème');
+   const body=encodeURIComponent('Bonjour,\n\nPage concernée :\nÉtapes pour reproduire le problème :\nRésultat obtenu :\nRésultat attendu :\n\n');
+-  return <section className="panel ws-settings-card"><h2><HelpCircle size={20}/> Aide et assistance</h2><p>Décrivez le problème et les étapes qui permettent de le reproduire. Évitez d’inclure des données de dossier.</p>
+-    <div className="ws-support-actions"><a className="button secondary" href={'mailto:'+PUBLIC_CONTACT+'?subject='+subject+'&body='+body}><Bug size={16}/> Signaler un bug</a><a className="text-button" href="/aide" target="_blank" rel="noreferrer">Ouvrir l’aide <ExternalLink size={15}/></a></div></section>;
++  return <section className="panel ws-settings-card"><h2><HelpCircle size={20} aria-hidden="true"/> Aide et assistance</h2><p>Retrouvez les étapes pour préparer ou reprendre une passation. Pour signaler un problème, décrivez les étapes sans inclure de données de dossier.</p>
++    <div className="ws-support-actions">
++      <a className="button secondary" href="/aide" target="_blank" rel="noopener noreferrer" title="S’ouvre dans un nouvel onglet">Guide de passation <ExternalLink size={15} aria-hidden="true"/></a>
++      <a className="text-button" href={'mailto:'+PUBLIC_CONTACT+'?subject='+subject+'&body='+body}><Bug size={16} aria-hidden="true"/> Signaler un bug</a>
++    </div></section>;
+ }
+--- a/tests/sidebar-swap.browser.mjs
++++ b/tests/sidebar-swap.browser.mjs
+@@ -15,7 +15,7 @@
+ const screenshots=process.env.QA_IMAGE_DIR;
+ const report=[];
+ try{
+- for(const [width,height] of [[1440,900],[1280,650],[1000,760],[900,760],[768,820],[390,740],[320,550]]){
++ for(const [width,height] of [[1440,900],[1280,650],[1200,720],[1000,760],[900,760],[768,820],[390,740],[320,550]]){
+   const c=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   try{
+    const p=await c.newPage(),errors=[];
+@@ -55,41 +55,50 @@
+     return root.scrollWidth<=innerWidth+1&&top.scrollWidth<=top.clientWidth+1&&bar.scrollWidth<=bar.clientWidth+1
+       &&Math.abs(frame.right-header.right)<=2;
+    })}
+-   assert.equal(await top.getByRole('button',{name:/Actualiser|Mode sombre|chat latéral|Nouveau/}).count(),0);
+-   await showMenu();
+-   assert(await actions.getByRole('button',{name:'Actualiser les données',exact:true}).isVisible());
+-   const disclosure=side.locator('.sw-create>summary');
++   assert.equal(await top.getByRole('button',{name:/Actualiser|Mode sombre|chat latéral/}).count(),0);
++   assert.equal(await side.locator('a.brand-link,.sidebar-workspace-mode,.sidebar-create,a[href="/aide"]').count(),0);
++   assert(await top.locator('.workspace-page-label > svg[aria-hidden=true]').isVisible());
++   assert.equal(await top.locator('.workspace-context-label').textContent(),'Démo');
++   const trigger=width<=900?menu:top.getByRole('button',{name:'Masquer la navigation',exact:true});
++   assert.equal((await trigger.textContent()).trim(),'','navigation trigger must be icon-only');
++   const disclosure=top.locator('.topbar-create .sw-create>summary');
++   assert(await disclosure.isVisible());
+    await disclosure.focus();
+    await p.keyboard.press('Enter');
+-   assert(await side.getByRole('button',{name:'Une consigne',exact:true}).isVisible());
+-   const menuB=await side.locator('.sw-create-menu').boundingBox(),sideB=await side.boundingBox();
+-   assert(menuB.x>=sideB.x-1&&menuB.x+menuB.width<=sideB.x+sideB.width+1,'creation disclosure must not clip horizontally');
++   const note=top.getByRole('button',{name:'Une consigne',exact:true});
++   assert(await note.isVisible());
++   await p.keyboard.press('Tab');
++   assert(await note.evaluate(e=>document.activeElement===e),'creation options remain keyboard reachable');
++   const menuB=await top.locator('.sw-create-menu').boundingBox();
++   assert(menuB.x>=0&&menuB.x+menuB.width<=width,'creation disclosure must not clip horizontally');
+    await p.keyboard.press('Escape');
+-   assert.equal(await side.locator('.sw-create').getAttribute('open'),null);
++   assert.equal(await top.locator('.sw-create').getAttribute('open'),null);
+    assert(await disclosure.evaluate(q=>q===document.activeElement));
+    if(width<=900){
+-    assert(await side.locator('.sidebar-close').isVisible(),'Escape first closes disclosure, not the sidebar');
++    await showMenu();
++    assert(await actions.getByRole('button',{name:'Actualiser les données',exact:true}).isVisible());
+     await p.keyboard.press('Escape');
+     assert(await menu.evaluate(q=>q===document.activeElement));
+    }else{
+-    await top.getByRole('button',{name:'Masquer la navigation',exact:true}).click();
++    assert(await actions.getByRole('button',{name:'Actualiser les données',exact:true}).isVisible());
++    await trigger.click();
+     assert(!(await actions.isVisible()));
++    assert(await disclosure.isVisible(),'Nouveau must remain available when the rail is hidden');
+     await top.getByRole('button',{name:'Afficher la navigation',exact:true}).click();
+     assert(await actions.isVisible());
+    }
+    if([1440,900,390].includes(width)){
+-    await showMenu();
+     await disclosure.click();
+-    await side.getByRole('button',{name:'Un dossier client',exact:true}).click();
++    await top.getByRole('button',{name:'Un dossier client',exact:true}).click();
+     const create=p.getByRole('dialog',{name:'Créer un dossier client',exact:true});
+     await create.waitFor();
+     await p.keyboard.press('Escape');
+     await create.waitFor({state:'detached'});
+-    await p.waitForFunction(isDesktop=>isDesktop?document.activeElement?.matches('.sidebar-create summary'):
+-      document.activeElement?.getAttribute('aria-label')==='Ouvrir la navigation',width>900);
++    await p.waitForFunction(()=>document.activeElement?.matches('.topbar-create summary'));
+    }
+    for(const name of ['Accueil','Passations','Reprise TVA','Matrice','Dossiers clients','Bibliothèque de fiches','Chat']){
+     await nav(name);
++    assert.equal(await top.locator('.workspace-page-label strong').textContent(),name);
+     assert(await fits(),'section header clipped: '+name+' @'+width);
+    }
+    const input=p.locator('.workspace-chat-page textarea').first();
+@@ -142,7 +151,7 @@
+     await modal.getByRole('button',{name:/Thomas Bernard/}).click();
+     await modal.waitFor({state:'detached'});
+     await showMenu();
+-    assert.equal(await side.locator('.sw-create>summary').count(),0);
++    assert.equal(await top.locator('.sw-create>summary').count(),0);
+     assert.equal(await side.getByRole('button',{name:'À valider',exact:true}).count(),0);
+     await nav('Chat');
+     assert.equal(await p.getByText('Réponse fictive conservée',{exact:true}).count(),0);

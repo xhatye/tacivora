@@ -55,7 +55,7 @@ jobs:
           sha256sum --strict -c ops/release/brief/opt-in.sha256
           node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs tests/ontology-demo-timeout.test.mjs tests/ontology-demo-quick-help.test.mjs
       - name: Rebuild the workspace and verify pinned inputs and output
-        run: bash ops/release/minimal/rebuild.sh "$RUNNER_TEMP/tacivora-minimal-workspace"
+        run: bash ops/release/quiet-header/rebuild.sh "$RUNNER_TEMP/tacivora-quiet-header-workspace"
       - name: Rebuild active pricing and information pages from source
         run: |
           node --test ops/release/pricing/pricing.test.mjs
