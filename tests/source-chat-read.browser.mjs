@@ -72,7 +72,7 @@ async function check(width,mode){
  let submitted=false;
  await context.addInitScript(()=>{
   sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
-  localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
+  localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.parse('2026-12-17T10:59:00Z'),optionalCookies:false}));
   localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done');
  });
  await context.route('**/*',async route=>{
