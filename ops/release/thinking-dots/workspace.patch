@@ -1,0 +1,117 @@
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,7 +1,7 @@
+ import {canUseDossierAi} from './feature-access';
+ import {verifiedVatShortcut} from './vat-handoff-context';
+ import {useEffect,useRef,useState} from 'react';
+-import {ArrowUpRight,ChevronDown,ChevronRight,FileText,Globe,History,Pencil,Plus,Sparkle,X} from 'lucide-react';
++import {ArrowUpRight,ChevronDown,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
+ import {Button,Heading,Modal,dateFr} from './ui';
+ import type {Card,Citation,State,View} from './types';
+ import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
+@@ -483,8 +483,7 @@
+           {pending&&<div className="exchange" data-pending="true">
+             <div className="user-question"><p>{pending}</p></div>
+             <div className="chat-progress" aria-hidden="true">
+-              <span className="chat-progress-mark"><Sparkle size={14}/></span>
+-              <span>Préparation de la réponse…</span>
++              <span className="chat-progress-dots"><span/><span/><span/></span>
+             </div>
+           </div>}
+           <div className="workspace-glyph-region chat-blank-space">
+--- a/src/sourced-search.css
++++ b/src/sourced-search.css
+@@ -137,19 +137,31 @@
+ }
+ .tc-workbench .chat-history-more:hover {background:var(--ui-hover);color:var(--ui-text);}
+ .chat-history-mobile {display:none;}
+-.chat-progress{display:flex;align-items:center;gap:9px;margin-block:10px;color:var(--ui-muted);font-size:13px;}
+-.chat-progress-mark{
+-  display:inline-grid;place-items:center;flex:none;width:24px;height:24px;
+-  border-radius:50%;background:var(--ui-accent-bg);color:var(--ui-accent);
++.chat-progress{display:flex;align-items:center;margin-block:10px;}
++.chat-progress-dots{
++  display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;
++  color:var(--ui-muted);
++}
++.chat-progress-dots>span{
++  display:block;flex:none;width:6px;height:6px;border-radius:50%;
++  background:currentColor;
++}
++@media (forced-colors:active){
++  .chat-progress-dots>span{forced-color-adjust:none;background:CanvasText;}
+ }
+ .chat-revision-before{color:var(--ui-secondary);margin-block:0 12px;}
+ .chat-revision-before summary{cursor:pointer;}
+ .chat-revision-before p{margin:8px 0;white-space:pre-wrap;}
+ @media (prefers-reduced-motion:no-preference){
+-  .chat-progress-mark svg{animation:chat-progress-glow 1.4s ease-in-out 3;}
++  .chat-progress-dots>span{animation:tacivora-chat-dot 1.15s ease-in-out infinite;}
++  .chat-progress-dots>span:nth-child(2){animation-delay:125ms;}
++  .chat-progress-dots>span:nth-child(3){animation-delay:250ms;}
+   .chat-reply{animation:chat-reply-in 180ms ease-out both;}
+ }
+-@keyframes chat-progress-glow{0%,100%{opacity:1;}50%{opacity:.5;}}
++@keyframes tacivora-chat-dot{
++  0%,60%,100%{opacity:.64;transform:translateY(0);}
++  30%{opacity:1;transform:translateY(-2px);}
++}
+ @keyframes chat-reply-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+ @media (max-width:900px) {
+   .chat-history-mobile {display:flex;gap:6px;}
+--- a/src/OntologyPlan.tsx
++++ b/src/OntologyPlan.tsx
+@@ -29,6 +29,25 @@
+  if(!value)return 'Aucune';
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?shortDate.format(date):'Date indisponible';
++}
++
++function taskHandoverLabel(action:Action,previous:Action[],data:Pick<State,'clients'|'campaigns'|'tenant'>){
++ if(!action.campaignId)return null;
++ const unavailable='Passation indisponible';
++ const client=data.clients.find(item=>item.id===action.clientId);
++ if(!client?.tenant||(data.tenant.id&&data.tenant.id!==client.tenant))return unavailable;
++ const allowed=new Set(data.clients.filter(item=>item.tenant===client.tenant).map(item=>item.id));
++ const concernsClient=(ids:unknown):ids is string[]=>Array.isArray(ids)&&ids.includes(client.id)&&ids.every(id=>allowed.has(id));
++ if(action.campaignId==='@new'){
++  const preparations=previous.filter(item=>item.type==='prepare_handover'&&Array.isArray(item.clientIds)&&item.clientIds.includes(client.id));
++  const [preparation]=preparations;
++  return preparations.length===1&&concernsClient(preparation.clientIds)&&typeof preparation.title==='string'&&preparation.title.trim()
++   ?'Nouvelle passation : '+preparation.title:unavailable;
++ }
++ const campaigns=data.campaigns.filter(item=>item.id===action.campaignId);
++ const [campaign]=campaigns;
++ return campaigns.length===1&&campaign.tenant===client.tenant&&concernsClient(campaign.clientIds)&&typeof campaign.name==='string'&&campaign.name.trim()
++  ?'Passation : '+campaign.name:unavailable;
+ }
+ 
+ export function HandoverReview({action,previous,data,compare}:{action:Action;previous:Action[];data:State;compare:boolean}){
+@@ -84,22 +103,25 @@
+   }).catch(()=>{});
+   return()=>{mounted=false};
+  },[result.runId]);
++ const actionCount=result.actions.length;
++ const saveLabel=actionCount===1?'Enregistrer la modification':'Enregistrer les modifications proposées';
+  const name=(id:string|null)=>data.clients.find(c=>c.id===id)?.name??data.members.find(m=>m.id===id)?.name??data.sources.find(s=>s.id===id&&!s.deleted)?.name??data.tasks.find(t=>t.id===id)?.title??data.points.find(p=>p.id===id)?.title??'';
+  async function apply(){if(status==='saving'||status==='applied')return;setStatus('saving');setError('');try{await mutate('/ontology/runs/'+result.runId+'/apply','POST',{confirmed:true,...deadlinePreviewCapability()},'Modifications enregistrées');setStatus('applied')}catch(e){setStatus('');setError((e as Error).message)}}
+  return <section className="ontology-plan" aria-label="Réponse et modifications proposées">
+   {result.questions.length>0&&<ul className="ontology-questions">{result.questions.map(q=><li key={q}>{q}</li>)}</ul>}
+   {result.references.length>0&&<details><summary>Sources</summary>{result.references.map((r,i)=><blockquote key={i}>{r.quote}</blockquote>)}</details>}
+-  {result.actions.length>0&&<><ol>{result.actions.map((a,i)=>a.type==='update_handover_plan'?
++  {actionCount>0&&<><p className="ontology-action-meta">{actionCount} {actionCount===1?'modification proposée':'modifications proposées'}</p><ol>{result.actions.map((a,i)=>a.type==='update_handover_plan'?
+    <li key={i}><HandoverReview action={a} previous={result.actions.slice(0,i)} data={data} compare={proposedRun===result.runId&&status!=='applied'}/></li>:
+    <li key={i}>
+    <div className="ontology-action-heading"><strong>{a.title||name(a.targetId)||labels[a.type]}</strong><span>{labels[a.type]}</span></div>
+    <p className="ontology-action-meta">{[a.type==='prepare_handover'?a.clientIds.map(id=>name(id)).join(', '):name(a.clientId),a.type==='prepare_handover'&&a.contributorId?'Sortant : '+name(a.contributorId):'',a.ownerId?'Responsable : '+name(a.ownerId):'',a.due?new Intl.DateTimeFormat('fr-FR').format(new Date(a.due+'T12:00:00')):'',a.type==='update_task'?(a.done?'Terminée':'À faire'):''].filter(Boolean).join(' · ')}</p>
++   {a.type==='create_task'&&a.campaignId&&<p className="ontology-action-meta">{taskHandoverLabel(a,result.actions.slice(0,i),data)}</p>}
+    {a.content&&<details><summary>{a.type==='revise_document'?'Voir le nouveau texte':'Voir le contenu'}</summary><p className="ontology-action-content">{a.content}</p></details>}
+    {a.type==='update_task'&&a.clearDeadline===true&&<p><strong>Échéance à supprimer</strong></p>}
+    {a.blocker&&<p>{a.blocker}</p>}
+    {a.evidence.length>0&&<details><summary>Sources</summary>{a.evidence.map((e,j)=><blockquote key={j}>{e.quote}</blockquote>)}</details>}
+   </li>)}</ol>
+   {error&&<p role="alert">{error}</p>}
+-  <button type="button" className="button" onClick={apply} disabled={status==='saving'||status==='applied'}>{status==='applied'?'Enregistré':status==='saving'?'Enregistrement…':`Enregistrer ${result.actions.length>1?'les '+result.actions.length+' modifications':'la modification'}`}</button></>}
++  <button type="button" className="button" onClick={apply} disabled={status==='saving'||status==='applied'}>{status==='applied'?'Enregistré':status==='saving'?'Enregistrement…':saveLabel}</button></>}
+  </section>;
+ }
