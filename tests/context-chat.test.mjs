@@ -58,7 +58,7 @@ test('cabinet context checks workspace scope and revision rights before returnin
    [{client:'fictional',status:'published',sourceIds:['source']}]:[],
  };
  const db={query:async()=>({rows:[]})};
- registerAiRoutes({get:()=>{},put:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{}},{
+ registerAiRoutes({get:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{}},{
   tenantWork:(_account,work)=>work(db,store,user),
   contextModel:async options=>{call=options;return {engine:'ai',answer:'Réponse',references:[]}},
  });
@@ -75,5 +75,47 @@ test('cabinet context checks workspace scope and revision rights before returnin
  }finally{
   if(old===undefined)delete process.env.TACIVORA_AI_ENABLED;
   else process.env.TACIVORA_AI_ENABLED=old;
+ }
+});
+
+test('omitting plan and edit keeps manager and demo source questions read-only',async()=>{
+ const originalEnabled=process.env.TACIVORA_AI_ENABLED;
+ process.env.TACIVORA_AI_ENABLED='true';
+ try{
+  const actor={id:'manager-test',tenant:'cabinet-test',role:'manager',access:['dossier-test']};
+  const signedSource={...source,tenant:actor.tenant,client:'dossier-test'};
+  const dossier={id:'dossier-test',tenant:actor.tenant,dataScope:'fictional'};
+  const stores={get:async id=>id===source.id?signedSource:id===dossier.id?dossier:undefined,
+   list:async kind=>kind==='ai-settings'?[{enabled:true}]:[],
+   put:async()=>assert.fail('Read-only context must not write workspace records')};
+  const db={query:async()=>({rows:[]})};
+  const routes=new Map(), seen=[];
+  const register={get:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{},use:()=>{}};
+  const question='Quels justificatifs manquent en novembre ?';
+  const trap=()=>assert.fail('An ordinary source read must not run the action planner');
+  const model=caseName=>async options=>{
+   seen.push(caseName);
+   assert.equal(options.editable,false);
+   assert.deepEqual(options.items.map(({kind,id,version})=>({kind,id,version})),[ref]);
+   assert.equal(options.items[0].text,source.text);
+   return answerWithContext(options,async()=>({output:{answer:'Il manque deux justificatifs.',
+    passages:[{index:0,quote:before}],before,after}}));
+  };
+  registerAiRoutes(register,{tenantWork:(_id,work)=>work(db,stores,actor),contextModel:model('manager'),agentModel:trap});
+  registerPublicAi(register,{limited:async()=>{},available:()=>true,contextModel:model('demo'),agentModel:trap});
+  const body={question,context:[ref]}, replies=[];
+  const response={json:value=>replies.push(value)};
+  await routes.get('/api/chat/context')({accountId:actor.id,body},response);
+  await routes.get('/api/public/demo-context-chat')({body:{...body,persona:'user-lea'},headers:{},socket:{remoteAddress:'test'}},response);
+  assert.equal(replies.length,2);
+  for(const result of replies){
+   assert.equal(result.engine,'ai');assert.equal(result.revision,undefined);
+   assert.deepEqual(result.references,[{...ref,quote:before}]);
+   assert.equal('actions' in result,false);assert.equal('runId' in result,false);
+  }
+  assert.deepEqual(seen,['manager','demo']);
+ }finally{
+  if(originalEnabled===undefined)delete process.env.TACIVORA_AI_ENABLED;
+  else process.env.TACIVORA_AI_ENABLED=originalEnabled;
  }
 });
