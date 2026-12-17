@@ -83,3 +83,29 @@
   if(objects.length>400)fail('Ce périmètre est trop large. Choisissez un dossier dans le chat.',413);
   objects.sort((a,b)=>a.kind.localeCompare(b.kind)||a.id.localeCompare(b.id));
   const relations=objects.flatMap(o=>[
+--- a/src/workspace-minimal.css
++++ b/src/workspace-minimal.css
+@@ -144,12 +144,21 @@
+   background:transparent;color:var(--ui-text);text-align:start;
+   font-size:14px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;
+ }
+-.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-reply,
+-.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange>.chat-progress {
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .chat-reply {
+   width:100%;min-width:0;box-sizing:border-box;margin:0;padding:16px;
+   border:1px solid var(--ui-field-border);border-radius:10px;
+   background:var(--ui-quiet);color:var(--ui-text);overflow-wrap:anywhere;
+ }
++/* Reserve the existing waiting space without drawing a full-width card. */
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange[data-pending=true]>.chat-progress {
++  min-height:58px;margin:0;padding:0;border:0;border-radius:0;
++  background:transparent;box-shadow:none;
++}
++.app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange[data-pending=true]>.chat-progress>.chat-progress-dots {
++  box-sizing:border-box;height:26px;padding-inline:9px;
++  border:1px solid var(--ui-border);border-radius:999px;
++  background:var(--ui-quiet);
++}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text {font-size:14px;line-height:1.7;margin:0 0 10px;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text:last-child {margin-bottom:0;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-limit-note {font-size:11px;line-height:1.5;margin:0 0 7px;color:var(--ui-muted);}
