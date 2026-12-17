@@ -36,6 +36,13 @@ jobs:
               current = root / ('pages-' + name[1:] + '.txt')
               assert sha256(current.read_bytes()).hexdigest() == digest, name
           PY
+      - name: Rebuild the guided VAT demo homepage shortcut
+        run: |
+          out=$(mktemp -d)
+          python ops/release/landing/build_hero_vat_cta.py ops/release/minimal/marketing/index.html "$out/index.html"
+          checksum="$PWD/ops/release/landing/guided-vat/sha256.txt"
+          cd "$out"
+          sha256sum --strict -c "$checksum"
   rebuild-edge:
     runs-on: ubuntu-latest
     timeout-minutes: 12
