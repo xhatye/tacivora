@@ -1,0 +1,359 @@
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+index 6746d55..b33884c 100644
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,10 +1,12 @@
+ import {canUseDossierAi} from './feature-access';
+ import {sourceChatDraftIsCurrent,type SourceChatDraft} from './source-chat-draft';
++import {parseSourceChatReadReply,prepareSourceChatRead,previewLocalDemoSource,type SourceChatReadResult} from './source-chat-read';
++import {askPublicAi} from './public-ai-client';
+ import {verifiedVatShortcut} from './vat-handoff-context';
+ import {useEffect,useRef,useState} from 'react';
+ import {ArrowUpRight,ChevronDown,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
+ import {Button,Heading,Modal,dateFr} from './ui';
+-import type {Card,Citation,State,View} from './types';
++import type {Card,Citation,Source,State,View} from './types';
+ import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
+ import SearchComposer,{type SearchComposerHandle} from './SearchComposer';
+ import ChatActions from './ChatActions';
+@@ -17,7 +19,7 @@ import {WorkspaceIcon} from './WorkspaceIcons';
+ import ChatConnectorIcon from './ChatConnectorIcon';
+ import {chatHelpAnswer} from './chat-product-help';
+ import {normalizeGuideText} from './public-guide';
+-import {api} from './api';
++import {api,hostedDemo} from './api';
+ import {chatFileExcerptInput,chatFileExcerptValid,chatFilePreviewResponse,chatFileScopeKey,localChatFileAllowed} from './chat-file-excerpt';
+ import type {ChatContextRef} from './chat-workspace';
+ import ChatHistoryList from './ChatHistoryList';
+@@ -28,6 +30,7 @@ import AiUsageMeter from './AiUsageMeter';
+ import './sourced-search.css';
+ import './chat-dock-header.css';
+ 
++type SourcePreviewTurn={question:string;source:SourceChatDraft;result:SourceChatReadResult};
+ type FilePreviewTurn={key:string;question:string;answer:string;location:string;quote?:string;demo:boolean};
+ type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
+ 
+@@ -41,7 +44,7 @@ type Props={
+   homeQuestion?:HomeQuestion|null;
+   sourceChatDraft?:SourceChatDraft|null;
+   onCard:(card:Card)=>void;
+-  onSource?:(id:string)=>void;
++  onSource?:(id:string,passageId?:string,expected?:{client:string;tenant:string;version:number})=>void;
+   navigate:(view:View,client?:string,tab?:string,planId?:string)=>void;
+   mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>;
+   notify:(message:string,error?:boolean)=>void;
+@@ -74,7 +77,11 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   const [question,setQuestion]=useState('');
+   const [pending,setPending]=useState('');
+   const [filePreview,setFilePreview]=useState<FilePreviewTurn|null>(null);
++  const [sourcePreview,setSourcePreview]=useState<SourcePreviewTurn|null>(null);
+   const fileRequest=useRef<AbortController|null>(null);
++  const sourceReadRequest=useRef<AbortController|null>(null);
++  const latestState=useRef(data);
++  latestState.current=data;
+   const [proposals,setProposals]=useState<Record<string,RevisionDraft>>({});
+   const [editing,setEditing]=useState<{turnId:string;draft:RevisionDraft}|null>(null);
+   const [savingRevision,setSavingRevision]=useState(false);
+@@ -109,7 +116,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   const previewKey=chatFileScopeKey(data,clientId);
+   const fileReadAllowed=localChatFileAllowed(data,clientId);
+   const visibleFilePreview=fileReadAllowed&&filePreview?.key===previewKey?filePreview:null;
+-  const emptyChat=!answers.length&&!pending&&!visibleFilePreview;
++  const visibleSourcePreview=sourcePreview&&sourceChatDraftIsCurrent(data,sourcePreview.source,clientId)?sourcePreview:null;
++  const emptyChat=!answers.length&&!pending&&!visibleFilePreview&&!visibleSourcePreview;
+   const filteredHistory=history.filter(thread=>(showArchived||!thread.archived)&&
+     (!historyFolder||(thread.folder??thread.scope)===historyFolder)&&
+     normalizeGuideText(thread.title).includes(normalizeGuideText(historyQuery)));
+@@ -146,6 +154,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+ 
+   useEffect(()=>()=>{
+     fileRequest.current?.abort();fileRequest.current=null;
++    sourceReadRequest.current?.abort();sourceReadRequest.current=null;
+   },[]);
+   useEffect(()=>{
+     if(!visible||!fileReadAllowed){
+@@ -154,13 +163,17 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   },[visible,fileReadAllowed]);
+ 
+   useEffect(()=>{
+-    if(!visible||!messages.current||(!answers.length&&!pending&&!visibleFilePreview))return;
++    if(!visible||!messages.current||(!answers.length&&!pending&&!visibleFilePreview&&!visibleSourcePreview))return;
+     if(!docked&&matchMedia('(max-height: 559px)').matches){
+       messages.current.closest('.assistant-chat')?.scrollIntoView({block:'end'});
+     }else{
+       messages.current.scrollTop=messages.current.scrollHeight;
+     }
+-  },[answers.length,selection.id,clientId,pending,docked,visible,visibleFilePreview]);
++  },[answers.length,selection.id,clientId,pending,docked,visible,visibleFilePreview,visibleSourcePreview]);
++
++  useEffect(()=>{
++    if(sourcePreview&&!visibleSourcePreview)setSourcePreview(null);
++  },[sourcePreview,visibleSourcePreview]);
+ 
+   useEffect(()=>{
+     const sync=(event:StorageEvent)=>{if(event.key===storageKey)setThreads(readChatThreads(storageKey))};
+@@ -180,7 +193,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   function selectThread(scope:string,id:string|null,resetComposer=true){
+     if(pending)return;
+     setSelection({scope,id});
+-    setQuestion('');setFilePreview(null);
++    setQuestion('');setFilePreview(null);setSourcePreview(null);
+     setAssistantError('');
+     setCitation(null);
+     setShowHistory(false);
+@@ -217,13 +230,48 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+     }
+   }
+ 
++  async function askSource(request:HomeQuestion,value:string){
++    if(sourceReadRequest.current)return;
++    const ctrl=new AbortController();
++    sourceReadRequest.current=ctrl;
++    setAssistantError('');setFilePreview(null);setSourcePreview(null);setPending(value);
++    try{
++      const prepared=prepareSourceChatRead(data,request,value);
++      if(!prepared)throw Error('Ajoutez à nouveau le document à lire.');
++      const {exact,ref,mode,body}=prepared;
++      const signal=AbortSignal.any([ctrl.signal,AbortSignal.timeout(60000)]);
++      let result;
++      if(mode==='local-demo'){
++        if(!hostedDemo)throw Error('Le document de cet exercice n’est pas disponible pour la démo IA.');
++        const row=await api<Source>('/sources/'+encodeURIComponent(ref.id),'GET',undefined,signal);
++        result=previewLocalDemoSource(row,exact,value);
++      }else{
++        const raw=mode==='public-demo'
++          ?await askPublicAi<unknown>('demo-context-chat',{...body,persona:data.user.id},signal)
++          :await api<unknown>('/chat/context','POST',body,signal);
++        result=parseSourceChatReadReply(raw,ref);
++      }
++      if(ctrl.signal.aborted)return;
++      const current=latestState.current;
++      if(!sourceChatDraftIsCurrent(current,exact,request.clientId)||
++         (mode==='public-demo'&&!current.demoAiContext?.includes('source:'+ref.id+':'+ref.version)))
++        throw Error('Le document ou les droits ont changé. Ouvrez la version actuelle.');
++      if(!result)throw Error('La réponse ne correspond pas au document sélectionné. Aucune modification proposée.');
++      setQuestion('');
++      setSourcePreview({question:value,source:exact,result});
++    }catch(error){
++      if(!ctrl.signal.aborted){setQuestion(value);setAssistantError((error as Error).message);}
++    }finally{
++      if(sourceReadRequest.current===ctrl){sourceReadRequest.current=null;setPending('');}
++    }
++  }
++
+   async function ask(request:HomeQuestion){
+     const value=request.text.trim();
+-    if(request.clientId!==clientId||!value||value.length>1000||pending)return;
++    if(request.clientId!==clientId||!value||value.length>1000||pending||sourceReadRequest.current)return;
++    if(request.documents.some(doc=>doc.sourceDraftTenant))return askSource(request,value);
++    setSourcePreview(null);
+     if(request.localExcerpt)return askFile(request,value);
+-    if(request.documents.some(doc=>doc.sourceDraftTenant&&!sourceChatDraftIsCurrent(data,doc,clientId))){
+-      setAssistantError('Ce document a changé. Retirez-le ou ouvrez sa version actuelle.');return;
+-    }
+     setFilePreview(null);
+     const threadId=selection.id??crypto.randomUUID();
+     setAssistantError('');
+@@ -552,6 +600,25 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+               </div>
+             </div>;
+           })}
++          {visibleSourcePreview&&<div className="exchange">
++            <div className="user-question"><p>{visibleSourcePreview.question}</p></div>
++            <article className="chat-reply" aria-label="Réponse sur le document en lecture seule">
++              <p className="answer-limit-note">Lecture seule · aucune modification proposée</p>
++              {visibleSourcePreview.result.engine==='ai'&&<p className="answer-limit-note">Réponse générée par l’IA</p>}
++              {visibleSourcePreview.result.engine==='ai'?<ChatAnswer text={visibleSourcePreview.result.answer} sources={visibleSourcePreview.result.references.map(ref=>({
++                index:0,label:visibleSourcePreview.source.name,open:()=>onSource?.(ref.id,undefined,{
++                  client:visibleSourcePreview.source.clientId,tenant:visibleSourcePreview.source.sourceDraftTenant,version:ref.version,
++                }),
++              }))}/>:<>
++                <p>{visibleSourcePreview.result.answer}</p>
++                {visibleSourcePreview.result.references.map(ref=><blockquote key={ref.id}>{ref.quote}</blockquote>)}
++              </>}
++              {visibleSourcePreview.result.engine==='ai'&&visibleSourcePreview.result.references.length>0&&<details className="chat-revision-before">
++                <summary>Passage cité</summary>
++                {visibleSourcePreview.result.references.map(ref=><blockquote key={ref.id}>{ref.quote}</blockquote>)}
++              </details>}
++            </article>
++          </div>}
+           {visibleFilePreview&&<div className="exchange">
+             <div className="user-question"><p>{visibleFilePreview.question}</p></div>
+             <article className="chat-file-preview-response" aria-label="Lecture de l’extrait de fichier">
+diff --git a/src/OntologyPlan.tsx b/src/OntologyPlan.tsx
+index 08510c7..9faa941 100644
+--- a/src/OntologyPlan.tsx
++++ b/src/OntologyPlan.tsx
+@@ -11,6 +11,7 @@ const deadlinePreviewCapability=()=>hostedDemo?{}:{taskDeadlineClearPreview:true
+ const labels:Record<string,string>={import_document:'Classer le document',create_instruction:'Créer une consigne',create_task:'Créer une action',update_task:'Modifier l’action',create_point:'Ajouter un point',close_point:'Clore le point',prepare_handover:'Préparer la passation',update_handover_plan:'Organiser la reprise',revise_document:'Modifier le document'};
+ 
+ export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[]):Promise<OntologyAnswer>{
++ if(request.documents.some(document=>document.sourceDraftTenant))throw Error('Ce document est joint en lecture seule.');
+  if(request.localExcerpt)throw new Error('Cet extrait de fichier nécessite la lecture privée du chat.');
+  const history=turns.slice(-6).flatMap(turn=>{
+   const ontology='kind' in turn&&turn.kind==='context'?turn.ontology:undefined;
+diff --git a/src/SearchComposer.tsx b/src/SearchComposer.tsx
+index 7ad4526..b623ec5 100644
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -75,6 +75,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   const documents=attachments.filter(item=>item.sourceDraftTenant?sourceChatDraftIsCurrent(data,item,clientId):
+     !item.id||(item.kind==='card'?cards:sources).some(row=>row.id===item.id&&row.version===item.version));
+   const staleSourceDraft=attachments.find(item=>item.sourceDraftTenant&&!documents.includes(item));
++  const sourceReadOnly=attachments.some(item=>item.sourceDraftTenant);
+   const fileKey=chatFileScopeKey(data,clientId);
+   const allowFile=!!chatFileMode&&localChatFileAllowed(data,clientId);
+   const scopedFile=allowFile&&localExcerpt?.key===fileKey?localExcerpt:null;
+@@ -178,7 +179,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   function updateMention(text:string,position:number){
+     const prefix=text.slice(0,position);
+     const match=prefix.match(/(?:^|[\s(])@([^@\n,;?!]{0,80})$/u);
+-    if(!match||scopedFile||documents.length>=contextLimit){
++    if(!match||scopedFile||sourceReadOnly||documents.length>=contextLimit){
+       if(menu==='mention')setMenu(null);
+       setMention(null);
+       return;
+@@ -189,7 +190,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   }
+ 
+   function attachFile(id?:ConnectorId){
+-    if(staleSourceDraft){setMenu(null);setError('Retirez le document indisponible avant d’ajouter une autre source.');return;}
++    if(sourceReadOnly){setMenu(null);setError('Retirez le document de la lecture seule avant d’ajouter un autre contexte.');return;}
+     if(!file.current)return;
+     if(scopedFile){setMenu(null);setError('Retirez l’extrait actuel avant de joindre un autre fichier.');return;}
+     uploadProvider.current=id;
+@@ -290,7 +291,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   },[menu]);
+ 
+   async function loadDocument(read:()=>Promise<SearchDocument>,selection?:Mention){
+-    if(staleSourceDraft){setMenu(null);setError('Retirez le document indisponible avant d’ajouter une autre source.');return;}
++    if(sourceReadOnly){setMenu(null);setError('Retirez le document de la lecture seule avant d’ajouter un autre contexte.');return;}
+     if(documents.length>=contextLimit){
+       setError('Vous pouvez ajouter jusqu’à quatre éléments de contexte.');
+       return;
+@@ -413,10 +414,10 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+               <button ref={plus} className="search-composer-tool" type="button" data-tour="chat-add" aria-label="Ajouter" title="Ajouter" aria-haspopup="dialog"
+                 aria-expanded={Boolean(!connectorAnchor.current&&(menu==='add'||menu==='documents'||menu==='connector'))}
+                 aria-controls={!connectorAnchor.current&&(menu==='add'||menu==='documents'||menu==='connector')?popupId:undefined}
+-                disabled={busy||pending} onClick={()=>open(menu==='documents'?'documents':'add')}><Plus size={18}/></button>
++                disabled={busy||pending||sourceReadOnly} onClick={()=>open(menu==='documents'?'documents':'add')}><Plus size={18}/></button>
+               <div className="composer-connectors" ref={connectorGroup} role="group" aria-label="Connecteurs">
+                 <button type="button" className="search-sources-trigger" aria-label="Sources et connecteurs" title="Sources et connecteurs"
+-                  aria-haspopup="dialog" aria-expanded={menu==='catalog'||menu==='connector'||menu==='connector-documents'} disabled={busy||pending}
++                  aria-haspopup="dialog" aria-expanded={menu==='catalog'||menu==='connector'||menu==='connector-documents'} disabled={busy||pending||sourceReadOnly}
+                   onClick={event=>{connectorAnchor.current=event.currentTarget;setShow(false);setMenu(menu==='catalog'?null:'catalog')}}>{overview?<><span className="overview-connector-logos">{connectors.slice(0,3).map(({id})=><ChatConnectorIcon key={id} id={id}/>)}</span><span className="overview-connector-count">+{connectors.length-3}</span></>:<><Link2 size={16}/><span>Sources</span></>}</button>
+               </div>
+               {overview&&!footer&&<button ref={scope} type="button" className="overview-scope-tag" aria-label={'Périmètre du chat : '+scopeName}
+@@ -464,8 +465,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+         </ul>}
+       </div>
+       {staleSourceDraft&&<p className="home-search-status" role="status">Le document a changé ou n’est plus accessible. Retirez-le ou ouvrez sa version actuelle.</p>}
+-      {!staleSourceDraft&&showSourceDraftNotice&&documents.some(item=>item.sourceDraftTenant)&&
+-        <p className="home-search-status" role="status">Document ajouté au brouillon. Rien n’a été envoyé.</p>}
++      {!staleSourceDraft&&sourceReadOnly&&<p className="home-search-status" role="status">
++        <strong>Lecture seule.</strong> {showSourceDraftNotice?'Document joint au brouillon. Rien n’a été envoyé.':'Aucune modification ne sera proposée.'}
++      </p>}
+       {selectVoiceDossier&&<p className="home-search-status">Pour dicter, <button type="button" className="text-button"
+         aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+         disabled={busy||pending} onClick={()=>open('scope')}>choisissez un dossier</button>.</p>}
+diff --git a/src/source-chat-read.ts b/src/source-chat-read.ts
+new file mode 100644
+index 0000000..ad28129
+--- /dev/null
++++ b/src/source-chat-read.ts
+@@ -0,0 +1,42 @@
++import type {ChatContextRef} from './chat-workspace';
++import {matchingPassages,type HomeQuestion} from './home-search';
++import {sourceChatDraftIsCurrent,type SourceChatDraft} from './source-chat-draft';
++import type {Source,State} from './types';
++
++export type SourceChatReadResult={engine:'ai'|'workspace';answer:string;references:(ChatContextRef&{quote:string})[]};
++export function prepareSourceChatRead(data:State,request:HomeQuestion,question:string){
++ const source=request.documents.find(row=>row.sourceDraftTenant);
++ if(!source)return null;
++ if(request.documents.length!==1||request.localExcerpt)throw new Error('Pour lire ce document en lecture seule, retirez les autres pièces jointes.');
++ if(!sourceChatDraftIsCurrent(data,source,request.clientId))
++   throw new Error('Ce document a changé. Retirez-le ou ouvrez sa version actuelle.');
++ const exact=source as SourceChatDraft;
++ const ref:ChatContextRef={kind:'source',id:exact.id,version:exact.version};
++ const mode=data.demo!==true?'signed':data.demoAiContext?.includes('source:'+ref.id+':'+ref.version)?'public-demo':'local-demo';
++ return {exact,ref,mode,body:{question,context:[ref]}};
++}
++
++const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
++export function parseSourceChatReadReply(raw:unknown,ref:ChatContextRef):SourceChatReadResult|null{
++ if(!record(raw)||raw.engine!=='ai'||typeof raw.answer!=='string'||!raw.answer.trim()||raw.answer.length>4800||
++  !Array.isArray(raw.references)||raw.references.length>1||
++  ['actions','agent','tasks','runId','revision'].some(key=>raw[key]!=null))return null;
++ const references:SourceChatReadResult['references']=[];
++ for(const proof of raw.references){
++  if(!record(proof)||proof.id!==ref.id||proof.kind!=='source'||proof.version!==ref.version||
++   typeof proof.quote!=='string'||proof.quote.trim().length<12||proof.quote.length>800)return null;
++  references.push({id:ref.id,version:ref.version,kind:'source',quote:proof.quote});
++ }
++ return {engine:'ai',answer:references.length?raw.answer:'Aucun passage ne répond à cette question dans ce document.',references};
++}
++
++export function previewLocalDemoSource(raw:Source,exact:SourceChatDraft,question:string):SourceChatReadResult{
++ if(raw?.id!==exact.id||raw.client!==exact.clientId||raw.tenant!==exact.sourceDraftTenant||raw.version!==exact.version||
++    raw.deleted||raw.status!=='ready'||typeof raw.text!=='string'||!raw.text.trim())
++  throw new Error('Le document fictif a changé ou n’est plus disponible.');
++ const [match]=matchingPassages(question,[{name:raw.name,text:raw.text}],1);
++ if(!match)return {engine:'workspace',answer:'Aperçu documentaire local, sans IA. Aucun passage ne correspond à la question.',references:[]};
++ const quote=match.excerpt.slice(0,400);
++ return {engine:'workspace',answer:'Aperçu documentaire local, sans IA.',references:quote.length>=12?
++   [{id:exact.id,kind:'source',version:exact.version,quote}]:[]};
++}
+diff --git a/tests/source-chat-read.test.mjs b/tests/source-chat-read.test.mjs
+new file mode 100644
+index 0000000..8801c8e
+--- /dev/null
++++ b/tests/source-chat-read.test.mjs
+@@ -0,0 +1,47 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {build} from 'esbuild';
++import {fileURLToPath} from 'node:url';
++const {outputFiles}=await build({
++ entryPoints:[fileURLToPath(new URL('../src/source-chat-read.ts',import.meta.url))],
++ bundle:true,write:false,platform:'node',format:'esm',logLevel:'silent'});
++const {prepareSourceChatRead,parseSourceChatReadReply,previewLocalDemoSource}=
++ await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));
++const client={id:'atelier-lumiere',tenant:'cabinet-a',status:'actif'};
++const source={id:'demo-ref-atelier-releve',client:client.id,tenant:client.tenant,status:'ready',name:'Relance des pièces',version:1,
++ text:'Julie transmet les pièces le vendredi via le portail du cabinet.'};
++const scope={demo:true,tenant:{id:client.tenant},user:{role:'manager',id:'actor-a',tenant:client.tenant,access:[client.id]},
++ clients:[client],sources:[source],cards:[],demoAiContext:['source:'+source.id+':1']};
++const attached={id:source.id,version:source.version,kind:'source',name:source.name,text:'Never copied',clientId:client.id,
++ sourceDraftTenant:client.tenant,sourceDraftActor:scope.user.id};
++const question='Quand Julie transmet-elle les pièces ?';
++const req={clientId:client.id,documents:[attached],text:question};
++const ref={id:source.id,kind:'source',version:source.version};
++test('explicit document send carries only the exact source reference and question',()=>{
++ const prepared=prepareSourceChatRead(scope,req,question);
++ assert.equal(prepared.mode,'public-demo');
++ assert.deepEqual(prepared.body,{question,context:[ref]});
++ assert.equal(prepareSourceChatRead({...scope,demo:false},req,question).mode,'signed');
++ assert.equal(prepareSourceChatRead({...scope,demoAiContext:[]},req,question).mode,'local-demo');
++ assert.equal(prepareSourceChatRead(scope,{...req,documents:[]},question),null);
++ for(const input of [{...req,clientId:'@cabinet'},{...req,documents:[attached,{name:'Another source',text:'raw'}]},{...req,localExcerpt:{text:'raw'}}])
++  assert.throws(()=>prepareSourceChatRead(scope,input,question));
++ assert.throws(()=>prepareSourceChatRead({...scope,sources:[{...source,version:2}]},req,question));
++});
++test('only exact accepted read-only responses become visible',()=>{
++ const allowed={engine:'ai',answer:'Le vendredi.',references:[{...ref,quote:source.text}]};
++ assert.deepEqual(parseSourceChatReadReply(allowed,ref),allowed);
++ for(const change of [
++  {revision:{id:source.id,before:'x',after:'y'}},{actions:[{type:'create-task'}]},{runId:'draft-run'},
++  {references:[{...ref,version:2,quote:source.text}]},{references:[{...ref,id:'another',quote:source.text}]},
++  {references:[{...ref,quote:'short'}]}
++ ])assert.equal(parseSourceChatReadReply({...allowed,...change},ref),null);
++ assert.notEqual(parseSourceChatReadReply({...allowed,answer:'Une date inventée.',references:[]},ref).answer,'Une date inventée.');
++});
++test('nonseed demo document remains a local, literal excerpt',()=>{
++ const out=previewLocalDemoSource(source,attached,question);
++ assert.equal(out.engine,'workspace');
++ assert.equal(out.references[0].quote,source.text);
++ for(const altered of [{...source,version:2},{...source,client:'autre'},{...source,deleted:true}])
++  assert.throws(()=>previewLocalDemoSource(altered,attached,question));
++});
