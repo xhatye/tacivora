@@ -58,7 +58,7 @@ test('cabinet context checks workspace scope and revision rights before returnin
    [{client:'fictional',status:'published',sourceIds:['source']}]:[],
  };
  const db={query:async()=>({rows:[]})};
- registerAiRoutes({get:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{}},{
+ registerAiRoutes({get:()=>{},post:(path,handler)=>routes.set(path,handler),put:()=>{},patch:()=>{}},{
   tenantWork:(_account,work)=>work(db,store,user),
   contextModel:async options=>{call=options;return {engine:'ai',answer:'Réponse',references:[]}},
  });
@@ -90,7 +90,7 @@ test('omitting plan and edit keeps manager and demo source questions read-only',
    put:async()=>assert.fail('Read-only context must not write workspace records')};
   const db={query:async()=>({rows:[]})};
   const routes=new Map(), seen=[];
-  const register={get:()=>{},post:(path,handler)=>routes.set(path,handler),patch:()=>{},use:()=>{}};
+  const register={get:()=>{},post:(path,handler)=>routes.set(path,handler),put:()=>{},patch:()=>{},use:()=>{}};
   const question='Quels justificatifs manquent en novembre ?';
   const trap=()=>assert.fail('An ordinary source read must not run the action planner');
   const model=caseName=>async options=>{
