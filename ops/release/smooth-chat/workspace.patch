@@ -1,0 +1,193 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -74,13 +74,12 @@
+     const plan=initialState?.handoverPlans?.find(item=>item.id===id&&item.vat);
+     return plan?{...initialVatView,campaign:plan.campaignId,selected:plan.client||'',owner:'all'}:initialVatView;
+   });
+-  const [sideChat,setSideChat]=useState(false);
+-  const [dockLeaving,setDockLeaving]=useState(false);
++  const [dockState,setDockState]=useState<'closed'|'open'|'closing'>('closed');
+   const [chatVisited,setChatVisited]=useState(false);
+   const [chatEntrance,setChatEntrance]=useState<{client?:string;key:number}>({key:0});
+   const fullChat=view==='assistant';
+-  const dockedChat=sideChat&&!fullChat;
+-  const renderDock=(dockedChat||dockLeaving)&&!fullChat;
++  const dockedChat=dockState==='open'&&!fullChat;
++  const renderDock=dockState!=='closed'&&!fullChat;
+   const workspaceFrame=useRef<HTMLDivElement>(null);
+   const desktopMenuButton=useRef<HTMLButtonElement>(null);
+   const dockAction=useRef<HTMLButtonElement>(null);
+@@ -95,9 +94,10 @@
+     });
+     return ()=>cancelAnimationFrame(frame);
+   },[dockedChat]);
++  const finishDockClose=useCallback(()=>setDockState(previous=>previous==='closing'?'closed':previous),[]);
+   function closeDock(restoreFocus=false){
+-    setDockLeaving(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+-    setSideChat(false);
++    const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
++    setDockState(previous=>previous==='open'?(reduceMotion?'closed':'closing'):previous);
+     if(restoreFocus){
+       const desktop=window.matchMedia('(min-width: 901px)').matches;
+       const fallback=desktop?desktopMenuButton.current:menuButton.current;
+@@ -109,22 +109,25 @@
+     else{
+       focusMobileDock.current=mobileNav;
+       setMobileNav(false);
+-      setDockLeaving(false);
+-      setSideChat(true);
++      setDockState('open');
+     }
+   }
+   useEffect(()=>{
+-    // This timer is only a fallback for a skipped/interrupted CSS animation.
+-    if(!dockLeaving)return;
+-    const finish=window.setTimeout(()=>setDockLeaving(false),260);
+-    return ()=>window.clearTimeout(finish);
+-  },[dockLeaving]);
++    if(dockState!=='closing')return;
++    // The animation end is authoritative. Cover interrupted styles or
++    // a preference change without ever finishing a newer, reopened dock.
++    const preference=window.matchMedia('(prefers-reduced-motion: reduce)');
++    const motionChanged=()=>{if(preference.matches)finishDockClose()};
++    preference.addEventListener('change',motionChanged);
++    const fallback=window.setTimeout(finishDockClose,230);
++    return ()=>{window.clearTimeout(fallback);preference.removeEventListener('change',motionChanged)};
++  },[dockState,finishDockClose]);
+   useEffect(()=>{
+-    if(fullChat||sideChat)setChatVisited(true);
+-  },[fullChat,sideChat]);
++    if(fullChat||dockedChat)setChatVisited(true);
++  },[fullChat,dockedChat]);
+   useEffect(()=>{
+     const wide=window.matchMedia('(min-width: 1200px)');
+-    const onNarrow=(event:MediaQueryListEvent)=>{if(!event.matches){setDockLeaving(false);setSideChat(false)}};
++    const onNarrow=(event:MediaQueryListEvent)=>{if(!event.matches)setDockState('closed')};
+     wide.addEventListener('change',onNarrow);
+     return ()=>wide.removeEventListener('change',onNarrow);
+   },[]);
+@@ -147,11 +150,13 @@
+   const navPanel=useRef<HTMLElement>(null);
+   const main=useRef<HTMLElement>(null);
+   useLayoutEffect(()=>{
+-    if(boot||renderDock||!main.current||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
+-    const motion=main.current.animate([{opacity:.7,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],
++    const pane=main.current;
++    // Page entry motion is only for navigation, never for opening/closing Chat.
++    if(boot||!pane||pane.querySelector('[data-dock-state]')||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
++    const motion=pane.animate([{opacity:.7,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],
+       {duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});
+     return ()=>motion.cancel();
+-  },[view,clientId,clientTab,boot,renderDock]);
++  },[view,clientId,clientTab,boot]);
+   const[tourRequest,setTourRequest]=useState(0);
+   const[dictationEntry,setDictationEntry]=useState(()=>Boolean(initialState?.demo&&new URLSearchParams(window.location.search).get('dictee')==='1'));
+   const[noteOpen,setNoteOpen]=useState(dictationEntry),[syncing,setSyncing]=useState(false);
+@@ -212,14 +217,12 @@
+   const navigate:Nav=useCallback((v,c,tab,planId)=>{
+     const destination=v==='campaigns'&&tab==='vat'?'vat':v;
+     if(destination==='assistant'){
+-      setDockLeaving(false);
+-      setSideChat(false);
++      setDockState('closed');
+       // A dossier's Chat action explicitly changes the scope. Opening or
+       // expanding Chat from the shell keeps the ongoing conversation.
+       if(c)setChatEntrance(previous=>({client:c,key:previous.key+1}));
+     }else if(view==='assistant'){
+-      setDockLeaving(false);
+-      setSideChat(window.matchMedia('(min-width: 1200px)').matches);
++      setDockState(window.matchMedia('(min-width: 1200px)').matches?'open':'closed');
+     }
+     if(planId){
+       const plan=state?.handoverPlans?.find(item=>item.id===planId);
+@@ -231,7 +234,7 @@
+     if(destination!=='vat')setExercise(false);
+     setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);main.current?.scrollTo(0,0);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+-  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setDockLeaving(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
++  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setDockState('closed');setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
+   async function source(id:string,passageId?:string,expected?:{version:number;client:string;tenant:string}){
+     try{
+@@ -362,10 +365,10 @@
+         </>}
+         {(chatVisited||fullChat||renderDock)&&<div id="workspace-chat-dock"
+           className={renderDock?'workspace-side-chat':fullChat?'workspace-chat-page':undefined}
+-          data-dock-state={renderDock?(dockLeaving?'closing':'open'):undefined}
++          data-dock-state={renderDock?dockState:undefined}
+           hidden={!fullChat&&!renderDock} inert={!fullChat&&!dockedChat}
+           role={dockedChat?'complementary':undefined} aria-label={dockedChat?'Chat latéral':undefined}
+-          onAnimationEnd={event=>{if(event.target===event.currentTarget&&dockLeaving)setDockLeaving(false)}}
++          onAnimationEnd={event=>{if(event.target===event.currentTarget&&event.animationName==='workspace-dock-out')finishDockClose()}}
+           onKeyDown={event=>{if(dockedChat&&event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')){
+             event.stopPropagation();
+             closeDock(true);
+--- a/src/workbench-panels.css
++++ b/src/workbench-panels.css
+@@ -29,11 +29,27 @@
+ }
+ .app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state=closing]{pointer-events:none;}
+ @media (prefers-reduced-motion:no-preference){
+-  .workspace-side-chat[data-dock-state=open]{animation:workspace-dock-in 220ms cubic-bezier(.2,.7,.25,1) both;}
+-  .workspace-side-chat[data-dock-state=closing]{animation:workspace-dock-out 180ms ease-in both;}
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]{
++    --workspace-dock-time:180ms;
++    --workspace-dock-ease:cubic-bezier(.22,.62,.34,1);
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]:has(>.workspace-main[data-side-chat]){
++    --workspace-dock-time:220ms;
++  }
++  /* Legacy release shells still link a shared motion stylesheet. These
++     state-specific rules also take precedence over its generic entrance. */
++  .app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state=open]{
++    animation:workspace-dock-in var(--workspace-dock-time,220ms) var(--workspace-dock-ease,ease-out) both;
++  }
++  .app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state=closing]{
++    animation:workspace-dock-out var(--workspace-dock-time,180ms) var(--workspace-dock-ease,ease-out) both;
++  }
+ }
+ @keyframes workspace-dock-in{from{transform:translateX(10px);opacity:0;}to{transform:none;opacity:1;}}
+-@keyframes workspace-dock-out{from{transform:none;opacity:1;}to{transform:translateX(10px);opacity:0;}}
++@keyframes workspace-dock-out{
++  from{transform:translateX(0);opacity:1;}
++  to{transform:translateX(var(--workspace-dock-close-distance,22px));opacity:0;}
++}
+ 
+ /* These separate surfaces share one radius, frame gap and viewport height.
+    Only the workspace scrolls; the chat history scrolls inside its own pane.
+@@ -55,6 +71,8 @@
+     border:1px solid var(--ui-border);border-radius:var(--workspace-frame-radius);
+   }
+   .app-shell.sw-workspace.tc-workbench[data-conversation-frame] .workspace-side-chat[data-dock-state]{
++    /* Travel by the exact padding returned to the workspace during exit. */
++    --workspace-dock-close-distance:calc(100% + var(--workspace-frame-gutter));
+     inset-block:var(--workspace-frame-gutter);right:var(--workspace-frame-gutter);
+     width:var(--workspace-chat-width);border-radius:var(--workspace-frame-radius);
+     background:var(--ui-background);box-shadow:none;
+@@ -62,7 +80,7 @@
+ }
+ @media (min-width:1200px) and (prefers-reduced-motion:no-preference){
+   .app-shell.sw-workspace.tc-workbench[data-conversation-frame]{
+-    transition:padding-inline-end 220ms cubic-bezier(.2,.7,.25,1);
++    transition:padding-inline-end var(--workspace-dock-time) var(--workspace-dock-ease);
+   }
+ }
+ 
+--- a/src/software-motion.css
++++ b/src/software-motion.css
+@@ -27,12 +27,12 @@
+  @starting-style{body[data-software-motion] [popover]:popover-open{opacity:0;translate:0 4px;scale:.99}}
+ 
+  /* Newly mounted dialogs, dropdowns and tab panels share the same entrance.
+-    Existing DOM ownership, focus handling and save/close logic stay intact. */
+- body[data-software-motion] :is(dialog[open],.workspace-side-chat,.chat-history-panel,[role=tabpanel]:not([hidden])){
++    Stateful chat docks own their matching open/close motion. */
++ body[data-software-motion] :is(dialog[open],.workspace-side-chat:not([data-dock-state]),.chat-history-panel,[role=tabpanel]:not([hidden])){
+   animation:software-surface-enter var(--motion-menu) var(--motion-enter) both;
+  }
+  body[data-software-motion] dialog[open]::backdrop{animation:software-backdrop-enter var(--motion-panel) var(--motion-ease) both}
+- body[data-software-motion] :is(.workspace-main,.workspace-side-chat){transition:margin-left var(--motion-panel) var(--motion-ease),width var(--motion-panel) var(--motion-ease),opacity var(--motion-menu) var(--motion-ease)}
++ body[data-software-motion] :is(.workspace-main,.workspace-side-chat:not([data-dock-state])){transition:margin-left var(--motion-panel) var(--motion-ease),width var(--motion-panel) var(--motion-ease),opacity var(--motion-menu) var(--motion-ease)}
+  body[data-software-motion] .sidebar{transition:transform var(--motion-panel) var(--motion-ease),visibility 0s var(--motion-panel)}
+  body[data-software-motion] .sidebar.open{transition-delay:0s}
+  @supports (interpolate-size:allow-keywords) and selector(details::details-content){
