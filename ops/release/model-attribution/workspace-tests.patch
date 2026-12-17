@@ -1,0 +1,66 @@
+--- a/tests/model-availability-r5.test.mjs
++++ b/tests/model-availability-r5.test.mjs
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict';
+ import test from 'node:test';
+-import {describeWorkspaceModel} from '../src/rollback-model-description.ts';
++import {describeWorkspaceModel,isHostedGemmaDemo} from '../src/rollback-model-description.ts';
+ import {boundedAiUsage,readUsageSnapshot} from '../src/ai-usage-window-model.ts';
+ import {gemmaModel} from '../shared/workers-ai-models.mjs';
+ 
+@@ -25,9 +25,9 @@
+ 
+ test('entitled authenticated chat labels exact configured Gemma and only claims the currently eligible scope',()=>{
+  const view=describeWorkspaceModel(state,{clientId:fictional.id});
+- assert.equal(view.button,'Base');
+- assert.equal(view.checked,'Base');
+- assert.equal(view.detail,'Gemma 4 de Google');
++ assert.equal(view.button,'Gemma 4');
++ assert.equal(view.checked,'Gemma 4');
++ assert.equal(view.detail,'Google');
+  assert.equal(view.availability,'active');
+  assert.equal(view.trial,false);
+  assert.equal(describeWorkspaceModel(state,{cabinet:true}).availability,'active');
+@@ -44,6 +44,9 @@
+  assert.equal(contribute.trial,true);
+  assert.equal(contribute.settings,false);
+  assert.equal(contribute.availability,'activation-required');
++ assert.equal(contribute.gemma,false);
++ assert.equal(contribute.button,'Base');
++ assert.equal(contribute.detail,'Gemma 4 de Google');
+  const admin=describeWorkspaceModel({...disabled,user:{...state.user,role:'admin'}},{clientId:fictional.id});
+  assert.equal(admin.settings,true);
+  assert.equal(admin.trial,false);
+@@ -57,6 +60,32 @@
+  assert.equal(describeWorkspaceModel({...state,ai:{...ai,models:[alt],model:alt.id}},{cabinet:true}).button,alt.label);
+ });
+ 
++test('only the exact deployed public demo transport may show the pinned current Gemma row',()=>{
++ const api='https://otsaxjkftuqkphcbjnlu.supabase.co/functions/v1/tacivora-api/api/public/demo-ontology-chat';
++ const www='https://www.tacivora.com', offline='http://localhost:5173';
++ assert.equal(isHostedGemmaDemo(www,'/demo/',api+'?forceFunctionRegion=eu-west-3'),true);
++ assert.equal(isHostedGemmaDemo('https://tacivora.com','/demo',api),true);
++ for(const args of [[offline,'/demo/',api],['https://tacivora.pages.dev','/demo/',api],
++  [www,'/espace',api],[www,'/demo/','/api/public/demo-ontology-chat'],
++  [www,'/demo/',api.replace('otsaxjkftuqkphcbjnlu','test-tenant')],
++  [www,'/demo/',api.replace('demo-ontology-chat','assistant')],[www,'/demo/',api+'#anything']])
++  assert.equal(isHostedGemmaDemo(...args),false,args.join(' '));
++ const demoData={...state,demo:true,ai:undefined};
++ const view=describeWorkspaceModel(demoData,{hostedDemoGemma:isHostedGemmaDemo(www,'/demo/',api)});
++ assert.equal(view.button,'Gemma 4');
++ assert.equal(view.checked,'Gemma 4');
++ assert.equal(view.detail,'Google · Démo');
++ assert.equal(view.availability,'demo');
++ assert.equal(view.settings,false);
++ assert.equal(view.trial,false);
++ assert.equal(describeWorkspaceModel(demoData,{hostedDemoGemma:false}).checked,null);
++ // Even a hosted-demo flag cannot replace the signed-in configured default.
++ const alt={id:'known-server-model',label:'Modèle du cabinet'};
++ const signed=describeWorkspaceModel({...state,ai:{...ai,model:alt.id,models:[alt]}},{clientId:fictional.id,hostedDemoGemma:true});
++ assert.equal(signed.checked,alt.label);
++ assert.equal(signed.gemma,false);
++});
++
+ const window=(kind)=>({kind,limit:10,used:1,remaining:9,saturated:false,resetAt:'2026-12-18T00:00:00.000Z'});
+ const valid={windows:[window('daily'),window('weekly')]};
+ 

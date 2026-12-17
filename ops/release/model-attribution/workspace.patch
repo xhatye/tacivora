@@ -1,0 +1,192 @@
+--- a/src/RollbackModelSelector.tsx
++++ b/src/RollbackModelSelector.tsx
+@@ -1,28 +1,42 @@
+ import {useEffect,useId,useRef,useState} from 'react';
+ import {Check,ChevronDown,LockKeyhole,Settings2} from 'lucide-react';
+ import type {State,View} from './types';
+-import {describeWorkspaceModel} from './rollback-model-description';
+-import AiUsageMeter from './AiUsageMeter';
++import {describeWorkspaceModel,isHostedGemmaDemo} from './rollback-model-description';
++import {hostedApiRequest} from './hosted-api';
+ import './rollback-model-selector.css';
+ 
+ // Preview names only; these rows never select a model or call a provider.
+ const otherModels=[['oss20','GPT-OSS 20B'],['oss120','GPT-OSS 120B']] as const;
+ 
+-function ModelIcon(){
+- return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+-  <rect x="2" y="3" width="16" height="14" rx="3" stroke="currentColor" strokeWidth="1.7"/>
+-  <path d="M8 6.5v7M12 6.5v7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
++type IconKind='base'|'gemma'|'oss20'|'oss120';
++function ModelIcon({kind='base'}:{kind?:IconKind}){
++ // Neutral in-house symbols, not logos of the model authors or hosting service.
++ return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
++  strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-model-icon={kind}>
++  {kind==='gemma' ? <><path d="M10 2.8 17.2 10 10 17.2 2.8 10 10 2.8Z"/><path d="m5.8 7 4.2 3 4.2-3M10 10v7"/></>
++  : kind==='oss20' ? <><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M6.5 10h7"/></>
++  : kind==='oss120' ? <><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 8h7M6.5 12h7"/></>
++  : <><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 6.5v7M12 6.5v7"/></>}
+  </svg>;
+ }
+ 
++function hasHostedDemoGemma(){
++ if(typeof window==='undefined')return false;
++ try{
++  return isHostedGemmaDemo(window.location.origin,window.location.pathname,
++   hostedApiRequest('/public/demo-ontology-chat').url);
++ }catch{return false;}
++}
++
+ export default function RollbackModelSelector({data,navigate,disabled=false,clientId,cabinet}:{
+  data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;clientId?:string;cabinet?:boolean;
+ }){
+  const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+  const focusLast=useRef(false);
+- const [open,setOpen]=useState(false),[openedOnce,setOpenedOnce]=useState(false);
++ const [open,setOpen]=useState(false);
+  const [position,setPosition]=useState({left:8,top:8});
+- const label=describeWorkspaceModel(data,{clientId,cabinet});
++ const hostedDemoGemma=data.demo===true&&hasHostedDemoGemma();
++ const label=describeWorkspaceModel(data,{clientId,cabinet,hostedDemoGemma});
+  const lockReason=data.demo===true||data.realDataAccess==='subscription-required'?'Bientôt pour les abonnés':'Bientôt disponible';
+  const items=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button[data-model-item]')??[]);
+  useEffect(()=>{
+@@ -30,7 +44,6 @@
+   if(!menu)return;
+   const toggle=()=>{
+    const shown=menu.matches(':popover-open');
+-   if(shown)setOpenedOnce(true);
+    setOpen(shown);
+   };
+   menu.addEventListener('toggle',toggle);
+@@ -81,7 +94,7 @@
+     focusLast.current=event.key==='ArrowUp';
+     panel.current?.showPopover();
+    }}>
+-   <ModelIcon/><span title={label.button}>{label.button}</span><ChevronDown size={15} aria-hidden="true"/>
++   <ModelIcon kind={label.gemma?'gemma':'base'}/><span title={label.button}>{label.button}</span><ChevronDown size={15} aria-hidden="true"/>
+   </button>
+   <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" aria-describedby={id+'-status'} className="rollback-model-menu" style={position} onKeyDown={event=>{
+    if(!(event.target instanceof HTMLElement)||event.target.closest('[role=dialog]'))return;
+@@ -97,15 +110,17 @@
+    }
+   }}>
+    <div className="rollback-model-heading" aria-hidden="true">Modèle</div>
+-   {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail?' rollback-model-tier':'')} role="menuitemradio" data-model-item tabIndex={-1}
++   {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail&&!label.gemma?' rollback-model-tier':'')} role="menuitemradio" data-model-item tabIndex={-1}
+     aria-checked="true" onClick={close}>
+-    <ModelIcon/><span>{label.checked}</span>{label.detail&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17} aria-hidden="true"/>
++    <ModelIcon kind={label.gemma?'gemma':'base'}/>
++    <span className="rollback-model-identity">{label.checked}{label.gemma&&<small>{label.detail}</small>}</span>
++    {label.detail&&!label.gemma&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17} aria-hidden="true"/>
+    </button> : null}
+-   <div className="rollback-model-catalog" role="group" aria-labelledby={id+'-catalog'}>
++   <div className="rollback-model-catalog" data-follows-current={label.checked?'true':undefined} role="group" aria-labelledby={id+'-catalog'}>
+     <div id={id+'-catalog'} className="rollback-model-catalog-title">Autres modèles</div>
+     {otherModels.map(([key,name])=><button key={key} type="button" className="rollback-model-row" role="menuitemradio" data-model-item tabIndex={-1}
+-     aria-disabled="true" aria-checked="false" aria-label={name} aria-describedby={id+'-lock-'+key}>
+-     <ModelIcon/><span>{name}</span>
++     aria-disabled="true" aria-checked="false" aria-label={name} aria-describedby={id+'-provider-'+key+' '+id+'-lock-'+key}>
++     <ModelIcon kind={key}/><span className="rollback-model-identity">{name}<small id={id+'-provider-'+key}>OpenAI</small></span>
+      <span id={id+'-lock-'+key} className="rollback-model-lock"><LockKeyhole size={13} aria-hidden="true"/>{lockReason}</span>
+     </button>)}
+    </div>
+@@ -117,9 +132,6 @@
+     <button type="button" className="rollback-model-row" role="menuitem" data-model-item tabIndex={-1} onClick={()=>{close();navigate('settings',undefined,'ai')}}>
+      <Settings2 size={18}/><span>Paramètres de l’IA</span>
+     </button>}
+-   <div className="rollback-model-usage"><span>Utilisation</span>
+-    {openedOnce&&<AiUsageMeter inlineStatus menuItem demo={data.demo} cabinet={data.tenant.name} refreshKey="model-menu" onManage={()=>{close();navigate('settings',undefined,'usage')}}/>}
+-   </div>
+   </div>
+  </>;
+ }
+--- a/src/rollback-model-description.ts
++++ b/src/rollback-model-description.ts
+@@ -14,21 +14,36 @@
+ }
+ 
+ type WorkspaceInput=Pick<State,'ai'|'demo'|'clients'|'user'|'tenant'>;
+-type Scope={clientId?:string;cabinet?:boolean};
++type Scope={clientId?:string;cabinet?:boolean;hostedDemoGemma?:boolean};
++
++// R15 release contract: the public Pages chat points to this exact verified
++// production API. An offline preview, a different host/API or an Atelier Démo
++// signed-in dossier does not prove which model is deployed. No request is made.
++export function isHostedGemmaDemo(origin:string,pathname:string,ontologyEndpoint:string|URL){
++ if(origin!=='https://www.tacivora.com'&&origin!=='https://tacivora.com')return false;
++ if(pathname!=='/demo'&&pathname!=='/demo/')return false;
++ try{
++  const endpoint=new URL(ontologyEndpoint);
++  return endpoint.origin==='https://otsaxjkftuqkphcbjnlu.supabase.co'
++   &&endpoint.pathname==='/functions/v1/tacivora-api/api/public/demo-ontology-chat'
++   &&!endpoint.username&&!endpoint.password&&!endpoint.hash;
++ }catch{return false;}
++}
+ type Availability='demo'|'unknown'|'unavailable'|'activation-required'|'permission-required'|'scoped'|'active';
+ 
+ export function describeWorkspaceModel(data:WorkspaceInput, scope:Scope={}){
+  const label=describeRollbackModel(data.ai);
+- const output=(availability:Availability,status:string, options:{settings?:boolean;trial?:boolean;button?:string}={})=>({
+-  ...label,button:options.button??label.button,availability,status,
++ const output=(availability:Availability,status:string, options:{settings?:boolean;trial?:boolean;button?:string;gemma?:boolean}={})=>({
++  ...label,button:options.button??label.button,
++  ...(options.gemma?{button:'Gemma 4',checked:'Gemma 4',detail:'Google'}:{}),
++  gemma:options.gemma===true,availability,status,
+   settings:options.settings===true,trial:options.trial===true,
+  });
+- // The public demo deliberately has no authenticated /state model preference.
+- // Its simulated, documentary or hosted demo responses do not prove a specific model.
+- if(data.demo===true)return {
+-  ...output('demo','Démonstration. Utilisez uniquement des données fictives.',{button:'Démo'}),
+-  checked:null,detail:null,
+- };
++ // The public demo has no account model preference. Only our known hosted
++ // production target has a pinned default; local/simulated builds stay generic.
++ if(data.demo===true)return scope.hostedDemoGemma===true
++  ? {...output('demo','Modèle du chat IA de la démo. Utilisez uniquement des données fictives.',{gemma:true}),detail:'Google · Démo'}
++  : {...output('demo','Démonstration. Utilisez uniquement des données fictives.',{button:'Démo'}),checked:null,detail:null};
+  const ai=data.ai;
+  if(data.demo!==false||!ai||typeof ai.available!=='boolean'||typeof ai.enabled!=='boolean'){
+   return output('unknown','État de l’IA indisponible. Actualisez les données du cabinet.',{button:label.checked??'IA'});
+@@ -47,7 +62,7 @@
+   ||(client.dataScope==='real'&&ai.cabinetEnabled===true&&ai.realDataEnabled===true);
+  if(ai.enabled&&selected.some(authorized))return output('active',scope.cabinet
+   ?'Le chat utilise l’IA automatiquement pour les dossiers autorisés.'
+-  : 'Ce dossier peut utiliser l’IA sans autre activation.',{settings});
++  : 'Ce dossier peut utiliser l’IA sans autre activation.',{settings,gemma:ai.model===gemmaModel.id&&label.checked!==null});
+ 
+  const fictional=selected.some(client=>client.dataScope==='fictional');
+  if(!fictional)return output('permission-required','L’IA sur les dossiers réels nécessite l’autorisation du cabinet.',{settings});
+--- a/src/rollback-model-selector.css
++++ b/src/rollback-model-selector.css
+@@ -9,20 +9,17 @@
+ .rollback-model-name{color:var(--ui-muted);font-size:12px;font-weight:500;white-space:nowrap!important}
+ .rollback-model-row:hover,.rollback-model-row:focus-visible{background:var(--ui-hover)}
+ .rollback-model-row>span{min-width:0;white-space:normal}.rollback-model-row small{display:block;color:var(--ui-muted);font-size:11px;margin-top:3px}
+-.rollback-model-usage{display:flex;align-items:center;justify-content:space-between;margin:5px 8px 0;padding:6px 0;min-height:44px;box-sizing:border-box;border-top:1px solid var(--ui-border)}
+-.rollback-model-menu .chat-usage-meter{margin:0}
+-.rollback-model-menu .chat-usage-trigger{width:28px;height:28px;min-height:28px;padding:4px}
+ @media(max-width:540px){.app-shell.sw-workspace.tc-workbench.rollback-neutral .rollback-model-trigger{gap:5px;padding:4px;font-size:12px}.rollback-model-trigger>span{max-width:70px;overflow:hidden;text-overflow:ellipsis}.rollback-model-tier{gap:8px}.rollback-model-name{font-size:11px}}
+ 
+ body[data-software-motion] .rollback-model-trigger[aria-expanded=true]>svg:last-child{rotate:180deg}
+ body[data-software-motion] .rollback-model-trigger>svg:last-child{rotate:0deg}
+ .rollback-model-status{margin:4px 10px 8px;color:var(--ui-muted);font-size:12px;line-height:1.45}
+-.rollback-model-usage .chat-usage-meter{display:flex;align-items:center;gap:4px}
+ .chat-usage-unavailable{font-size:11px;color:var(--ui-muted)}
+ .rollback-model-menu{width:min(360px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ .rollback-model-menu .rollback-model-row{box-sizing:border-box}
+ .rollback-model-row:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+-.rollback-model-catalog{margin:4px 5px 0;padding-top:5px;border-top:1px solid var(--ui-border)}
++.rollback-model-catalog{margin:4px 5px 0;padding-top:5px}
++.rollback-model-catalog[data-follows-current]{border-top:1px solid var(--ui-border)}
+ .rollback-model-catalog-title{padding:5px;color:var(--ui-muted);font-size:12px;font-weight:600}
+ .rollback-model-catalog .rollback-model-row{grid-template-columns:18px minmax(0,1fr) max-content;gap:8px;padding:7px 6px}
+ .rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:var(--ui-muted);cursor:default}
+@@ -32,3 +29,6 @@
+ .rollback-model-menu .rollback-model-tier>span{overflow-wrap:anywhere;white-space:normal!important}
+ @media(max-width:540px){.rollback-model-catalog .rollback-model-row{gap:6px}}
+ @media(forced-colors:active){.rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:GrayText}}
++
++.rollback-model-menu .rollback-model-identity{line-height:1.25}
++.rollback-model-menu .rollback-model-identity>small{margin-top:2px;line-height:1.2}
