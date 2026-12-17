@@ -1,0 +1,184 @@
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+index b33884c..500e45c 100644
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -30,6 +30,8 @@ import AiUsageMeter from './AiUsageMeter';
+ import './sourced-search.css';
+ import './chat-dock-header.css';
+ 
++type SourceReadRequest={controller:AbortController;draftText:string;paneKey:string};
++const stoppedSourceNotice='Attente arrêtée. Votre brouillon est conservé. Le traitement peut continuer côté serveur.';
+ type SourcePreviewTurn={question:string;source:SourceChatDraft;result:SourceChatReadResult};
+ type FilePreviewTurn={key:string;question:string;answer:string;location:string;quote?:string;demo:boolean};
+ type RevisionDraft={name:string;id:string;version:number;before:string;content:string};
+@@ -79,7 +81,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   const [filePreview,setFilePreview]=useState<FilePreviewTurn|null>(null);
+   const [sourcePreview,setSourcePreview]=useState<SourcePreviewTurn|null>(null);
+   const fileRequest=useRef<AbortController|null>(null);
+-  const sourceReadRequest=useRef<AbortController|null>(null);
++  const sourceReadRequest=useRef<SourceReadRequest|null>(null);
++  const [sourceReadStatus,setSourceReadStatus]=useState<'idle'|'pending'|'stopped'>('idle');
+   const latestState=useRef(data);
+   latestState.current=data;
+   const [proposals,setProposals]=useState<Record<string,RevisionDraft>>({});
+@@ -115,6 +118,8 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   const feedbackPrefix='tacivora:chat-feedback:'+JSON.stringify([data.tenant.id??data.tenant.name,data.user.id])+':';
+   const previewKey=chatFileScopeKey(data,clientId);
+   const fileReadAllowed=localChatFileAllowed(data,clientId);
++  const activeSourcePane=useRef({key:previewKey,visible});
++  activeSourcePane.current={key:previewKey,visible};
+   const visibleFilePreview=fileReadAllowed&&filePreview?.key===previewKey?filePreview:null;
+   const visibleSourcePreview=sourcePreview&&sourceChatDraftIsCurrent(data,sourcePreview.source,clientId)?sourcePreview:null;
+   const emptyChat=!answers.length&&!pending&&!visibleFilePreview&&!visibleSourcePreview;
+@@ -154,7 +159,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+ 
+   useEffect(()=>()=>{
+     fileRequest.current?.abort();fileRequest.current=null;
+-    sourceReadRequest.current?.abort();sourceReadRequest.current=null;
++    sourceReadRequest.current?.controller.abort();sourceReadRequest.current=null;
+   },[]);
+   useEffect(()=>{
+     if(!visible||!fileReadAllowed){
+@@ -193,7 +198,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+   function selectThread(scope:string,id:string|null,resetComposer=true){
+     if(pending)return;
+     setSelection({scope,id});
+-    setQuestion('');setFilePreview(null);setSourcePreview(null);
++    setQuestion('');setFilePreview(null);setSourcePreview(null);setSourceReadStatus('idle');
+     setAssistantError('');
+     setCitation(null);
+     setShowHistory(false);
+@@ -230,10 +235,26 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+     }
+   }
+ 
++  function stopSourceRead(){
++    const active=sourceReadRequest.current;
++    if(!active)return;
++    // Invalidate before abort: a transport that ignores abort cannot own the
++    // status, answer or question after cancellation (including after a retry).
++    sourceReadRequest.current=null;
++    active.controller.abort();
++    setPending('');setQuestion(active.draftText);setAssistantError('');
++    setSourceReadStatus('stopped');
++    requestAnimationFrame(()=>{
++      if(!sourceReadRequest.current&&activeSourcePane.current.visible&&activeSourcePane.current.key===active.paneKey)composer.current?.focusDraft(false);
++    });
++  }
++
+   async function askSource(request:HomeQuestion,value:string){
+     if(sourceReadRequest.current)return;
+     const ctrl=new AbortController();
+-    sourceReadRequest.current=ctrl;
++    const active={controller:ctrl,draftText:question.trim()===value?question:request.text,paneKey:previewKey};
++    sourceReadRequest.current=active;
++    setSourceReadStatus('pending');
+     setAssistantError('');setFilePreview(null);setSourcePreview(null);setPending(value);
+     try{
+       const prepared=prepareSourceChatRead(data,request,value);
+@@ -251,7 +272,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+           :await api<unknown>('/chat/context','POST',body,signal);
+         result=parseSourceChatReadReply(raw,ref);
+       }
+-      if(ctrl.signal.aborted)return;
++      if(sourceReadRequest.current!==active||ctrl.signal.aborted)return;
+       const current=latestState.current;
+       if(!sourceChatDraftIsCurrent(current,exact,request.clientId)||
+          (mode==='public-demo'&&!current.demoAiContext?.includes('source:'+ref.id+':'+ref.version)))
+@@ -260,9 +281,17 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+       setQuestion('');
+       setSourcePreview({question:value,source:exact,result});
+     }catch(error){
+-      if(!ctrl.signal.aborted){setQuestion(value);setAssistantError((error as Error).message);}
++      if(sourceReadRequest.current===active&&!ctrl.signal.aborted){
++        setQuestion(active.draftText);
++        setAssistantError((error as Error).name==='TimeoutError'
++          ?'La réponse tarde trop. Votre question est conservée. Vous pouvez la renvoyer.'
++          :(error as Error).message);
++      }
+     }finally{
+-      if(sourceReadRequest.current===ctrl){sourceReadRequest.current=null;setPending('');}
++      if(sourceReadRequest.current===active){
++        sourceReadRequest.current=null;
++        setPending('');setSourceReadStatus('idle');
++      }
+     }
+   }
+ 
+@@ -270,7 +299,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+     const value=request.text.trim();
+     if(request.clientId!==clientId||!value||value.length>1000||pending||sourceReadRequest.current)return;
+     if(request.documents.some(doc=>doc.sourceDraftTenant))return askSource(request,value);
+-    setSourcePreview(null);
++    setSourceReadStatus('idle');setSourcePreview(null);
+     if(request.localExcerpt)return askFile(request,value);
+     setFilePreview(null);
+     const threadId=selection.id??crypto.randomUUID();
+@@ -422,7 +451,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+         </div>
+       </div>
+       <section className="assistant-chat" aria-label="Conversation">
+-        <span className="visually-hidden" role="status">{pending?'Préparation de la réponse…':''}</span>
++        <span className="visually-hidden" role="status">{pending?'Préparation de la réponse…':sourceReadStatus==='stopped'?stoppedSourceNotice:''}</span>
+         <WorkspaceGlyphs className="chat-glyphs-left"/>
+         <WorkspaceGlyphs className="chat-glyphs-right"/>
+         <div className="chat-messages" ref={messages} aria-live="polite">
+@@ -633,16 +662,21 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,sour
+             <div className="chat-progress" aria-hidden="true">
+               <span className="chat-progress-dots"><span/><span/><span/></span>
+             </div>
++            {sourceReadStatus==='pending'&&<button type="button" className="chat-source-stop" onClick={stopSourceRead} >Arrêter l’attente</button>}
+           </div>}
+           <div className="workspace-glyph-region chat-blank-space">
+             <WorkspaceGlyphs className={`workspace-glyph-fill${emptyChat?' chat-glyphs-empty':''}`}/>
+           </div>
+         </div>
+         <SearchComposer key={composerRevision} ref={composer} layout="overview" footer data={data} clientId={clientId} onClientChange={id=>selectThread(id,null,false)}
+-          question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
++          question={question} setQuestion={text=>{
++            setQuestion(text);setAssistantError('');
++            if(sourceReadStatus==='stopped')setSourceReadStatus('idle');
++          }} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
+           pending={!!pending} chatFileMode={{visible}}
+           initialContext={composerRevision===0?(sourceChatDraft?[sourceChatDraft]:homeQuestion?.documents):undefined}
+           voiceEnabled={visible&&(useAi||(cabinet&&data.demo))} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
++        {sourceReadStatus==='stopped'&&<p className="home-search-status" aria-hidden="true">{stoppedSourceNotice}</p>}
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+         <p className="sourced-search-note">
+           {data.demo&&<span>Utilisez uniquement des données fictives dans cet espace.</span>}
+diff --git a/src/sourced-search.css b/src/sourced-search.css
+index b99dffb..3de14a8 100644
+--- a/src/sourced-search.css
++++ b/src/sourced-search.css
+@@ -138,6 +138,31 @@
+ .tc-workbench .chat-history-more:hover {background:var(--ui-hover);color:var(--ui-text);}
+ .chat-history-mobile {display:none;}
+ .chat-progress{display:flex;align-items:center;margin-block:10px;}
++.dossier-assistant .exchange[data-pending]:has(>.chat-source-stop){
++  display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;column-gap:8px;
++}
++.dossier-assistant .exchange[data-pending]:has(>.chat-source-stop)>.user-question{grid-column:1/-1;}
++.dossier-assistant .exchange[data-pending]:has(>.chat-source-stop)>.chat-progress{margin-block:0;}
++.tc-workbench .chat-source-stop{
++  display:inline-flex;align-items:center;justify-content:center;gap:6px;justify-self:start;
++  min-inline-size:44px;min-block-size:44px;padding:0 12px;
++  border:1px solid var(--ui-border);border-radius:8px;
++  background:var(--ui-surface);color:var(--ui-secondary);
++  font-size:12px;line-height:16px;font-weight:600;
++}
++.tc-workbench .chat-source-stop:hover:not(:disabled){
++  background:var(--ui-hover);color:var(--ui-text);
++}
++.tc-workbench .chat-source-stop:focus-visible{
++  outline:2px solid var(--ui-accent);outline-offset:2px;
++}
++@media (prefers-reduced-motion:reduce){
++  .tc-workbench .chat-source-stop{transition:none;}
++  .tc-workbench .chat-source-stop:active:not(:disabled){transform:none;}
++}
++@media (forced-colors:active){
++  .tc-workbench .chat-source-stop:focus-visible{outline-color:Highlight;}
++}
+ .chat-progress-dots{
+   display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;
+   color:var(--ui-muted);

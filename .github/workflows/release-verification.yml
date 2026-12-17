@@ -45,7 +45,7 @@ jobs:
           sha256sum --strict -c "$checksum"
   rebuild-edge:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -60,9 +60,19 @@ jobs:
           sha256sum --strict -c ops/release/guided-chat/off.sha256
           TACIVORA_RESUMPTION_AI_PROFILE=opt-in npm run build:supabase
           sha256sum --strict -c ops/release/guided-chat/opt-in.sha256
-          node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs tests/ontology-demo-timeout.test.mjs tests/ontology-demo-quick-help.test.mjs tests/documented-brief.contract.test.mjs tests/ontology-demo-compound.test.mjs tests/ontology-demo-scoped-campaign.test.mjs tests/conversation-handover.test.mjs tests/vat-period-review.contract.test.mjs tests/custom-conversation-handover.test.mjs tests/guided-handover-actions.test.mjs tests/guided-handover-route.test.mjs tests/chat-attachment-preview.test.mjs
-      - name: Rebuild read-only source Chat from pinned inputs
-        run: bash ops/release/source-chat-readonly/rebuild.sh "$RUNNER_TEMP/tacivora-source-chat-readonly"
+          node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs tests/ontology-demo-timeout.test.mjs tests/ontology-demo-quick-help.test.mjs tests/documented-brief.contract.test.mjs tests/ontology-demo-compound.test.mjs tests/ontology-demo-scoped-campaign.test.mjs tests/conversation-handover.test.mjs tests/vat-period-review.contract.test.mjs tests/custom-conversation-handover.test.mjs tests/guided-handover-actions.test.mjs tests/guided-handover-route.test.mjs tests/chat-attachment-preview.test.mjs tests/context-chat.test.mjs
+      - name: Rebuild source Chat from pinned inputs
+        run: bash ops/release/source-chat-stop/rebuild.sh "$RUNNER_TEMP/tacivora-source-chat-stop"
+      - name: Install lockfile-pinned headless Chromium
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/tacivora-playwright
+        run: ./node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Check document Chat in Chromium using fictional, mocked data
+        timeout-minutes: 2
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/tacivora-playwright
+        run: bash ops/release/run-source-chat-browser.sh "$RUNNER_TEMP/tacivora-source-chat-stop/qa" ops/release/source-chat-stop/workspace-source-chat-stop.json
       - name: Rebuild active pricing and information pages from source
         run: |
           node --test ops/release/pricing/pricing.test.mjs
