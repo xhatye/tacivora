@@ -1,0 +1,695 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,4 +1,5 @@
+ import {ProductIcon} from './ProductIcon';
++import {handoverEvidence} from './conversation-handover-draft';
+ import './workbench-panels.css';
+ import MatrixWorkspace from './MatrixWorkspace';
+ import TrialAiActivation from './TrialAiActivation';
+@@ -256,6 +257,11 @@
+   const pending=state.cards.filter(c=>c.status==='review'||c.status==='draft'||c.invalidated).length;
+   const selectedClient=view==='clients'?state.clients.find(c=>c.id===clientId):undefined;
+   function openCapturedCard(card:Card){navigate('clients',card.client||undefined,'cards');setSelectedCard(card)}
++  function openVerifiedCard(card:Card){
++    if(card.client)setVerifiedCard({id:card.id,client:card.client,tenant:card.tenant,version:card.version});
++  }
++  const activeCard=selectedCard&&(state.cards.find(row=>row.id===selectedCard.id&&row.tenant===selectedCard.tenant&&row.client===selectedCard.client)??
++    (selectedCard.conversationHandoverDraft===true?null:selectedCard));
+   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
+   function restoreHeaderCreateFocus(){
+     if(!restoreCreateLauncher.current)return;
+@@ -341,7 +347,7 @@
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+       <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+-        {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onSource={source} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
++        {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onVerifiedCard={openVerifiedCard} onSource={source} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
+           {view==='dashboard'&&<Dashboard key={state.user.id+':'+clientTab} initialTab={clientTab} data={state}
+             onAsk={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} onSource={source}
+             onNewClient={()=>canValidate(state.user)?setModal('client'):navigate('clients')} navigate={navigate} onCreate={()=>setModal('campaign')} onCard={setSelectedCard} onInterview={client=>{setInterviewCategory('context');setInterviewClient(client)}} mutate={mutate}/>}
+@@ -350,7 +356,7 @@
+             update={patch=>setVatView(previous=>({...previous,...patch}))} exercise={exercise}
+             exerciseFixture={Boolean(exerciseState && exerciseState!==state && state.demo===true && exerciseState.demo===true)}
+             initialImportOpen={openVatImport}
+-            onOverview={()=>navigate('campaigns')} onCard={setSelectedCard} onVerifiedCard={card=>setVerifiedCard({id:card.id,client:card.client??'',tenant:card.tenant,version:card.version})} onSource={source}
++            onOverview={()=>navigate('campaigns')} onCard={setSelectedCard} onVerifiedCard={openVerifiedCard} onSource={source}
+             onOpen={(id,tab)=>navigate('clients',id,tab)} openProofOnLoad={new URLSearchParams(window.location.search).get('preuve')==='1'&&Boolean(vatView.selected)} onInterview={id=>{
+               const client=state.clients.find(item=>item.id===id);
+               if(client){setInterviewCategory('cycle');setInterviewClient(client)}
+@@ -396,7 +402,7 @@
+     {modal==='profiles'&&!state.demo&&<Modal title="Votre compte personnel" subtitle={state.tenant.name} onClose={()=>setModal(null)}><div className="ac-profile-summary"><Avatar user={state.user}/><div><strong>{state.user.name}</strong><p>{state.user.email}</p></div></div><Button variant="secondary full" onClick={()=>{setModal(null);navigate('profile')}}>Modifier mon profil et mes préférences</Button><Button variant="ghost full" onClick={onExit}><LogOut size={16}/>Se déconnecter</Button></Modal>}
+     {verifiedCard&&<Modal title={exactVerifiedCard?.title??'Justificatif indisponible'} subtitle={exactVerifiedCard?'Fiche validée · version '+exactVerifiedCard.version+' · lecture seule':undefined}
+       onClose={()=>setVerifiedCard(null)}><p className="dossier-brief-proof-body">{exactVerifiedCard?.content??'La fiche ou vos droits ont changé. Actualisez le dossier puis relancez la vérification.'}</p></Modal>}
+-    {selectedCard&&!selectedSource&&<CardModal card={state.cards.find(c=>c.id===selectedCard.id)||selectedCard} data={state} onClose={()=>setSelectedCard(null)} mutate={mutate} onSource={source}/>}
++    {activeCard&&!selectedSource&&<CardModal card={activeCard} data={state} onClose={()=>setSelectedCard(null)} mutate={mutate} onSource={source} onVerifiedCard={openVerifiedCard}/>}
+     {selectedSource&&<SourceDocument key={selectedSource.id+':'+selectedSource.version} source={selectedSource} voiceEnabled={canDictate(state,state.clients.find(c=>c.id===selectedSource.client))} initialPassageId={selectedSource.passageId} user={state.user} mutate={mutate} onClose={()=>setSelectedSource(null)}/>}
+     {interviewClient&&<InterviewModal initialCategory={interviewCategory} data={state} client={interviewClient} mutate={mutate} onClose={()=>setInterviewClient(null)} notify={notify}/>}
+   </div></WorkspaceIconProvider>
+@@ -408,7 +414,8 @@
+ 
+ type Mutation=(path:string,method:string,body?:unknown,message?:string)=>Promise<any>;
+ 
+-function CardModal({card:c,data,onClose,mutate,onSource}:{card:Card;data:State;onClose:()=>void;mutate:Mutation;onSource:(id:string)=>void}){
++function CardModal({card:c,data,onClose,mutate,onSource,onVerifiedCard}:{card:Card;data:State;onClose:()=>void;mutate:Mutation;
++  onSource:(id:string,passageId?:string,expected?:{version:number;client:string;tenant:string})=>void;onVerifiedCard:(card:Card)=>void}){
+   const[editing,setEditing]=useState(false),[title,setTitle]=useState(c.title),[content,setContent]=useState(c.content),[confirmed,setConfirmed]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState('');
+   const [richContent,setRichContent]=useState<RichCardNode>(()=>c.richContent??plainCardDocument(c.content));
+   const [editorKey,setEditorKey]=useState(0);
+@@ -428,7 +435,22 @@
+     changeContent(document,richCardText(document).trim());
+     setEditorKey(key=>key+1);
+   }
+-  const client=data.clients.find(f=>f.id===c.client);const allowedPublish=canValidate(data.user)&&c.authorId!==data.user.id;
++  const client=data.clients.find(f=>f.id===c.client&&f.tenant===c.tenant);const allowedPublish=canValidate(data.user)&&c.authorId!==data.user.id;
++  const conversation=c.conversationHandoverDraft===true;
++  const refs=conversation&&client?handoverEvidence(data,client):[];
++  const proofs=conversation?(c.evidence??[]).flatMap(ref=>{
++    const exact=refs.find(row=>row.id===ref.id&&row.kind===ref.kind&&row.version===ref.version);
++    return exact? [{...exact,quote:ref.quote}]:[];
++  }):[];
++  const staleProof=conversation&&(c.handoverEvidenceStale===true||proofs.length!==(c.evidence??[]).length);
++  function openProof(proof:typeof proofs[number]){
++    if(!client)return;
++    if(proof.kind==='source')onSource(proof.id,undefined,{version:proof.version,client:client.id,tenant:client.tenant});
++    else{
++      const card=data.cards.find(row=>row.id===proof.id&&row.version===proof.version&&row.client===client.id&&row.tenant===client.tenant);
++      if(card?.status==='published'&&!card.invalidated)onVerifiedCard(card);
++    }
++  }
+   async function save(){setSaving(true);try{await mutate('/cards/'+c.id,'PATCH',{version:c.version,title,content,richContent},'Brouillon enregistré. Une autre personne devra le valider.');setEditing(false)}catch(e){setError((e as Error).message)}finally{setSaving(false)}}
+   async function publish(){setSaving(true);try{await mutate('/cards/'+c.id+'/publish','POST',{version:c.version,confirmed,sourceVersions:Object.fromEntries(c.sourceIds.map(id=>[id,data.sources.find(s=>s.id===id)?.version]))},'Cette version est validée et accessible au repreneur.');onClose()}catch(e){setError((e as Error).message)}finally{setSaving(false)}}
+   async function archive(){
+@@ -442,7 +464,7 @@
+       {editing?<><Button variant="secondary" onClick={()=>setEditing(false)}>Annuler</Button>
+         <Button onClick={save} disabled={saving||!title.trim()||!content.trim()||content.length>10000}>{saving?<LoaderCircle className="spin" size={16}/>:<Check size={16}/>}Enregistrer le brouillon</Button></>:<>
+         {canWrite(data.user)&&(data.user.role!=='contributor'||c.authorId===data.user.id)&&<Button variant="secondary" onClick={editCard}>Modifier la fiche</Button>}
+-        {c.status!=='published'&&allowedPublish&&<Button onClick={publish} disabled={!confirmed||saving}><ShieldCheck size={16}/>Valider cette version</Button>}
++        {c.status!=='published'&&allowedPublish&&<Button onClick={publish} disabled={!confirmed||saving||staleProof}><ShieldCheck size={16}/>Valider cette version</Button>}
+         {c.status==='published'&&!c.invalidated&&<span className="validation-date"><CheckCircle2 size={16}/>Revue prévue : {dateFr(c.reviewDue)}</span>}
+       </>}
+     </div>
+@@ -458,17 +480,27 @@
+           {content.length>10000&&<p className="form-error" role="alert">Le contenu est limité à 10 000 caractères.</p>}
+         </div>:<CardRichContent card={c}/>}
+         {c.engine==='ai'&&<div className="inline-notice"><Sparkles size={19}/><p>Proposition rédigée avec l’IA. Vérifiez l’interprétation et les citations avant validation.</p></div>}
+-        {c.evidence?.map((e,i)=><blockquote key={i} className="ac-ai-proof">{e.quote}</blockquote>)}
++        {!conversation&&c.evidence?.map((e,i)=><blockquote key={i} className="ac-ai-proof">{e.quote}</blockquote>)}
+         {c.invalidated&&<div className="hw-warning">Une source a changé. Consultez sa version actuelle avant de republier la fiche.</div>}
+         <div className="card-provenance"><Avatar user={{name:c.author,initials:c.author.split(' ').map(x=>x[0]).join('')}} small/>
+           <span>Documentée par <strong>{c.author}</strong>{c.validator&&<> · Validée par <strong>{c.validator}</strong></>}</span></div>
+       </div>
+       <section className="modal-sources" aria-label="Sources de la fiche">
+-        <h3><Link2 size={17}/> Sources <small>{c.sourceIds.length}</small></h3>
+-        {c.sourceIds.map(id=>{const source=data.sources.find(item=>item.id===id);return <button type="button" key={id} disabled={!source} onClick={()=>onSource(id)}>
+-          <FileText size={16} aria-hidden="true"/><span>{source?.name||'Source supprimée ou inaccessible'}</span><ChevronRight size={15} aria-hidden="true"/>
+-        </button>})}
+-        {!c.sourceIds.length&&<p className="muted">Aucune source associée.</p>}
++        <h3><Link2 size={17}/> Sources <small>{conversation?proofs.length:c.sourceIds.length}</small></h3>
++        {conversation?<>
++          {proofs.map(proof=><div key={JSON.stringify([proof.kind,proof.id,proof.version])}>
++            <button type="button" onClick={()=>openProof(proof)}><FileText size={16} aria-hidden="true"/>
++              <span>{proof.title} · v{proof.version}</span><ChevronRight size={15} aria-hidden="true"/></button>
++            <blockquote className="ac-ai-proof">{proof.quote}</blockquote>
++          </div>)}
++          {staleProof?<p className="hw-warning">Un justificatif a changé ou n’est plus accessible. Vérifiez la source avant de préparer une nouvelle note.</p>:
++            !proofs.length&&<p className="muted">Aucun justificatif associé.</p>}
++        </>:<>
++          {c.sourceIds.map(id=>{const source=data.sources.find(item=>item.id===id);return <button type="button" key={id} disabled={!source} onClick={()=>onSource(id)}>
++            <FileText size={16} aria-hidden="true"/><span>{source?.name||'Source supprimée ou inaccessible'}</span><ChevronRight size={15} aria-hidden="true"/>
++          </button>})}
++          {!c.sourceIds.length&&<p className="muted">Aucune source associée.</p>}
++        </>}
+       </section>
+     </div>
+     {error&&<p className="form-error" role="alert">{error}</p>}
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -6,6 +6,7 @@
+ import DictationField from './DictationField';
+ import {canDictate} from './VoiceInput';
+ import HandoverPanel from './HandoverPanel';
++import ConversationHandoverDraft from './ConversationHandoverDraft';
+ import RepriseBriefCard from './RepriseBriefCard';
+ import SourceWorkspace from './SourceWorkspace';
+ import {Badge, Button, Progress, dateFr, moveBetweenTabs} from './ui';
+@@ -25,7 +26,8 @@
+   onAsk: () => void;
+   onBrief: (question:HomeQuestion) => void;
+   onCard: (card: Card) => void;
+-  onSource: (id: string, passageId?: string) => void;
++  onVerifiedCard?: (card: Card) => void;
++  onSource: (id: string, passageId?: string, expected?:{version:number;client:string;tenant:string}) => void;
+   onInterview: (category?: string) => void;
+   mutate: (path: string, method: string, body?: unknown, message?: string) => Promise<unknown>;
+   notify: (text: string, error?: boolean) => void;
+@@ -42,7 +44,7 @@
+ const formats = [['pdf', 'PDF'], ['md', 'Markdown'], ['json', 'JSON']] as const;
+ type Tab = (typeof tabs)[number][0];
+ 
+-export default function ClientDossier({data, client, initialTab, backLabel, onBack,onConfigureAi, onAsk, onBrief, onCard, onSource, onInterview, mutate, notify}: Props) {
++export default function ClientDossier({data, client, initialTab, backLabel, onBack,onConfigureAi, onAsk, onBrief, onCard, onVerifiedCard, onSource, onInterview, mutate, notify}: Props) {
+   const id = useId();
+   const [tab, setTab] = useState<Tab>(() => tabs.find(([key]) => key === initialTab)?.[0] ?? 'summary');
+   const [task, setTask] = useState('');
+@@ -227,7 +229,10 @@
+       </section>}
+ 
+       {tab==='sources'&&<SourceWorkspace data={data} client={client} onSource={onSource} mutate={mutate} notify={notify}/>}
+-      {tab==='handover'&&<HandoverPanel data={data} client={client} mutate={mutate} onInterview={onInterview} onChecklist={() => openTab('checklist')} onCard={onCard}/>}
++      {tab==='handover'&&<>
++        <ConversationHandoverDraft data={data} client={client} mutate={mutate} onCard={onVerifiedCard??onCard} onSource={onSource} onViewDraft={() => openTab('cards')}/>
++        <HandoverPanel data={data} client={client} mutate={mutate} onInterview={onInterview} onChecklist={() => openTab('checklist')} onCard={onCard}/>
++      </>}
+ 
+       {tab==='checklist'&&<section className="dossier-surface dossier-checklist" aria-labelledby={id+'-steps'}>
+         <div className="dossier-section-heading">
+--- /dev/null
++++ b/src/ConversationHandoverDraft.tsx
+@@ -0,0 +1,155 @@
++import {useCallback,useEffect,useId,useRef,useState} from 'react';
++import {ArrowRight,ClipboardList,Copy} from 'lucide-react';
++import type {Card,Client,State} from './types';
++import {Button,Modal} from './ui';
++import {buildHandoverDraftPreview,conversationLimit,evidenceKey,excerptLimit,handoverEvidence,handoverPrompts,handoverTopicLabel,mayUseConversationHandover,selectedExcerpt,
++ type EvidenceSelection,type Excerpts,type HandoverDraftPreview,type HandoverTopic} from './conversation-handover-draft';
++import './conversation-handover-draft.css';
++
++type Props={
++ data:State;client:Client;
++ mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>;
++ onCard:(card:Card)=>void;
++ onSource:(id:string,passageId?:string,expected?:{version:number;client:string;tenant:string})=>void;
++ onViewDraft:()=>void;
++};
++type Preview={captureId:string;content:HandoverDraftPreview};
++export default function ConversationHandoverDraft(props:Props){
++ const [open,setOpen]=useState(false),title=useId();
++ const {data,client}=props;
++ const enabled=mayUseConversationHandover(data,client);
++ useEffect(()=>{if(!enabled)setOpen(false)},[enabled]);
++ if(!enabled)return null;
++ return <section className="dossier-surface conversation-draft-entry" aria-labelledby={title}>
++  <div><h2 id={title}><ClipboardList size={17} aria-hidden="true"/>Retour d’entretien</h2><p>Retenez les passages utiles d’un échange avec un collègue et préparez une note à relire.</p></div>
++  <Button variant="secondary" onClick={()=>setOpen(true)}>Préparer une passation <ArrowRight size={15} aria-hidden="true"/></Button>
++  {open&&<Intake key={JSON.stringify([data.user.id,client.tenant,client.id])} {...props} onClose={()=>setOpen(false)}/>}
++ </section>;
++}
++
++function Intake({data,client,mutate,onClose,onViewDraft,onCard,onSource}:Props&{onClose:()=>void}){
++ const raw=useRef<HTMLTextAreaElement>(null),previewTitle=useRef<HTMLHeadingElement>(null),savingLock=useRef(false);
++ const id=useId();
++ const [notes,setNotes]=useState(''),[selection,setSelection]=useState(''),[excerpts,setExcerpts]=useState<Excerpts>({});
++ const [picked,setPicked]=useState<EvidenceSelection|null>(null),[preview,setPreview]=useState<Preview|null>(null);
++ const [reviewed,setReviewed]=useState(false),[saving,setSaving]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
++ const evidence=handoverEvidence(data,client);
++ const openEvidence=(key:string)=>{
++  const matching=evidence.filter(item=>evidenceKey(item)===key);
++  if(matching.length!==1)return;
++  const [ref]=matching;
++  if(ref.kind==='source')onSource(ref.id,undefined,{version:ref.version,client:client.id,tenant:client.tenant});
++  else{
++   const card=data.cards.find(row=>row.id===ref.id&&row.version===ref.version&&row.client===client.id&&row.tenant===client.tenant);
++   if(card)onCard(card);
++  }
++ };
++ useEffect(()=>{
++  if(preview||done)previewTitle.current?.focus({preventScroll:true});
++  else raw.current?.focus({preventScroll:true});
++ },[preview,done]);
++ const cardText=(key:string,version:number)=>data.cards.find(row=>row.id===key&&row.version===version&&row.client===client.id&&row.tenant===client.tenant)?.content;
++ const close=()=>{if(!savingLock.current)onClose()};
++ const captureSelection=useCallback(()=>{
++  const field=raw.current;
++  if(field&&field.selectionStart!==field.selectionEnd)
++   setSelection(selectedExcerpt(field.value,field.selectionStart,field.selectionEnd));
++ },[]);
++ useEffect(()=>{
++  const field=raw.current;
++  if(!field||preview||done)return;
++  // Native touch handles and outside click do not consistently dispatch the
++  // same React selection event. Preserve the last nonempty raw-text range.
++  field.addEventListener('select',captureSelection);
++  field.addEventListener('selectionchange',captureSelection);
++  document.addEventListener('selectionchange',captureSelection);
++  return ()=>{
++   field.removeEventListener('select',captureSelection);
++   field.removeEventListener('selectionchange',captureSelection);
++   document.removeEventListener('selectionchange',captureSelection);
++  };
++ },[captureSelection,preview,done]);
++ function copySelection(topic:HandoverTopic){
++  if(!selection||selection.length>excerptLimit||!notes.includes(selection))return;
++  setExcerpts(values=>({...values,[topic]:selection}));setError('');
++ }
++ function generatePreview(){
++  try{
++   const content=buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText});
++   setPreview({captureId:crypto.randomUUID(),content});setReviewed(false);setError('');
++  }catch(error){setError((error as Error).message);}
++ }
++ function back(){setPreview(null);setReviewed(false);setError('')}
++ async function save(){
++  if(!preview||!reviewed||savingLock.current||!mayUseConversationHandover(data,client))return;
++  savingLock.current=true;setSaving(true);setError('');
++  try{
++   const checked=buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText});
++   if(JSON.stringify(checked)!==JSON.stringify(preview.content))throw Error('Le dossier a changé. Relisez un nouvel aperçu.');
++   const result=await mutate('/clients/'+encodeURIComponent(client.id)+'/conversation-handover-drafts','POST',
++    {confirmed:true,captureId:preview.captureId,items:checked.items,missingFields:checked.missingFields}) as {draft?:{id?:string;status?:string}};
++   if(!result?.draft?.id||result.draft.status!=='draft')throw Error('Impossible de confirmer la création du brouillon.');
++   setNotes('');setSelection('');setExcerpts({});setPicked(null);setPreview(null);setReviewed(false);setDone(true);
++  }catch(error){setError((error as Error).message);}
++  finally{savingLock.current=false;setSaving(false);}
++ }
++ const proof=picked&&evidence.find(item=>evidenceKey(item)===picked.key);
++ const footer=done?<>
++  <Button variant="secondary" onClick={close}>Fermer</Button>
++  <Button onClick={()=>{onClose();onViewDraft()}}>Voir les consignes du dossier</Button>
++ </>:preview?<>
++  <Button variant="secondary" disabled={saving} onClick={back}>Modifier les extraits</Button>
++  <Button disabled={!reviewed||saving} onClick={()=>void save()}>{saving?'Enregistrement…':'Enregistrer le brouillon'}</Button>
++ </>:<>
++  <Button variant="secondary" onClick={close}>Annuler</Button>
++  <Button disabled={!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())} onClick={generatePreview}>Aperçu du brouillon</Button>
++ </>;
++ return <Modal title="Préparer une passation" subtitle={client.name} onClose={close} className="conversation-draft-dialog" footer={footer}>
++  <div className="conversation-draft-body">
++   {done?<div className="conversation-draft-review"><h3 ref={previewTitle} tabIndex={-1}>Brouillon enregistré</h3>
++    <p>La note est à relire dans les consignes du dossier. Elle n’a pas été publiée.</p></div>:preview?<>
++    <section className="conversation-draft-review" aria-labelledby={id+'-summary'}>
++     <h3 id={id+'-summary'} ref={previewTitle} tabIndex={-1}>Aperçu de la note de passation</h3>
++     <p>Seuls les extraits et les points ci-dessous seront conservés. Une parole rapportée n’est pas un fait vérifié.</p>
++     <ul className="conversation-draft-quotes">{preview.content.items.map((item,index)=><li key={item.topic+':'+index}>
++      <strong>{handoverTopicLabel(item.topic)}</strong>
++      <blockquote>{item.quote}</blockquote>
++      {item.kind==='conversation'?<small>Extrait de la conversation · à relire</small>:<>
++       {proof&&<button type="button" className="dossier-link" onClick={()=>openEvidence(evidenceKey(proof))}>{proof.title} · v{proof.version}</button>}
++       <small>Le passage et la version seront vérifiés avant l’enregistrement.</small>
++      </>}
++     </li>)}</ul>
++     <h4>À préciser</h4>
++     {preview.content.missingFields.length?<ul>{preview.content.missingFields.map(field=><li key={field}>{handoverTopicLabel(field)}</li>)}</ul>:<p>Aucun champ de ce guide n’est resté vide.</p>}
++    </section>
++    <label className="conversation-draft-confirm"><input type="checkbox" checked={reviewed} disabled={saving} onChange={event=>setReviewed(event.target.checked)}/><span>J’ai relu les extraits et les points à préciser.</span></label>
++   </>:<>
++    <label className="conversation-draft-notes" htmlFor={id+'-notes'}>Conversation avec le collègue</label>
++    <p id={id+'-local'} className="conversation-draft-note">Collez l’échange une fois, puis sélectionnez les passages à reprendre. Le texte complet reste dans cet écran et n’est pas envoyé.</p>
++    {data.demo&&<p className="conversation-draft-note">Démo : utilisez uniquement des données fictives.</p>}
++    <textarea id={id+'-notes'} ref={raw} data-modal-focus aria-describedby={id+'-local'} rows={6} maxLength={conversationLimit} value={notes}
++      placeholder="Collez les notes de l’échange, sans mot de passe ni donnée inutile…" onSelect={captureSelection} onPointerUp={captureSelection} onKeyUp={captureSelection}
++      onChange={event=>{setNotes(event.target.value);setSelection('');setError('')}}/>
++    <p className="conversation-draft-note" role="status">{selection.length>excerptLimit?'Retenez un passage plus court (400 caractères maximum).':
++     selection?`${selection.length} caractères sélectionnés. Choisissez une rubrique ci-dessous.`:'Sélectionnez un passage dans la conversation pour le réutiliser.'}</p>
++    <div className="conversation-draft-fields">{handoverPrompts.map(field=><div key={field.key}>
++     <label htmlFor={id+'-'+field.key}>{field.label}</label><p id={id+'-'+field.key+'-hint'} className="conversation-draft-note">{field.question}</p>
++     <textarea id={id+'-'+field.key} aria-describedby={id+'-'+field.key+'-hint'} rows={2} maxLength={excerptLimit} value={excerpts[field.key]??''}
++       onChange={event=>{setExcerpts(values=>({...values,[field.key]:event.target.value}));setError('')}}/>
++     <button type="button" className="dossier-link" disabled={!selection||selection.length>excerptLimit}
++       onClick={()=>copySelection(field.key)} aria-label={'Utiliser la sélection pour '+field.label}><Copy size={14} aria-hidden="true"/>Utiliser la sélection</button>
++    </div>)}</div>
++    {evidence.length>0&&<details className="conversation-draft-evidence"><summary>Ajouter un justificatif</summary>
++     <label htmlFor={id+'-evidence'}>Justificatif du dossier</label>
++     <select id={id+'-evidence'} value={picked?.key??''} onChange={event=>{setPicked(event.target.value?{key:event.target.value,quote:''}:null);setError('')}}>
++      <option value="">Aucun justificatif</option>{evidence.map(ref=><option key={evidenceKey(ref)} value={evidenceKey(ref)}>{ref.title} · v{ref.version}</option>)}
++     </select>
++     {picked&&<><label htmlFor={id+'-quote'}>Passage exact du justificatif</label>
++      <textarea id={id+'-quote'} rows={2} maxLength={excerptLimit} value={picked.quote} onChange={event=>{setPicked({...picked,quote:event.target.value});setError('')}}/>
++      {proof&&<button type="button" className="dossier-link" onClick={()=>openEvidence(picked.key)}>Ouvrir le justificatif</button>}</>}
++    </details>}
++   </>}
++   {error&&<p className="form-error" role="alert">{error}</p>}
++  </div>
++ </Modal>;
++}
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -1,5 +1,5 @@
+ import {useEffect,useId,useImperativeHandle,useLayoutEffect,useRef,useState,type Ref} from 'react';
+-import {ArrowLeft,ArrowRight,ArrowUp,Check,FileText,FolderOpen,Globe,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,SlidersHorizontal,Upload,X} from 'lucide-react';
++import {ArrowLeft,ArrowRight,ArrowUp,Check,FileText,FolderOpen,Globe,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,SlidersHorizontal,X} from 'lucide-react';
+ import {api} from './api';
+ import {canUseDossierAi} from './feature-access';
+ import {chatAttachment,connectorName,connectors,demoConnectorDocument,type ConnectorId} from './chat-connectors';
+@@ -417,12 +417,10 @@
+         <button type="button" className="search-popup-row" disabled={!contextItems.length||documents.length>=contextLimit} onClick={()=>setMenu('documents')}>
+           <FileText size={17}/><span>Ajouter du contexte<small>Choisir un document ou une fiche</small></span><ArrowRight size={15}/>
+         </button>
+-        <button type="button" className="search-popup-row" onClick={()=>attachFile()}>
+-          <Paperclip size={17}/><span>Joindre un fichier</span>
++        <button type="button" className="search-popup-row" aria-label="Joindre un fichier"
++          aria-describedby={popupId+'-attachment-help'} onClick={()=>attachFile()}>
++          <Paperclip size={17} aria-hidden="true"/><span>Joindre un fichier<small id={popupId+'-attachment-help'}>Pour la conversation</small></span>
+         </button>
+-        {footer&&data.user.role!=='reader'&&<button type="button" className="search-popup-row search-popup-divider" onClick={()=>navigate('imports',client?.id)}>
+-          <Upload size={17}/><span>Importer dans le dossier</span>
+-        </button>}
+       </>}
+       {menu==='catalog'&&connectors.map(({id,name,description})=>
+         <button key={id} type="button" className="search-popup-row" onClick={()=>pickConnector(id)}>
+--- /dev/null
++++ b/src/conversation-handover-draft.css
+@@ -0,0 +1,24 @@
++.conversation-draft-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
++.conversation-draft-entry h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:0}
++.conversation-draft-entry p,.conversation-draft-note{margin:2px 0;color:var(--ui-muted);font-size:12px;line-height:1.55}
++.conversation-draft-body{display:grid;min-width:0;gap:9px}
++.conversation-draft-body label:not(.conversation-draft-confirm){display:block;font-weight:600}
++.conversation-draft-body textarea,.conversation-draft-body select{width:100%;min-width:0}
++.conversation-draft-fields{display:grid;gap:12px;margin-block:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
++.conversation-draft-fields>div{min-width:0;border:1px solid var(--ui-border);padding:10px;border-radius:8px}
++.conversation-draft-fields textarea{min-block-size:56px;margin-block:5px}
++.conversation-draft-fields .dossier-link,.conversation-draft-evidence .dossier-link{min-height:36px}
++.conversation-draft-fields .dossier-link:disabled{opacity:.55}
++.conversation-draft-evidence{display:grid;padding:9px 0;border-top:1px solid var(--ui-border)}
++.conversation-draft-evidence[open]>:not(summary){margin-block:5px}
++.conversation-draft-evidence summary{cursor:pointer;min-height:36px}
++.conversation-draft-review h3,.conversation-draft-review h4{margin:0 0 6px}
++.conversation-draft-review p,.conversation-draft-review ul{margin-block:6px}
++.conversation-draft-review>:focus{outline:none}
++.conversation-draft-quotes{padding:0;list-style:none;display:grid;gap:8px}
++.conversation-draft-quotes li{min-width:0;overflow-wrap:anywhere;border:1px solid var(--ui-border);border-radius:8px;padding:8px 10px}
++.conversation-draft-quotes blockquote{margin:4px 0;white-space:pre-wrap}
++.conversation-draft-quotes small{color:var(--ui-muted)}
++.conversation-draft-confirm{display:flex;gap:8px;align-items:flex-start;line-height:1.5;padding-top:8px;border-top:1px solid var(--ui-border)}
++.conversation-draft-confirm input{flex:none;margin-top:3px}
++@media (max-width:560px){.conversation-draft-fields{grid-template-columns:minmax(0,1fr)}.conversation-draft-entry>button{max-width:100%;white-space:normal}}
+--- /dev/null
++++ b/src/conversation-handover-draft.ts
+@@ -0,0 +1,59 @@
++import type {Client,State} from './types';
++
++export const conversationLimit=12000;
++export const excerptLimit=400;
++export const handoverPrompts=[
++ {key:'workflow',label:'Étapes à reprendre',question:'Qu’est-ce que votre collègue fait, et dans quel ordre ?'},
++ {key:'owner',label:'Responsable',question:'Qui s’en charge et qui peut le remplacer ?'},
++ {key:'deadline',label:'Échéance',question:'Quand faut-il intervenir ou vérifier ?'},
++ {key:'blocker',label:'Blocages et exceptions',question:'Quelles exceptions, erreurs ou attentes faut-il signaler ?'},
++] as const;
++export type HandoverTopic=typeof handoverPrompts[number]['key'];
++export type MissingField=HandoverTopic|'evidence';
++export type Excerpts=Partial<Record<HandoverTopic,string>>;
++export type Evidence={kind:'card'|'source';id:string;version:number;title:string};
++export type EvidenceSelection={key:string;quote:string};
++type ConversationItem={kind:'conversation';topic:HandoverTopic;quote:string};
++type EvidenceItem={kind:'card'|'source';id:string;version:number;topic:'evidence';quote:string};
++export type HandoverDraftPreview={items:(ConversationItem|EvidenceItem)[];missingFields:MissingField[]};
++
++const versioned=(version:number)=>Number.isSafeInteger(version)&&version>=1;
++export const evidenceKey=(ref:Evidence)=>JSON.stringify([ref.kind,ref.id,ref.version]);
++export function mayUseConversationHandover(data:State,client:Client) {
++ return data.conversationHandoverDraftsEnabled===true&&['admin','manager','contributor'].includes(data.user.role)&&
++  client.tenant===data.user.tenant&&(data.user.role==='admin'||data.user.access?.includes(client.id))&&
++  data.clients.some(row=>row.id===client.id&&row.tenant===client.tenant)&&
++  !['archived','archivé','archivée'].includes(String(client.status).toLowerCase());
++}
++export function handoverEvidence(data:State,client:Client):Evidence[]{
++ return [
++  ...data.cards.filter(row=>row.tenant===client.tenant&&row.client===client.id&&row.status==='published'&&!row.invalidated&&versioned(row.version))
++   .map(row=>({kind:'card' as const,id:row.id,version:row.version,title:row.title})),
++  ...data.sources.filter(row=>row.tenant===client.tenant&&row.client===client.id&&row.status==='ready'&&!row.deleted&&versioned(row.version))
++   .map(row=>({kind:'source' as const,id:row.id,version:row.version,title:row.name})),
++ ];
++}
++export function selectedExcerpt(notes:string,start:number,end:number){
++ return notes.slice(start,end).trim();
++}
++export function buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText}:{notes:string;excerpts:Excerpts;evidence:Evidence[];picked:EvidenceSelection|null;cardText:(id:string,version:number)=>string|undefined}):HandoverDraftPreview{
++ if(!notes.trim()||notes.length>conversationLimit)throw Error('Ajoutez la conversation dans la zone de travail.');
++ const items:HandoverDraftPreview['items']=[],missingFields:MissingField[]=[];
++ for(const field of handoverPrompts){
++  const quote=excerpts[field.key]?.trim();
++  if(!quote){missingFields.push(field.key);continue;}
++  if(quote.length>excerptLimit||!notes.includes(quote))throw Error(`L’extrait « ${field.label} » doit être repris à l’identique dans la conversation.`);
++  items.push({kind:'conversation',topic:field.key,quote});
++ }
++ if(!items.length)throw Error('Retenez au moins un court extrait de la conversation.');
++ if(picked){
++  const matches=evidence.filter(ref=>evidenceKey(ref)===picked.key),quote=picked.quote.trim();
++  if(matches.length!==1)throw Error('Le justificatif a changé ou n’est plus disponible. Choisissez une version actuelle.');
++  if(quote.length<12||quote.length>excerptLimit)throw Error('Copiez un passage exact du justificatif (12 à 400 caractères).');
++  const [{kind,id,version}]=matches;
++  if(kind==='card'&&!cardText(id,version)?.includes(quote))throw Error('Ce passage ne figure pas dans la version sélectionnée de la consigne.');
++  items.push({kind,id,version,quote,topic:'evidence'});
++ }else missingFields.push('evidence');
++ return {items,missingFields};
++}
++export const handoverTopicLabel=(topic:MissingField)=>handoverPrompts.find(field=>field.key===topic)?.label??'Justificatif';
+--- a/src/demo.ts
++++ b/src/demo.ts
+@@ -2,6 +2,7 @@
+ import {cardBody} from '../shared/card-content.mjs';
+ import {checkCampaignTransition,templateId,INTERVIEW_TEMPLATES} from './workflow-model';
+ import {HandoverService} from './handover-service';
++import {projectConversationHandoverCards,requireCurrentConversationHandoverEvidence,saveConversationHandoverDraft} from '../shared/conversation-handover.mjs';
+ import {ontologyInput,ontologySnapshot,validateOntologyResult,saveOntologyRun,applyOntologyRun} from '../shared/handover-ontology.mjs';
+ import {cleanFollowups,interviewText} from './handover-logic';
+ /** Browser-only demonstrator. ALL seed data is fictional and public.
+@@ -100,7 +101,7 @@
+       .map(s=>'source:'+s.id+':'+s.version),
+   ];
+ }
+-function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const cards=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(cards.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));return {user:u,vatFollowUpWriteEnabled:true,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:scoped('sources').filter(s=>!s.deleted&&(u.role!=='reader'||sources.has(s.id))).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id))),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(id=>hasOriginalDemoCards(id,dataset)),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
++function state(u:Row,dataset:Database=db){const db=dataset;const ids=new Set<string>(u.access);const scoped=(kind:string)=>(db[kind]||[]).filter(r=>r.tenant===u.tenant&&ids.has(r.client));const visibleCardRows=scoped('cards').filter(c=>u.role!=='reader'||c.status==='published'&&!c.invalidated);const sources=new Set(visibleCardRows.filter(c=>c.status==='published').flatMap(c=>c.sourceIds));const sourceRows=scoped('sources').filter(s=>u.role!=='reader'||sources.has(s.id));const cards=projectConversationHandoverCards(visibleCardRows,sourceRows,{role:u.role});return {user:u,conversationHandoverDraftsEnabled:true,vatFollowUpWriteEnabled:true,tenant:db.tenants.find(t=>t.id===u.tenant),clients:db.clients.filter(c=>c.tenant===u.tenant&&ids.has(c.id)),campaigns:db.campaigns.filter(c=>c.tenant===u.tenant&&c.clientIds.some((id:string)=>ids.has(id))).map(c=>({...c,clientIds:c.clientIds.filter((id:string)=>ids.has(id))})),cards,sources:sourceRows.filter(s=>!s.deleted).map(({text,...s})=>s),interviews:u.role==='reader'?[]:scoped('interviews'),tasks:visibleTaskEvidence(scoped('tasks'),cards,sourceRows),points:scoped('points'),questions:scoped('questions').filter(q=>q.authorId===u.id&&q.citations.every((cite:Row)=>cards.some(c=>c.id===cite.cardId&&c.status==='published'&&!c.invalidated&&c.version===cite.version))),handoverPlans:scoped('handover-plans'),vatCovers:scoped('vat-covers'),handoverQuestions:scoped('handover-questions').filter(q=>u.role!=='reader'||q.authorId===u.id),members:db.users.filter(m=>m.tenant===u.tenant&&m.active).map(m=>u.role==='admin'?m:{id:m.id,name:m.name,initials:m.initials,role:m.role}),audit:u.role==='admin'?db.audit:[],invitations:u.role==='admin'?db.invites:[],usage:{questions:scoped('questions').length,generations:scoped('cards').filter(c=>c.generated).length},engine:'documentary',demo:true,...(demoData.temporary()?{demoTemporary:true}:{}),demoAiClients:[...ids].filter(id=>hasOriginalDemoCards(id,dataset)),demoAiContext:originalContext(cards,scoped('sources')),realDataAllowed:false}}
+ function normalize(s:string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+ async function demoRequestImpl(path:string,method:string,body:unknown):Promise<any>{
+   await new Promise(r=>setTimeout(r,120));db=database();const b=(body||{}) as Row;
+@@ -275,6 +276,7 @@
+ else if(parts[0]==='vat-covers'&&parts.length===2&&method==='PATCH')result=await service.updateVatCover(parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='handover-plan'&&method==='PUT')result=await service.savePlan(parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='instructions'&&parts.length===3&&method==='POST')result=await service.captureInstruction(parts[1],b);
++else if(parts[0]==='clients'&&parts[2]==='conversation-handover-drafts'&&parts.length===3&&method==='POST')result=await saveConversationHandoverDraft(store,u,service,parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='handover'){const id=parts[1];if(method==='GET'&&parts.length===3)result=await service.report(id);else if(method==='POST'&&parts[3]==='questions')result=await service.ask(id,b);else if(method==='POST'&&parts[3]==='receive')result=await service.receive(id,b);else if(method==='POST'&&parts[3]==='resolve')result=await service.resolveFinding(id,b);else return{handled:false};
+ }else if(parts[0]==='handover'&&parts[1]==='questions'&&method==='POST'){if(parts[3]==='answer')result=await service.answer(parts[2],b);else if(parts[3]==='close')result=await service.closeQuestion(parts[2],b);else return{handled:false};
+ }else if(parts[0]==='sources'&&parts[2]==='content'&&method==='PATCH')result=await service.replaceSource(parts[1],b);
+@@ -283,7 +285,7 @@
+ else if(parts[0]==='sources'&&parts[2]==='passages'&&method==='GET')result=await service.sourcePassages(parts[1]);
+ else if(parts[0]==='sources'&&parts[2]==='passages'&&method==='POST')result=await service.saveSourcePassage(parts[1],b);
+ else if(parts[0]==='source-passages'&&parts.length===2&&method==='PATCH')result=await service.updateSourcePassage(parts[1],b,b.remove===true);
+-else if(parts[0]==='cards'&&parts[2]==='publish'&&method==='POST')result=await service.publish(parts[1],b);
++else if(parts[0]==='cards'&&parts[2]==='publish'&&method==='POST'){const card=await store.get(parts[1],'cards',u.tenant);if(card?.handoverIntakeHash){if(!['admin','manager'].includes(u.role))throw Object.assign(Error('Un responsable doit effectuer cette action.'),{status:403});await service.client(card.client);await requireCurrentConversationHandoverEvidence(store,card);}result=await service.publish(parts[1],b);}
+ else if(parts[0]==='cards'&&parts[2]==='archive'&&method==='POST')result=await service.archiveCard(parts[1],b);
+ else if(parts[0]==='clients'&&parts[2]==='connector'){await service.client(parts[1]);role(u,['admin','manager']);result={available:false,provider:'microsoft',reason:'La démonstration utilise des données fictives. Autorisez le dossier Microsoft du cabinet dans un espace partagé pour le connecter.'};
+ }else if(path==='/imports'&&method==='POST'){role(u,['admin','manager','contributor']);if(!Array.isArray(b.documents)||!b.documents.length||b.documents.length>20)throw new Error('Choisissez entre 1 et 20 documents.');const documents:Row[]=[];let chars=0;for(const d of b.documents){if(!['txt','md','pdf','docx'].includes(d.type))throw new Error('Format non pris en charge.');chars+=d.content?.length||0;if(chars>600000)throw new Error('Lot de documents trop volumineux.');await service.client(d.clientId)}for(const d of b.documents)documents.push(...(await service.importTexts(d.clientId,[{name:d.name,type:d.type,content:d.content}])).documents);result={documents};
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -5,7 +5,7 @@
+ export type User={id:string;name:string;email?:string;role:Role;initials:string;tenant?:string;access?:string[];version?:number};
+ export type Client=RecordBase&{name:string;initials:string;sector:string;legal:string;owner:string;status:string;reference:string;dataScope?:'fictional'|'real'};
+ export type Campaign=RecordBase&{name:string;description:string;clientIds:string[];contributorId:string;readerId:string;validatorId:string;due:string;status:string;teamPending?:boolean};
+-export type Card=RecordBase&{title:string;category:string;content:string;richContent?:RichCardNode|null;status:string;authorId:string;author:string;validator?:string;validatorId?:string;sourceIds:string[];sourceVersions?:Record<string,number>;reviewDue?:string;publishedAt?:string;invalidated?:boolean;generated?:boolean;engine?:string;model?:string;evidence?:{id:string;quote:string}[]};
++export type Card=RecordBase&{title:string;category:string;content:string;richContent?:RichCardNode|null;status:string;authorId:string;author:string;validator?:string;validatorId?:string;sourceIds:string[];sourceVersions?:Record<string,number>;reviewDue?:string;publishedAt?:string;invalidated?:boolean;generated?:boolean;engine?:string;model?:string;conversationHandoverDraft?:boolean;handoverEvidenceStale?:boolean;evidence?:{id:string;quote:string;kind?:'card'|'source';version?:number}[]};
+ export type Source=RecordBase&{name:string;type:string;status:string;text?:string;deleted?:boolean;authorId?:string};
+ export type SourcePassage=RecordBase&{sourceId:string;sourceVersion:number;start:number;end:number;tags:string[];theme?:string|null;note:string;authorId:string;author:string;sourceName:string;current:boolean;excerpt:string|null};
+ export type Interview=RecordBase&{authorId:string;answers:Record<string,string>;followupAnswers?:Record<string,string>;templateId?:string;templateVersion?:number};
+@@ -19,7 +19,7 @@
+ export type HandoverQuestion=RecordBase&{authorId:string;author:string;ownerId?:string;question:string;status:string;answer?:string};
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
+ export const ROLE_LABELS:Record<Role,string>={admin:'Administration',manager:'Responsable de mission',contributor:'Transmission',reader:'Reprise'};
+--- a/src/workspace-minimal.css
++++ b/src/workspace-minimal.css
+@@ -159,6 +159,15 @@
+   border:1px solid var(--ui-border);border-radius:999px;
+   background:var(--ui-quiet);
+ }
++@media (prefers-reduced-motion:no-preference) {
++  .app-shell.sw-workspace.tc-workbench .dossier-assistant .exchange[data-pending=true]>.chat-progress>.chat-progress-dots {
++    animation:tacivora-chat-capsule-in 160ms cubic-bezier(.2,.72,.24,1) both;
++  }
++}
++@keyframes tacivora-chat-capsule-in {
++  from {opacity:.48;transform:translateY(2px);}
++  to {opacity:1;transform:translateY(0);}
++}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text {font-size:14px;line-height:1.7;margin:0 0 10px;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-text:last-child {margin-bottom:0;}
+ .tc-workbench .dossier-assistant .chat-reply .answer-limit-note {font-size:11px;line-height:1.5;margin:0 0 7px;color:var(--ui-muted);}
+--- /dev/null
++++ b/shared/conversation-handover.d.mts
+@@ -0,0 +1,7 @@
++type Topic='workflow'|'owner'|'deadline'|'tool'|'blocker'|'evidence';
++type Item=({kind:'conversation';quote:string}|{kind:'card'|'source';id:string;version:number;quote:string;sourceTitle?:string})&{topic?:Topic};
++export const handoverDraftTopics:Readonly<Record<Topic,string>>;
++export function conversationHandoverDraftText(items:readonly Item[],missingFields?:readonly Topic[]):string;
++export function saveConversationHandoverDraft(store:Record<string,unknown>,user:Record<string,unknown>,service:{client(id:string):Promise<unknown>;captureInstruction(id:string,body:Record<string,unknown>):Promise<unknown>},clientId:string,body:unknown):Promise<{draft:{id:string;version:number;title:string;status:'draft'}}>;
++export function projectConversationHandoverCards<T>(cards:T[],sources:unknown[],user:Record<string,unknown>):T[];
++export function requireCurrentConversationHandoverEvidence(store:Record<string,unknown>,card:unknown):Promise<void>;
+--- /dev/null
++++ b/shared/conversation-handover.mjs
+@@ -0,0 +1,128 @@
++export const handoverDraftTopics=Object.freeze({
++ workflow:'Procédure',owner:'Responsable',deadline:'Échéance',tool:'Outil',blocker:'Blocage',evidence:'Justificatif',
++});
++const questions=Object.freeze({
++ workflow:'Quelles étapes suivre ?',owner:'Qui reprend ce travail ?',deadline:'Quelle échéance a été confirmée ?',
++ tool:'Dans quel outil effectuer le travail ?',blocker:'Reste-t-il un blocage à traiter ?',evidence:'Où trouver le justificatif ?',
++});
++const title='Note de passation (brouillon)';
++const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
++const recordId=value=>typeof value==='string'&&/^[a-zA-Z0-9._:-]{1,120}$/.test(value);
++const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value);
++const topic=value=>typeof value==='string'&&Object.hasOwn(handoverDraftTopics,value);
++const onlyKeys=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)&&Object.keys(object).every(key=>keys.includes(key));
++const digest=async value=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
++const proofMatches=(row,ref,scope)=>Boolean(row&&ref)&&row.id===ref.id&&row.tenant===scope.tenant&&row.client===scope.client&&row.version===ref.version&&
++ (ref.kind==='card'?row.status==='published'&&!row.invalidated:ref.kind==='source'&&row.status==='ready'&&!row.deleted);
++const proofError=()=>fail('Un justificatif a changé ou n’est plus accessible. Vérifiez la note avant de l’enregistrer.',409);
++function currentQuote(row,ref,scope){
++ const content=ref.kind==='card'?row?.content:row?.text;
++ if(!proofMatches(row,ref,scope)||typeof content!=='string'||!Number.isSafeInteger(ref.start)||ref.start<0||
++    !Number.isSafeInteger(ref.length)||ref.length<12||ref.length>400||ref.start+ref.length>content.length)return null;
++ return content.slice(ref.start,ref.start+ref.length);
++}
++
++export function conversationHandoverDraftText(items,missingFields=[]){
++ const sections=items.map(item=>{
++  const category=topic(item.topic)?handoverDraftTopics[item.topic]+' · ':'';
++  const source=item.kind==='conversation'?'Déclaration du collègue, non vérifiée':
++   (item.kind==='card'?'Extrait de la fiche validée':'Extrait du document')+(item.sourceTitle?' « '+item.sourceTitle+' »':'')+' (v'+item.version+')';
++  return category+source+' :\n« '+item.quote+' »';
++ });
++ const missing=missingFields.map(field=>questions[field]).filter(Boolean);
++ return ['Extraits retenus pour préparer la passation',...sections,...(missing.length?['À confirmer\n'+missing.map(q=>'• '+q).join('\n')]:[])].join('\n\n');
++}
++
++function parse(body){
++ if(!onlyKeys(body,['confirmed','captureId','items','missingFields'])||body.confirmed!==true||!uuid(body.captureId))
++  fail('Relisez la note et confirmez son enregistrement.');
++ if(!Array.isArray(body.items)||!body.items.length||body.items.length>8)fail('Choisissez entre 1 et 8 extraits à conserver.');
++ const missing=body.missingFields===undefined?[]:body.missingFields;
++ if(!Array.isArray(missing)||missing.length>Object.keys(handoverDraftTopics).length||missing.some(field=>!topic(field)))
++  fail('Les informations à confirmer sont invalides.');
++ const items=body.items.map(item=>{
++  if(!onlyKeys(item,item?.kind==='conversation'?['kind','quote','topic']:['kind','quote','topic','id','version'])||
++     !['conversation','card','source'].includes(item.kind)||typeof item.quote!=='string'||!item.quote.trim()||
++     item.quote.length>400||item.quote.includes('\0')||(item.topic!==undefined&&!topic(item.topic)))
++   fail('Un extrait sélectionné est invalide.');
++  const row={kind:item.kind,quote:item.quote.trim(),...(item.topic!==undefined?{topic:item.topic}:{})};
++  if(item.kind==='conversation')return row;
++  if(!recordId(item.id)||!Number.isSafeInteger(item.version)||item.version<1||row.quote.length<12)fail('Un justificatif est invalide.');
++  return {...row,id:item.id,version:item.version};
++ });
++ return {captureId:body.captureId,items,missingFields:Object.keys(handoverDraftTopics).filter(field=>missing.includes(field))};
++}
++
++export async function saveConversationHandoverDraft(store,user,service,clientId,body){
++ const input=parse(body);
++ if(user.active!==true||!['admin','manager','contributor'].includes(user.role))fail('Votre rôle ne permet pas cette action.',403);
++ if(!recordId(clientId))fail('Dossier introuvable ou non accessible.',404);
++ const dossier=await service.client(clientId);
++ if(dossier.id!==clientId||['archived','archivé','archivée'].includes(String(dossier.status??'').toLowerCase()))
++  fail('Dossier introuvable ou non accessible.',404);
++
++ // Never trust a client-supplied title, version, or quote. No source body or
++ // full pasted conversation is returned or written to the draft metadata.
++ const items=[],proofs=[];
++ for(const item of input.items){
++  if(item.kind==='conversation'){items.push(item);continue;}
++  const isCard=item.kind==='card';
++  const row=await store.get(item.id,isCard?'cards':'sources',user.tenant);
++  const content=isCard?row?.content:row?.text;
++  if(!proofMatches(row,item,{tenant:user.tenant,client:clientId})||typeof content!=='string'||!content.includes(item.quote))proofError();
++  const sourceTitle=String((isCard?row.title:row.name)??'').trim().slice(0,120);
++  items.push({...item,sourceTitle});
++  proofs.push({kind:item.kind,id:item.id,version:item.version,start:content.indexOf(item.quote),length:item.quote.length});
++ }
++ // Keep source proof text in separately permission-checked metadata, never a
++ // second copy in the ordinary note body that could outlive source revocation.
++ const bodyText=conversationHandoverDraftText(items.filter(item=>item.kind==='conversation'),input.missingFields);
++ const content=bodyText+(proofs.length?'\n\nJustificatifs : voir les références vérifiées lors de l’enregistrement.':'');
++ const requestHash=await digest({items:input.items,missingFields:input.missingFields});
++ const duplicates=(await store.list('cards',user.tenant)).filter(row=>row.tenant===user.tenant&&row.client===clientId&&row.authorId===user.id&&row.captureId===input.captureId);
++ const result=card=>({draft:{id:card.id,version:card.version,title:card.title,status:card.status}});
++ if(duplicates.length){
++  if(duplicates.length!==1||duplicates[0].handoverIntakeHash!==requestHash||duplicates[0].status!=='draft')
++   fail('Cette note a déjà été enregistrée. Ouvrez la fiche pour la relire.',409);
++  return result(duplicates[0]);
++ }
++
++ // Caller provides the same transaction/snapshot as ordinary handover writes.
++ // This creates an unpublished instruction, not a passation, task or point.
++ const {card}=await service.captureInstruction(clientId,{captureId:input.captureId,title,content,category:'handover'});
++ const {id,tenant,client,version,created,updated,...data}=card;
++ const saved=await store.update(card,version,{
++  ...data,handoverIntakeHash:requestHash,handoverMissingFields:input.missingFields,
++  handoverEvidence:proofs,sourceIds:[...new Set([...card.sourceIds,...proofs.filter(ref=>ref.kind==='source').map(ref=>ref.id)])],
++ });
++ return result(saved);
++}
++
++export function projectConversationHandoverCards(cards,sources,user){
++ if(!cards.some(card=>typeof card.handoverIntakeHash==='string'))return cards;
++ const cardById=new Map(cards.map(row=>[row.id,row])),sourceById=new Map(sources.map(row=>[row.id,row]));
++ return cards.map(card=>{
++  if(typeof card.handoverIntakeHash!=='string')return card;
++  const {handoverIntakeHash,handoverEvidence,...safe}=card,refs=Array.isArray(handoverEvidence)?handoverEvidence.filter(Boolean):[];
++  const evidence=refs.flatMap(ref=>{
++   const row=(ref.kind==='card'?cardById:sourceById).get(ref.id);
++   const quote=currentQuote(row,ref,card);
++   if(!quote)return [];
++   const readable=user.role!=='reader'||ref.kind==='card'||cards.some(c=>c.client===card.client&&c.tenant===card.tenant&&
++    c.status==='published'&&!c.invalidated&&c.sourceIds?.includes(ref.id)&&c.sourceVersions&&
++    Object.hasOwn(c.sourceVersions,ref.id)&&c.sourceVersions[ref.id]===ref.version);
++   return readable?[{kind:ref.kind,id:ref.id,version:ref.version,quote}]:[];
++  });
++  const originalSources=new Set(refs.filter(ref=>ref.kind==='source').map(ref=>ref.id));
++  const activeSources=new Set(evidence.filter(ref=>ref.kind==='source').map(ref=>ref.id));
++  return {...safe,conversationHandoverDraft:true,evidence,sourceIds:(safe.sourceIds??[]).filter(id=>!originalSources.has(id)||activeSources.has(id)),handoverEvidenceStale:evidence.length!==refs.length};
++ });
++}
++
++export async function requireCurrentConversationHandoverEvidence(store,card){
++ if(typeof card?.handoverIntakeHash!=='string')return;
++ for(const ref of card.handoverEvidence??[]){
++  const row=await store.get(ref.id,ref.kind==='card'?'cards':'sources',card.tenant);
++  if(!currentQuote(row,ref,card))proofError();
++ }
++}
+--- /dev/null
++++ b/tests/conversation-intake-ui.test.mjs
+@@ -0,0 +1,40 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {buildHandoverDraftPreview,evidenceKey,handoverEvidence,mayUseConversationHandover,selectedExcerpt} from '../src/conversation-handover-draft.ts';
++const client={id:'case-one',tenant:'t1',status:'Actif'};
++const data={conversationHandoverDraftsEnabled:true,user:{tenant:'t1',role:'manager',access:[client.id]},clients:[client],
++ cards:[{id:'proof-one',client:client.id,tenant:client.tenant,status:'published',version:4,title:'Fiche actuelle',content:'Avant tout, rapprocher les deux bordereaux.'},
++  {id:'draft',client:client.id,tenant:client.tenant,status:'draft',version:1}],
++ sources:[{id:'source-one',client:client.id,tenant:client.tenant,status:'ready',version:3,name:'Justificatif'},
++  {id:'cross',client:'case-two',tenant:client.tenant,status:'ready',version:1,name:'Interdit'},
++  {id:'deleted',client:client.id,tenant:client.tenant,status:'ready',version:1,deleted:true}]};
++const exact='Rapprocher les deux bordereaux.';
++const notes='Collez toute la discussion une fois. '+exact+' Sentinelle non retenue.';
++const model={notes,excerpts:{workflow:exact},evidence:handoverEvidence(data,client),picked:null,cardText:(id,v)=>data.cards.find(r=>r.id===id&&r.version===v)?.content};
++test('current eligible dossier and existing writer + explicit capability only',()=>{
++ assert.equal(mayUseConversationHandover(data,client),true);
++ assert.equal(mayUseConversationHandover({...data,conversationHandoverDraftsEnabled:false},client),false);
++ assert.equal(mayUseConversationHandover({...data,user:{...data.user,role:'reader'}},client),false);
++ assert.equal(mayUseConversationHandover({...data,user:{...data.user,access:[]}},client),false);
++ assert.equal(mayUseConversationHandover(data,{...client,tenant:'t2'}),false);
++ assert.equal(mayUseConversationHandover(data,{...client,status:'Archivé'}),false);
++ assert.deepEqual(handoverEvidence(data,client).map(row=>row.id),['proof-one','source-one']);
++});
++test('only selected exact colleague excerpt and missing field identifiers are prepared locally',()=>{
++ const st=notes.indexOf(exact);
++ assert.equal(selectedExcerpt(notes,st-1,st+exact.length+1),exact);
++ const result=buildHandoverDraftPreview(model);
++ assert.deepEqual(result,{items:[{kind:'conversation',topic:'workflow',quote:exact}],missingFields:['owner','deadline','blocker','evidence']});
++ assert.ok(!JSON.stringify(result).includes('Sentinelle'));
++ assert.throws(()=>buildHandoverDraftPreview({...model,excerpts:{workflow:'Not actually in the conversation'}}),/à l’identique/);
++ assert.throws(()=>buildHandoverDraftPreview({...model,excerpts:{}}),/au moins un court extrait/);
++});
++test('evidence exact version, typed source, minimum evidence and published quote checks',()=>{
++ const [card,source]=model.evidence;
++ const result=buildHandoverDraftPreview({...model,picked:{key:evidenceKey(card),quote:'rapprocher les deux bordereaux'}});
++ assert.deepEqual(result.items[1],{kind:'card',id:'proof-one',version:4,topic:'evidence',quote:'rapprocher les deux bordereaux'});
++ assert.ok(!result.missingFields.includes('evidence'));
++ assert.throws(()=>buildHandoverDraftPreview({...model,picked:{key:evidenceKey({...card,version:3}),quote:'rapprocher les deux bordereaux'}}),/a changé/);
++ assert.throws(()=>buildHandoverDraftPreview({...model,picked:{key:evidenceKey(card),quote:'phrase manifestement inventée'}}),/ne figure pas/);
++ assert.throws(()=>buildHandoverDraftPreview({...model,picked:{key:evidenceKey(source),quote:'trop court'}}),/12 à 400/);
++});
