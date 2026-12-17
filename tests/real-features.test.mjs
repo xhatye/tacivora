@@ -15,7 +15,7 @@ function wav(){const b=Buffer.alloc(3244);b.write('RIFF');b.writeUInt32LE(b.leng
 test('real dossier tools require eligible cabinet, explicit current annex and role; revocation blocks in-flight results',async()=>{
  const vars=['TACIVORA_HOSTING_PROVIDER','TACIVORA_WORKERS_AI_URL','TACIVORA_GEMINI_RELAY_KEY','TACIVORA_AI_ENABLED'],previous=vars.map(key=>process.env[key]);
  Object.assign(process.env,{TACIVORA_HOSTING_PROVIDER:'supabase',TACIVORA_WORKERS_AI_URL:'https://tacivora-ai.example.workers.dev/inference',TACIVORA_GEMINI_RELAY_KEY:'test-only-relay',TACIVORA_AI_ENABLED:'true'});
- const store=memory(),routes=new Map(),app={get:(path,fn)=>routes.set('GET '+path,fn),post:(path,fn)=>routes.set('POST '+path,fn),patch:(path,fn)=>routes.set('PATCH '+path,fn)};
+ const store=memory(),routes=new Map(),app={get:(path,fn)=>routes.set('GET '+path,fn),put:(path,fn)=>routes.set('PUT '+path,fn),post:(path,fn)=>routes.set('POST '+path,fn),patch:(path,fn)=>routes.set('PATCH '+path,fn)};
  let eligible=false,actor=admin,modelCalls=0,revokeDuringModel=false,revokeDuringImport=false;
  const allowed=async()=>eligible,db={query:async()=>({rows:[]})},work=(_account,fn)=>fn(db,store,actor);
  const invoke=async(method,path,body={},params={id:'real',provider:'gmail'})=>{let sent;await routes.get(method+' '+path)({accountId:actor.id,body,params},{json:value=>{sent=value;return value}});return sent};
@@ -64,7 +64,7 @@ test('UI capability is identical for authorized real dossiers and fictional doss
 test('personal trial activation is explicit, actor scoped and cannot enable real dossier AI or bypass cabinet suspension',async()=>{
  const keys=['TACIVORA_HOSTING_PROVIDER','TACIVORA_WORKERS_AI_URL','TACIVORA_GEMINI_RELAY_KEY','TACIVORA_AI_ENABLED'],old=keys.map(key=>process.env[key]);
  Object.assign(process.env,{TACIVORA_HOSTING_PROVIDER:'supabase',TACIVORA_WORKERS_AI_URL:'https://tacivora-ai.example.workers.dev/inference',TACIVORA_GEMINI_RELAY_KEY:'test-only',TACIVORA_AI_ENABLED:'true'});
- const store=memory(),routes=new Map(),app={get:(path,fn)=>routes.set('GET '+path,fn),post:(path,fn)=>routes.set('POST '+path,fn),patch:(path,fn)=>routes.set('PATCH '+path,fn)};
+ const store=memory(),routes=new Map(),app={get:(path,fn)=>routes.set('GET '+path,fn),put:(path,fn)=>routes.set('PUT '+path,fn),post:(path,fn)=>routes.set('POST '+path,fn),patch:(path,fn)=>routes.set('PATCH '+path,fn)};
  let actor={...admin,id:'manager',role:'manager',access:['fictional','real']};
  const work=(_account,fn)=>fn({query:async()=>({rows:[]})},store,actor);
  const invoke=async(method,path,body={},id='fictional')=>{let result;await routes.get(method+' '+path)({accountId:actor.id,params:{id},body},{json:value=>{result=value}});return result};

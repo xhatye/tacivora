@@ -77,7 +77,7 @@ test('registered endpoint: consent, model/real-data gates, one quota reservation
   audit:async()=>assert.fail('Attempted to persist an audit event'),
  };
  const app={
-  post:(path,fn)=>routes[path]=fn,get:()=>{},patch:()=>{},
+  post:(path,fn)=>routes[path]=fn,get:()=>{},put:()=>{},patch:()=>{},
  };
  registerAiRoutes(app,{tenantWork:async(_id,fn)=>fn(db,store,user),budgetNamespace:'fictional',
   realCabinetAllowed:async()=>accepted});

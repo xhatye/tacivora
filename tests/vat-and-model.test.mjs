@@ -137,7 +137,7 @@ test('le modèle sélectionné est appliqué aux demandes écrites fictives uniq
   audit:async()=>{},
  };
  const models=[];
- registerAiRoutes({get:()=>{},patch:(path,fn)=>routes.set(path,fn),post:(path,fn)=>routes.set(path,fn)},
+ registerAiRoutes({get:()=>{},put:()=>{},patch:(path,fn)=>routes.set(path,fn),post:(path,fn)=>routes.set(path,fn)},
   {tenantWork:(_id,callback)=>callback(db,store,user),model:async({modelId})=>{models.push(modelId);return {output:{status:'insufficient',passages:[]},usage:{},generationId:null}}});
  const settings=(body)=>routes.get('/api/ai/settings')({accountId:user.id,body},{json:value=>value});
  async function answer(id){

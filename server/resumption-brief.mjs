@@ -1,5 +1,5 @@
 import {checkAccess,fail} from './cloud-store.mjs';
-import {vatHandoffContext} from './vat-handoff-context.mjs';
+import {readVatPeriodReview,confirmVatPeriodReview} from './vat-period-review.mjs';
 import {callGatewayText} from './grounded-ai.mjs';
 import {callDirectGemini,usesDirectGemini} from './gemini-provider.mjs';
 
@@ -80,8 +80,14 @@ export function registerResumptionBrief(app,{tenantWork,enable=resumptionBriefEn
  app.get('/api/clients/:id/resumption-brief',async(req,res)=>{
   const {campaignId,planId}=req.query??{};
   res.set('Cache-Control','private, no-store');
-  return res.json(await tenantWork(req.accountId,async(_db,store,user)=>vatHandoffContext(store,user,
+  return res.json(await tenantWork(req.accountId,async(_db,store,user)=>readVatPeriodReview(store,user,
    {clientId:req.params.id,campaignId,planId},requireContext)));
+ });
+ app.put('/api/clients/:id/resumption-brief',async(req,res)=>{
+  const {campaignId,planId}=req.body??{};
+  res.set('Cache-Control','private, no-store');
+  return res.json(await tenantWork(req.accountId,async(_db,store,user)=>confirmVatPeriodReview(store,user,
+   {clientId:req.params.id,campaignId,planId},req.body,requireContext)));
  });
  app.post('/api/clients/:id/resumption-brief',async(req,res)=>{
   const {campaignId,planId,processingConsent}=req.body??{};

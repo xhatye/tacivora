@@ -29,7 +29,10 @@ export async function vatHandoffContext(store,user,{clientId,campaignId,planId,t
     !scoped(plan)||plan.id!==planId||plan.campaignId!==campaignId||!versioned(plan.version)||
     !plan.vat||typeof plan.vat!=='object'||Array.isArray(plan.vat))inaccessible();
  await authorize(store,user,dossier);
- const result={contract:'vat-handoff-v1',clientId,campaignId,planId,planVersion:plan.version,period:label(plan.vat.period,80),
+ // An overlong historical label has no exact supported identity. Never truncate two saved
+ // periods to the same key before projecting their personal comparison.
+ const period=typeof plan.vat.period==='string'&&plan.vat.period.trim().length<=80?label(plan.vat.period,80):null;
+ const result={contract:'vat-handoff-v1',clientId,campaignId,planId,planVersion:plan.version,period,
   status:'closed',owner:null,deadline:null,blocker:null,missingDocuments:null,nextStep:null,evidence:[]};
  if(!openCampaigns.has(campaign.status)||plan.vat.completed===true)return result;
  result.status='open';
