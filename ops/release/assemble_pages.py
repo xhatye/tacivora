@@ -7,10 +7,12 @@ import shutil
 import sys
 
 from check_pages import compare, load_reference, pages_hash
+from legacy_wrappers import recover_legacy_wrappers
 
 R1 = "assets/tacivora-workspace-20261216-r1/"
 R2 = "assets/tacivora-workspace-20261216-r2/"
 WRAPPERS = {"_workspace.html", "espace/index.html", "_demo-vat-dec16.html"}
+PRICING = {"tarifs.html", "abonnements-151226.js", "pricing-offers-2e3df77a13.css"}
 
 
 def input_file(root, relative):
@@ -31,15 +33,39 @@ def main():
     parser.add_argument("--r2", type=Path, required=True, help="Rebuilt workspace asset root")
     parser.add_argument("--landing-script", type=Path, required=True)
     parser.add_argument("--r2-shell", type=Path, required=True)
+    parser.add_argument("--pricing", type=Path, help="Pricing rebuilt from source")
+    parser.add_argument("--information", type=Path, help="Informational pages rebuilt from source")
+    parser.add_argument("--checkout", type=Path, help="Git checkout used to reconstruct older physical shells")
     parser.add_argument("--output", type=Path, required=True, help="New build directory, must not exist")
     args = parser.parse_args()
     here = Path(__file__).parent
     try:
         assets, controls = load_reference(here / "pages-baseline.json")
+        old_shells = recover_legacy_wrappers(args.checkout) if args.checkout else {}
+        info = set()
+        if args.information:
+            for line in (here / "information.sha256").read_text().splitlines():
+                digest, name = line.split("  ", 1)
+                if "/" + name not in assets or name in PRICING or name in WRAPPERS:
+                    raise ValueError(f"Unexpected information route {name}")
+                info.add(name)
+            if len(info) != 17:
+                raise ValueError("Expected 17 unique information outputs")
         args.output.mkdir()
         for path, expected in assets.items():
             relative = path[1:]
-            if relative == "landing-tour.js":
+            if relative in old_shells:
+                target = args.output.joinpath(relative)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(old_shells[relative])
+                if pages_hash(target) != expected:
+                    raise ValueError(f"Wrong legacy shell bytes for {path}")
+                continue
+            if args.pricing and relative in PRICING:
+                source = input_file(args.pricing, relative)
+            elif args.information and relative in info:
+                source = input_file(args.information, relative)
+            elif relative == "landing-tour.js":
                 source = args.landing_script
             elif relative in WRAPPERS:
                 source = args.r2_shell
