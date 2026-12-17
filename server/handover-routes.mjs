@@ -6,6 +6,7 @@ import {fail} from './cloud-store.mjs';
 import {BLOCKS} from './seed.mjs';
 import {registerConnections} from './connections.mjs';
 import {cleanFollowups} from './generated/handover-logic.mjs';
+import {requireCurrentConversationHandoverEvidence,saveConversationHandoverDraft} from '../shared/conversation-handover.mjs';
 // Writer candidate after compatible reader validation only.
 export const vatFollowUpWriteOptIn=()=>true;
 export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,isVatFollowUpWriteEnabled=()=>false}){
@@ -13,6 +14,10 @@ export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,
  registerConnections(app,{work,realCabinetAllowed:realPortfolioAllowed});
  const route=(method,path,fn)=>app[method]('/api'+path,async(req,res)=>res.json(await work(req,async(store,user)=>fn(new HandoverService(store,user),req,store,user))));
  route('post','/clients/:id/instructions',(s,r)=>s.captureInstruction(r.params.id,r.body));
+ route('post','/clients/:id/conversation-handover-drafts',async(s,r,store,user)=>{
+  if(!(await realPortfolioAllowed?.(store,user)))fail('Les notes de passation nécessitent un cabinet prêt à traiter des données réelles.',403);
+  return saveConversationHandoverDraft(store,user,s,r.params.id,r.body);
+ });
  route('post','/clients/:id/agent-actions',(s,r)=>s.applyAgentPlan(r.params.id,r.body));
  route('get','/clients/:id/agent-participants',(s,r)=>s.agentParticipants(r.params.id));
  route('put','/clients/:id/handover-plan',(s,r)=>s.savePlan(r.params.id,r.body));
@@ -39,7 +44,11 @@ export function registerHandoverRoutes(app,{work,connector,realPortfolioAllowed,
  route('post','/sources/:id/passages',(s,r)=>s.saveSourcePassage(r.params.id,r.body));
  route('patch','/source-passages/:id',(s,r)=>s.updateSourcePassage(r.params.id,r.body,r.body.remove===true));
  route('post','/cards/:id/archive',(s,r)=>s.archiveCard(r.params.id,r.body));
- route('post','/cards/:id/publish',(s,r)=>s.publish(r.params.id,r.body));
+ route('post','/cards/:id/publish',async(s,r,store,user)=>{
+  const card=await store.get(r.params.id,'cards',user.tenant);
+  if(card?.handoverIntakeHash){s.manager();await s.client(card.client);await requireCurrentConversationHandoverEvidence(store,card);}
+  return s.publish(r.params.id,r.body);
+ });
  route('post','/imports',async(s,r)=>{if(!Array.isArray(r.body.documents)||!r.body.documents.length||r.body.documents.length>20)fail('Choisissez entre 1 et 20 documents.');const groups=new Map();let chars=0;for(const d of r.body.documents){if(!d||typeof d.clientId!=='string'||!['txt','md','pdf','docx'].includes(d.type))fail('Choisissez un dossier et un format pour chaque document.');chars+=typeof d.content==='string'?d.content.length:0;if(chars>600000)fail('Le lot dépasse 600 000 caractères de texte.');if(!groups.has(d.clientId))groups.set(d.clientId,[]);groups.get(d.clientId).push({name:d.name,content:d.content,type:d.type})}for(const id of groups.keys())await s.client(id);const documents=[];for(const[id,docs]of groups)documents.push(...(await s.importTexts(id,docs)).documents);return{documents}});
  route('get','/clients/:id/connector',async(s,r,store,user)=>{const dossier=await s.client(r.params.id);if(!['admin','manager'].includes(user.role))fail('Un responsable doit gérer la connexion.',403);await requireDossierFeatures(store,user,dossier,realPortfolioAllowed);return connector?connector.status(user,r.params.id):{available:false,provider:'microsoft',reason:'Le compte Microsoft du cabinet doit être autorisé avant la première connexion.'}});
  if(connector)app.post('/api/clients/:id/connector/sync',async(req,res)=>{
