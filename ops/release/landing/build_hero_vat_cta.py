@@ -10,6 +10,8 @@ CTA_HREF = "/demo/?parcours=tva"
 CTA_LABEL = "Reprendre un dossier TVA · 90 s"
 CTA_CLASS = "pv-hero-vat-link"
 LINK = f'<a class="{CTA_CLASS}" href="{CTA_HREF}">{CTA_LABEL}</a>'
+ORIGINAL_ACTIONS = '<div class="pv-actions">'
+STATIC_ACTIONS = '<div class="pv-actions" data-static-vat-cta>'
 # Insert after the primary hero link, before the original booking link.
 MAIN_HERO_ANCHOR = re.compile(
     r'(<div class="pv-actions"><a class="pv-btn pv-white" href="/demo">'
@@ -39,7 +41,7 @@ STYLE = """<style id="landing-guided-vat-cta">
 SYNC_ANCHOR = "    const guide=hero.querySelector('.pv-hero-guide');\n"
 SYNC = f"""    const heroActions=hero.querySelector(':scope > .pv-actions');
     const heroDemo=heroActions?.querySelector(':scope > a.pv-btn.pv-white[href="/demo"]');
-    if(heroDemo&&!heroActions.querySelector(':scope > .{CTA_CLASS}')){{
+    if(heroDemo&&!heroActions.hasAttribute('data-static-vat-cta')&&!heroActions.querySelector(':scope > .{CTA_CLASS}')){{
       const vatDemo=document.createElement('a');
       vatDemo.className='{CTA_CLASS}';
       vatDemo.href='{CTA_HREF}';
@@ -55,6 +57,10 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
+def static_action(original_hero_anchor):
+    return replace_once(original_hero_anchor, ORIGINAL_ACTIONS, STATIC_ACTIONS) + LINK
+
+
 def build(base_html: Path, output_html: Path):
     original = base_html.read_bytes()
     if base_html.is_symlink() or sha256(original).hexdigest() != BASE_SHA256:
@@ -62,14 +68,14 @@ def build(base_html: Path, output_html: Path):
     if output_html.exists() or output_html.is_symlink():
         raise ValueError("Refusing to overwrite an existing homepage")
     before = original.decode("utf-8")
-    page, count = MAIN_HERO_ANCHOR.subn(lambda m: m.group(1) + LINK, before)
+    page, count = MAIN_HERO_ANCHOR.subn(lambda m: static_action(m.group(1)), before)
     if count != 1:
         raise ValueError("Expected exactly one primary hero action")
     page = replace_once(page, "</head>", STYLE + "</head>")
     page = replace_once(page, SYNC_ANCHOR, SYNC + SYNC_ANCHOR)
     # This release touches only one href and its style/remount counterparts.
     assert page.count(LINK) == page.count(STYLE) == page.count(SYNC) == 1
-    assert page.replace(LINK, "").replace(STYLE, "").replace(SYNC, "") == before
+    assert replace_once(page.replace(LINK, "").replace(STYLE, "").replace(SYNC, ""), STATIC_ACTIONS, ORIGINAL_ACTIONS) == before
     result = page.encode("utf-8")
     with output_html.open("xb") as file:
         file.write(result)
