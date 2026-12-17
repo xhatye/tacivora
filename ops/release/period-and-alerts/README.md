@@ -1,0 +1,2 @@
+# Personal VAT period review with quieter workspace
+This workspace release starts with the verified quiet workspace overlay and adds only the previously reviewed personal VAT period comparison UI. It requires the already deployed, separately authorized production API supporting GET and explicit PUT; it does not deploy or alter that API itself. Alerts, demo and the marketing homepage stay as published. Reproduce the pinned assets with rebuild.sh. No credentials, real accounts, or outbound requests are required for verification.
