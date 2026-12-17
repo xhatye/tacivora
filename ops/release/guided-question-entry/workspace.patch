@@ -1,0 +1,44 @@
+--- a/src/GuidedHandoverInterview.tsx
++++ b/src/GuidedHandoverInterview.tsx
+@@ -203,6 +203,11 @@
+    if(panel&&document.activeElement===panel)origin.current?.focus({preventScroll:true});
+   });
+  }
++ function addQuestion(){
++  if(!mayCustomize||blocked||custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS)return;
++  setVoiceRequest(null);setQuestionsOpen(true);
++  setEditor({question:''});setCustomError('');setCustomStatus('');
++ }
+  function saveQuestion(){
+   if(!mayCustomize||disabled||!editor)return;
+   const prompt=cleanQuestion(editor.question);
+@@ -268,6 +273,9 @@
+     onClick={()=>{if(questionsOpen)closeQuestions();else{setVoiceRequest(null);setQuestionsOpen(true);}}}>
+     Questions <ChevronDown size={14} aria-hidden="true"/>
+    </button>
++   {!questionsOpen&&mayCustomize&&custom.length<MAX_GUIDED_CUSTOM_QUESTIONS&&
++    <button type="button" className="guided-handover-questions-toggle" disabled={blocked}
++     onClick={addQuestion}><Plus size={15} aria-hidden="true"/> Ajouter une question</button>}
+   </div>
+   {questionsOpen&&<div id={base+'-questions'} className="guided-handover-questions-panel" ref={questionsPanel} tabIndex={-1}
+    role="region" aria-label="Questions de l’entretien">
+@@ -306,7 +314,7 @@
+     </div>
+    </div>:<div className="guided-handover-custom-actions">
+     <button type="button" className="button secondary" ref={addLauncher} disabled={blocked||custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS}
+-     onClick={()=>{setEditor({question:''});setCustomError('');setCustomStatus('');}}><Plus size={15} aria-hidden="true"/> Ajouter une question</button>
++     onClick={addQuestion}><Plus size={15} aria-hidden="true"/> Ajouter une question</button>
+     {custom.length>=MAX_GUIDED_CUSTOM_QUESTIONS&&<small>{MAX_GUIDED_CUSTOM_QUESTIONS} questions personnalisées maximum.</small>}
+     {currentCustom&&<>
+      <button type="button" className="dossier-link" ref={editLauncher} disabled={blocked}
+@@ -356,8 +364,8 @@
+     <Button disabled={blocked||!permissible} onClick={()=>finish(topic,permissible)}>Retenir la réponse</Button>
+    </div>
+   </section>:<div className="guided-handover-complete">
+-   <h4 tabIndex={-1} ref={heading}>Questions parcourues</h4>
+-   <p>{retained?'Relisez vos réponses dans l’aperçu ou rouvrez une rubrique.':documented>0?'Les éléments du dossier restent distincts des réponses de l’entretien. Vous pouvez ouvrir une rubrique pour les compléter.':'Aucune réponse à conserver. Vous pouvez revenir à une rubrique.'}</p>
++   <h4 tabIndex={-1} ref={heading}>{retained?'Réponses prêtes à relire':'Aucune réponse retenue'}</h4>
++   <p>{retained?'Ouvrez l’aperçu du brouillon ou ajoutez une autre question.':mayCustomize&&custom.length<MAX_GUIDED_CUSTOM_QUESTIONS?'Ajoutez votre propre question ou rouvrez une question passée.':'Ouvrez Questions pour reprendre une réponse.'}</p>
+   </div>}
+  </section>;
+ }
