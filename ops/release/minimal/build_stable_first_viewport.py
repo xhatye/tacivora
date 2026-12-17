@@ -9,10 +9,10 @@ import re
 
 INDEX_SHA='61220f4a57d695a2ad9a9bd49d7ce7dc5164adc768dcf8a14cc5e45d60ac0fbc'
 VISUAL_SHA='976ee475a916ead11d4b65787b13bde7653da8bfd24b94c184ea75317d48470d'
-FONT_SHA='fd40288d051171b51e3d01f36790604470dbb4d4fc5b36ee5a8119f4f4c6b3e1'
+FONT_SHA='aa358698d287c3e92dc266f27a5721c936ee4792961428ad51892fcb59665d30'
 CSS='''<style id="landing-stable-first-viewport">
 /* Match the settled public landing before the optional interactive modules. */
-.pv-home.pv-site :is(.pv-hero h1,.pv-hero h1+p,.pv-hero .hi-hero-label){font-family:"Tacivora First View","Mona Sans",Arial,sans-serif}
+.pv-home.pv-site :is(.pv-hero h1,.pv-hero h1+p,.pv-hero .hi-hero-label){font-family:"Tacivora First View","Tacivora Public",Inter,system-ui,sans-serif!important}
 .pv-home.pv-site .hi-hero-label{display:block;color:#fff;font-size:10px;font-weight:550;letter-spacing:1.6px;margin-bottom:20px}
 .pv-home.pv-site .pv-hero h1{font-size:clamp(34px,3.65vw,70px)!important;line-height:1.04;max-width:19ch}
 .pv-home.pv-site .pv-hero h1+p{font-size:clamp(16px,1.3vw,23px);line-height:1.55;max-width:50ch}
@@ -46,9 +46,9 @@ def first_view_font(path):
     from fontTools.varLib import instancer
     raw=path.read_bytes()
     if path.is_symlink() or sha256(raw).hexdigest()!=FONT_SHA:
-        raise ValueError('Wrong R6 Mona Sans input')
+        raise ValueError('Wrong R6 Inter input')
     f=TTFont(BytesIO(raw),recalcTimestamp=False)
-    instancer.instantiateVariableFont(f,{'wdth':100,'ital':0,'wght':(400,550)},inplace=True)
+    instancer.instantiateVariableFont(f,{'wght':(400,550)},inplace=True)
     opt=subset.Options()
     opt.name_IDs=[0,1,2,3,4,5,6,9,13,14,16,17,21,22,25]
     opt.name_legacy=True
@@ -69,7 +69,7 @@ def first_view_font(path):
     data=buffer.getvalue()
     if not 1000<len(data)<=54*1024:raise ValueError(f'Unexpected first-view font size: {len(data)}')
     return ('<script id="landing-first-view-font">\n'
-            '/* Subset of the published font; source license: /fonts/OFL.txt. */\n'
+            '/* Subset of the published Inter font; source license: /fonts/Inter-LICENSE.txt. */\n'
             'try {const bytes=Uint8Array.from(atob("'+b64encode(data).decode('ascii')+'"),c=>c.charCodeAt(0));'
             'const face=new FontFace("Tacivora First View",bytes,{style:"normal",weight:"400 550",display:"block"});'
             'document.fonts.add(face);face.loaded.catch(()=>document.fonts.delete(face));} catch {}\n'
@@ -92,7 +92,7 @@ def build(base, output, legacy_assets=False):
     index=exact(index,'href="/product/ecran-tva.webp"',f'href="{phone}"')
     for asset,version in [('landing-scenes.css','compact-spacing-1'),('landing-start.css','8d2868b59e'),('landing-start.js','8d2868b59e')]:
         index=exact(index,f'/{asset}?v={version}"',f'/{asset}?v=20261217-r7"')
-    inline=first_view_font(base/'fonts/MonaSansVF.woff2')
+    inline=first_view_font(base/'fonts/InterVariable-4.1-latin.woff2')
     index=exact(index,'<head>','<head>'+inline)
     index=exact(index,'</head>',CSS+'\n</head>')
     layers_input = "    const figure=document.querySelector('.pv-home .pv-hero-devices');\n" + \
