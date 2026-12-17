@@ -1,0 +1,1384 @@
+diff --git a/src/AiUsageMeter.tsx b/src/AiUsageMeter.tsx
+--- a/src/AiUsageMeter.tsx
++++ b/src/AiUsageMeter.tsx
+@@ -2,7 +2,7 @@
+ import {readAiWindows,type AiWindowUsage} from './ai-usage-client';
+ import './ai-usage-meter.css';
+ 
+-export default function AiUsageMeter({demo,cabinet,refreshKey,onManage}:{demo:boolean;cabinet:string;refreshKey:string;onManage:()=>void}){
++export default function AiUsageMeter({demo,cabinet,refreshKey,onManage,inlineStatus=false}:{demo:boolean;cabinet:string;refreshKey:string;onManage:()=>void;inlineStatus?:boolean}){
+  const id=useId(),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+  const [open,setOpen]=useState(false),[usage,setUsage]=useState<AiWindowUsage|null>(null),[error,setError]=useState(false),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(false);
+  const [position,setPosition]=useState({left:12,top:12});
+@@ -36,7 +36,7 @@
+  },[open,usage,error,loading]);
+  const windows=usage?.windows.filter(item=>item.kind==='daily'||item.kind==='weekly').sort((a,b)=>a.kind==='daily'?-1:b.kind==='daily'?1:0);
+  const extraBlock=usage?.blockedBy?.find(item=>item.kind==='shared'||item.kind==='daily');
+- const ratio=usage?.blockedBy?.length?0:windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
++ const ratio=error?null:usage?.blockedBy?.length?0:windows?.length?Math.min(...windows.map(item=>Math.max(0,Math.min(1,item.remaining/item.limit)))):null;
+  const date=new Intl.DateTimeFormat('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  return <div className="chat-usage-meter">
+   <button ref={trigger} type="button" className="chat-usage-trigger" popoverTarget={id} aria-haspopup="dialog" aria-expanded={open}
+@@ -46,6 +46,7 @@
+     <path d="m16 10 6 6-6 6-6-6Z" fill="currentColor" opacity=".7"/>
+    </svg>
+   </button>
++  {inlineStatus&&error&&<span className="chat-usage-unavailable">Indisponible</span>}
+   <div id={id} ref={panel} popover="auto" className="chat-usage-popover" role="dialog" aria-label="Utilisation de l’IA" style={position}>
+    <header><strong>Utilisation de l’IA</strong><span>{demo?'Démo · chat':cabinet}</span></header>
+    {extraBlock&&!error&&<p role="status">{extraBlock.message} Réinitialisation : {date.format(new Date(extraBlock.resetAt))}.</p>}
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -75,16 +75,34 @@
+     return plan?{...initialVatView,campaign:plan.campaignId,selected:plan.client||'',owner:'all'}:initialVatView;
+   });
+   const [sideChat,setSideChat]=useState(false);
++  const [dockLeaving,setDockLeaving]=useState(false);
+   const [chatVisited,setChatVisited]=useState(false);
+   const [chatEntrance,setChatEntrance]=useState<{client?:string;key:number}>({key:0});
+   const fullChat=view==='assistant';
+   const dockedChat=sideChat&&!fullChat;
++  const renderDock=(dockedChat||dockLeaving)&&!fullChat;
++  const workspaceFrame=useRef<HTMLDivElement>(null);
++  function closeDock(restoreFocus=false){
++    setDockLeaving(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
++    setSideChat(false);
++    if(restoreFocus)workspaceFrame.current?.querySelector<HTMLElement>('.topbar [aria-controls="workspace-chat-dock"]')?.focus({preventScroll:true});
++  }
++  function toggleDock(){
++    if(dockedChat)closeDock();
++    else{setDockLeaving(false);setSideChat(true)}
++  }
++  useEffect(()=>{
++    // This timer is only a fallback for a skipped/interrupted CSS animation.
++    if(!dockLeaving)return;
++    const finish=window.setTimeout(()=>setDockLeaving(false),260);
++    return ()=>window.clearTimeout(finish);
++  },[dockLeaving]);
+   useEffect(()=>{
+     if(fullChat||sideChat)setChatVisited(true);
+   },[fullChat,sideChat]);
+   useEffect(()=>{
+     const wide=window.matchMedia('(min-width: 1200px)');
+-    const onNarrow=(event:MediaQueryListEvent)=>{if(!event.matches)setSideChat(false)};
++    const onNarrow=(event:MediaQueryListEvent)=>{if(!event.matches){setDockLeaving(false);setSideChat(false)}};
+     wide.addEventListener('change',onNarrow);
+     return ()=>wide.removeEventListener('change',onNarrow);
+   },[]);
+@@ -107,11 +125,11 @@
+   const navPanel=useRef<HTMLElement>(null);
+   const main=useRef<HTMLElement>(null);
+   useLayoutEffect(()=>{
+-    if(boot||dockedChat||!main.current||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
++    if(boot||renderDock||!main.current||matchMedia('(prefers-reduced-motion: reduce)').matches||document.querySelector('.gt-layer[open]'))return;
+     const motion=main.current.animate([{opacity:.7,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}],
+       {duration:220,easing:'cubic-bezier(.2,.75,.25,1)'});
+     return ()=>motion.cancel();
+-  },[view,clientId,clientTab,boot,dockedChat]);
++  },[view,clientId,clientTab,boot,renderDock]);
+   const[tourRequest,setTourRequest]=useState(0);
+   const[dictationEntry,setDictationEntry]=useState(()=>Boolean(initialState?.demo&&new URLSearchParams(window.location.search).get('dictee')==='1'));
+   const[noteOpen,setNoteOpen]=useState(dictationEntry),[syncing,setSyncing]=useState(false);
+@@ -169,11 +187,13 @@
+   const navigate:Nav=useCallback((v,c,tab,planId)=>{
+     const destination=v==='campaigns'&&tab==='vat'?'vat':v;
+     if(destination==='assistant'){
++      setDockLeaving(false);
+       setSideChat(false);
+       // A dossier's Chat action explicitly changes the scope. Opening or
+       // expanding Chat from the shell keeps the ongoing conversation.
+       if(c)setChatEntrance(previous=>({client:c,key:previous.key+1}));
+     }else if(view==='assistant'){
++      setDockLeaving(false);
+       setSideChat(window.matchMedia('(min-width: 1200px)').matches);
+     }
+     if(planId){
+@@ -184,9 +204,9 @@
+     setOpenVatImport(destination==='vat'&&tab==='import-tableur');
+     setHomeQuestion(null);
+     if(destination!=='vat')setExercise(false);
+-    setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);window.scrollTo(0,0);
++    setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+-  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
++  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setSideChat(false);setDockLeaving(false);setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
+   async function source(id:string,passageId?:string){try{setSelectedSource({...await api<Source>('/sources/'+id),passageId})}catch(e){notify((e as Error).message,true)}}
+   if(boot)return <div className="boot"><Brand/><Loading/></div>;
+@@ -197,7 +217,7 @@
+   function openNote(){if(!state?.clients.length){if(state&&canValidate(state.user))setModal('client');else{navigate('clients');notify('Demandez à votre responsable de créer un dossier.')}return}setNoteOpen(true)}
+   function closeNote(){setNoteOpen(false);setDictationEntry(false);setNoteDraft(null)}
+   const noteClient=dictationEntry?(state.clients.find(c=>c.id==='client-atelier')||state.clients[0]):selectedClient;
+-  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
++  return <WorkspaceIconProvider key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id])} data={state}><div className="app-shell sw-workspace tc-workbench rollback-neutral" data-theme={appearance.theme} data-view={view} data-conversation-frame="" data-sidebar-hidden={sidebarHidden||undefined}><a className="skip-link" href="#main-content" tabIndex={mobileNav?-1:undefined}>Aller au contenu</a>
+     {mobileNav&&<button className="sidebar-scrim" tabIndex={-1} aria-label="Fermer la navigation" onClick={()=>setMobileNav(false)}/>}
+     <aside ref={navPanel} id="workspace-sidebar" onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow} className={'sidebar'+(mobileNav?' open':'')}>
+       <button ref={closeNavButton} className="icon-button sidebar-close" onClick={()=>setMobileNav(false)} aria-label="Fermer le menu"><X size={16}/></button>
+@@ -220,8 +240,8 @@
+       <button className={'nav-item'+(view==='settings'?' active':'')} onClick={()=>navigate('settings')} aria-current={view==='settings'?'page':undefined}><Settings2 size={18} strokeWidth={1.65} aria-hidden="true"/><span>Paramètres du cabinet</span></button>
+       <button className="profile" onClick={()=>setModal('profiles')}><Avatar user={state.user}/><span><strong>{state.user.name}</strong><small>{ROLE_LABELS[state.user.role]}</small></span><ChevronDown size={16}/></button></div>
+     </aside>
+-    <div className="workspace-main" data-side-chat={dockedChat||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
+-      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label="Ouvrir le chat latéral" aria-pressed={sideChat} onClick={()=>setSideChat(!sideChat)}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
++    <div className="workspace-main" ref={workspaceFrame} data-side-chat={dockedChat||undefined} inert={mobileNav} onPointerMove={moveWorkspaceGlow} onPointerLeave={moveWorkspaceGlow}>
++      <div className="topbar"><div className="breadcrumbs"><button ref={menuButton} className="icon-button menu-toggle" aria-label="Ouvrir la navigation" aria-controls="workspace-sidebar" aria-expanded={mobileNav} onClick={()=>setMobileNav(true)}><Menu size={20}/></button><button type="button" className="icon-button desktop-sidebar-toggle" aria-controls="workspace-sidebar" aria-expanded={!sidebarHidden} aria-label={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} title={sidebarHidden?'Afficher la navigation':'Masquer la navigation'} onClick={toggleSidebar}><Menu size={16}/><span>Menu</span></button><strong>{selectedClient?.name||NAV_ITEMS.find(i=>i.key===view)?.label||(view==='profile'?'Mon compte':'Paramètres du cabinet')}</strong></div><div className="topbar-actions">{view!=='assistant'&&<button className="icon-button" aria-label={dockedChat?"Masquer le chat latéral":"Ouvrir le chat latéral"} aria-controls="workspace-chat-dock" aria-expanded={dockedChat} onClick={toggleDock}><Sparkle size={17}/></button>}<WorkspaceAppearance theme={appearance.theme} onToggle={appearance.toggle}/><button className="icon-button tw-refresh" disabled={syncing} aria-label="Actualiser les données" title="Actualiser les données" onClick={async()=>{setSyncing(true);try{await refresh();notify('Données actualisées.')}catch(e){notify((e as Error).message,true)}finally{setSyncing(false)}}}><RefreshCw size={16} className={syncing?'spin':''}/></button>{canWrite(state.user)&&<WorkspaceCreateMenu canManage={canValidate(state.user)} onNote={openNote} onDossier={()=>setModal('client')} onCampaign={()=>setModal('campaign')} onImport={()=>navigate('imports')}/>} <span className="demo-chip"><i/>{state.demo?'Démo':state.realDataAllowed?'Mode documentaire':'Essai fictif'}</span></div></div>
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+       <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+@@ -247,23 +267,23 @@
+           {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)}/>}
+           {view==='settings'&&(state.demo?<SettingsView key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>:<CloudSettings key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>)}
+         </>}
+-        {(chatVisited||fullChat||dockedChat)&&<div className={dockedChat?'workspace-side-chat':undefined}
+-          hidden={!fullChat&&!dockedChat} role={dockedChat?'complementary':undefined} aria-label={dockedChat?'Chat latéral':undefined}
++        {(chatVisited||fullChat||renderDock)&&<div id="workspace-chat-dock"
++          className={renderDock?'workspace-side-chat':fullChat?'workspace-chat-page':undefined}
++          data-dock-state={renderDock?(dockLeaving?'closing':'open'):undefined}
++          hidden={!fullChat&&!renderDock} inert={!fullChat&&!dockedChat}
++          role={dockedChat?'complementary':undefined} aria-label={dockedChat?'Chat latéral':undefined}
++          onAnimationEnd={event=>{if(event.target===event.currentTarget&&dockLeaving)setDockLeaving(false)}}
+           onKeyDown={event=>{if(dockedChat&&event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector('dialog[open]')){
+             event.stopPropagation();
+-            setSideChat(false);
+-            document.querySelector<HTMLElement>('.topbar [aria-label="Ouvrir le chat latéral"]')?.focus({preventScroll:true});
++            closeDock(true);
+           }}}>
+-          {dockedChat&&<header><strong>Chat</strong><div className="workspace-chat-dock-actions">
++          {renderDock&&<header><strong>Chat</strong><div className="workspace-chat-dock-actions">
+             <button type="button" aria-label="Ouvrir le chat en plein écran" title="Plein écran" onClick={()=>navigate('assistant')}><ArrowUpRight size={17} aria-hidden="true"/></button>
+-            <button type="button" aria-label="Fermer le chat latéral" title="Fermer" onClick={()=>{
+-              setSideChat(false);
+-              document.querySelector<HTMLElement>('.topbar [aria-label="Ouvrir le chat latéral"]')?.focus({preventScroll:true});
+-            }}><X size={18} aria-hidden="true"/></button>
++            <button type="button" aria-label="Fermer le chat latéral" title="Fermer" onClick={()=>closeDock(true)}><X size={18} aria-hidden="true"/></button>
+           </div></header>}
+           <DossierAssistant key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id,state.user.role,state.demo,chatEntrance.key])}
+             initialClientId={chatEntrance.client||(!chatVisited&&dockedChat?clientId||undefined:undefined)}
+-            homeQuestion={homeQuestion} data={state} docked={dockedChat} visible={!mobileNav&&(fullChat||dockedChat)}
++            homeQuestion={homeQuestion} data={state} docked={renderDock} visible={!mobileNav&&(fullChat||dockedChat)}
+             onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
+             onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>
+         </div>}
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,6 +1,6 @@
+ import {canUseDossierAi} from './feature-access';
+ import {useEffect,useRef,useState} from 'react';
+-import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
++import {ArrowUpRight,ChevronRight,FileText,Globe,History,Pencil,Plus,Sparkle,X} from 'lucide-react';
+ import {Button,Heading,Modal,dateFr} from './ui';
+ import type {Card,Citation,State,View} from './types';
+ import {CABINET_SCOPE,compareCards,type HomeQuestion} from './home-search';
+@@ -65,7 +65,6 @@
+   const [composerRevision,setComposerRevision]=useState(0);
+   const [question,setQuestion]=useState('');
+   const [pending,setPending]=useState('');
+-  const [pendingStage,setPendingStage]=useState('');
+   const [proposals,setProposals]=useState<Record<string,RevisionDraft>>({});
+   const [editing,setEditing]=useState<{turnId:string;draft:RevisionDraft}|null>(null);
+   const [savingRevision,setSavingRevision]=useState(false);
+@@ -138,18 +137,13 @@
+     if(resetComposer)setComposerRevision(revision=>revision+1);
+   }
+ 
+-  function beginReply(value:string,stage:string){
+-    setPendingStage(stage);
+-    setPending(value);
+-  }
+-
+   async function ask(request:HomeQuestion){
+     const value=request.text.trim();
+     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
+     const threadId=selection.id??crypto.randomUUID();
+     setAssistantError('');
+     setQuestion('');
+-    beginReply(value,'Préparation de la réponse');
++    setPending(value);
+     try{
+       const result=await askOntology(request,answers);
+       setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{
+@@ -260,6 +254,7 @@
+         </div>
+       </div>
+       <section className="assistant-chat" aria-label="Conversation">
++        <span className="visually-hidden" role="status">{pending?'Préparation de la réponse…':''}</span>
+         <WorkspaceGlyphs className="chat-glyphs-left"/>
+         <WorkspaceGlyphs className="chat-glyphs-right"/>
+         <div className="chat-messages" ref={messages} aria-live="polite">
+@@ -437,9 +432,9 @@
+           })}
+           {pending&&<div className="exchange" data-pending="true">
+             <div className="user-question"><p>{pending}</p></div>
+-            <div className="chat-progress" role="status">
+-              <span className="chat-progress-dots" aria-hidden="true"><i/><i/><i/></span>
+-              {pendingStage}…
++            <div className="chat-progress" aria-hidden="true">
++              <span className="chat-progress-mark"><Sparkle size={14}/></span>
++              <span>Préparation de la réponse…</span>
+             </div>
+           </div>}
+           <div className="workspace-glyph-region chat-blank-space">
+diff --git a/src/GuidedTour.tsx b/src/GuidedTour.tsx
+--- a/src/GuidedTour.tsx
++++ b/src/GuidedTour.tsx
+@@ -1,10 +1,9 @@
+-import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+-import {Check,Compass,MapPin,Monitor,Moon,Search,Sun,X} from 'lucide-react';
+-import {tourSteps,tourStorageKey} from './tour-model';
++import {useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState} from 'react';
++import {Check,Compass,MapPin,Monitor,Moon,Sun,X} from 'lucide-react';
++import {tourSteps,tourStorageKey,type TourStep} from './tour-model';
+ import {hasPersonalVat} from './workbench-model';
+ import type {State,View} from './types';
+ import type {AppearanceMode} from './WorkspaceAppearance';
+-import {useSearchExample} from './SearchSurface';
+ import './guided-tour.css';
+ 
+ type Bounds={left:number;top:number;width:number;height:number};
+@@ -35,14 +34,11 @@
+   return Math.max(0,width)*Math.max(0,height);
+ }
+ 
+-function TourSearchPreview({prompts}:{prompts:string[]}){
+-  const example=useSearchExample(prompts,false);
+-  return <div className="gt-search-preview" aria-hidden="true"><Search size={17}/>
+-    <div className="gt-search-window">
+-      {example.previous&&<span key={'old-'+example.previous} className="search-example-leaving">{example.previous}</span>}
+-      <span key={example.current} className={example.previous?'search-example-entering':undefined}>{example.current}</span>
+-    </div>
+-  </div>;
++function inViewport(element: HTMLElement | null){
++  if (!element || !element.isConnected || element.closest('[inert],[hidden]')) return false;
++  const r=element.getBoundingClientRect();
++  return r.width>0 && r.height>0 && r.right>0 && r.left<innerWidth && r.bottom>0 && r.top<innerHeight
++    && getComputedStyle(element).visibility==='visible';
+ }
+ 
+ export default function GuidedTour({data,request,navigate,mode,chooseMode}:{
+@@ -94,11 +90,13 @@
+     return ()=>element.close();
+   },[open]);
+ 
++  const showStep=useEffectEvent((current:TourStep)=>navigate(current.view,undefined,current.tab));
+   useLayoutEffect(()=>{
+     if(!step)return;
+-    navigate(step.view,undefined,step.tab);
++    showStep(step);
++    if(panel.current)panel.current.scrollTop=0;
+     heading.current?.focus({preventScroll:true});
+-  },[navigate,step]);
++  },[step]);
+ 
+   useEffect(()=>{
+     if(!step||index===null||!panel.current)return;
+@@ -107,9 +105,10 @@
+     let cleanup:undefined|(()=>void);
+     const frame=requestAnimationFrame(()=>{
+       const main=document.getElementById('main-content');
+-      const primary=main?.querySelector(step.target);
+-      const selector=primary?step.target:step.fallback;
+-      const target=primary||(selector?main?.querySelector(selector):null);
++      const primary=main?.querySelector<HTMLElement>(step.target);
++      const available=primary?.getClientRects().length && !primary.closest('[hidden]');
++      const selector=available?step.target:step.fallback;
++      const target=available?primary:(selector?main?.querySelector<HTMLElement>(selector):null);
+       if(!target||!selector)return;
+       const preferred=step.view==='assistant'?'top':'bottom';
+       const measure=()=>{
+@@ -153,7 +152,9 @@
+   function close(){
+     try{localStorage.setItem(key,'done')}catch{/* Close also works without storage. */}
+     dialog.current?.close();
+-    if(opener.current?.isConnected)opener.current.focus({preventScroll:true});
++    const fallback=Array.from(document.querySelectorAll<HTMLElement>('.topbar .menu-toggle, .topbar .desktop-sidebar-toggle')).find(inViewport);
++    const restore=inViewport(opener.current)?opener.current:fallback;
++    restore?.focus({preventScroll:true});
+     setHighlight(null);
+     setIndex(null);
+   }
+@@ -177,10 +178,9 @@
+       <div className="gt-content" key={index}>
+         <h2 ref={heading} tabIndex={-1} id="gt-title">{step.title}</h2>
+         <p id="gt-copy">{step.text}</p>
+-        {step.prompts&&<TourSearchPreview prompts={step.prompts}/>}
+-        {last?<p className="gt-relaunch">{step.example}</p>:<div className="gt-example">
++        {last?<p className="gt-relaunch">{step.tip}</p>:<div className="gt-example">
+           <MapPin size={17} aria-hidden="true"/>
+-          <div><strong>Exemple fictif</strong><p>{step.example}</p></div>
++          <div><strong>Repère</strong><p>{step.tip}</p></div>
+         </div>}
+       </div>
+       {index===0&&<div className="gt-theme" role="group" aria-label="Apparence">
+diff --git a/src/MatrixWorkspace.tsx b/src/MatrixWorkspace.tsx
+--- a/src/MatrixWorkspace.tsx
++++ b/src/MatrixWorkspace.tsx
+@@ -22,6 +22,9 @@
+  const [density,setDensity]=useState('standard');
+  const [editCell,setEditCell]=useState<{key:string;text:string}|null>(null);
+  const generation=useRef(0),active=useRef(true);
++ const addRowButton=useRef<HTMLButtonElement>(null),evidenceButton=useRef<HTMLButtonElement|null>(null);
++ function closeChooser(){setChooser(false);addRowButton.current?.focus({preventScroll:true});}
++ function closeEvidence(){setEvidence(null);evidenceButton.current?.focus({preventScroll:true});}
+  useEffect(()=>{generation.current++;setResults({});setEvidence(null);setRunning(false);},[data.user.id,data.user.role,data.clients.map(c=>c.id).join(','),data.sources.map(s=>s.id+':'+s.version).join(','),data.cards.map(c=>c.id+':'+c.version).join(',')]);
+  useEffect(()=>{active.current=true;if(data.demo){try{const stored=JSON.parse(sessionStorage.getItem('matrix-demo:'+data.user.id)||'[]');if(Array.isArray(stored))setSaved(stored);}catch{}}else api<Config[]>('/matrices').then(setSaved).catch(e=>setError(e.message));return()=>{active.current=false;generation.current++}},[data.demo,data.user.id]);
+  function change(next:Config,restore=false){generation.current++;setRunning(false);setConfig({...next,results:undefined});setResults(old=>restore?next.results||{}:Object.fromEntries(next.rows.flatMap(row=>next.columns.flatMap(col=>{const previous=config.columns.find(c=>c.id===col.id),key=row.kind+':'+row.id+':'+col.id;return previous?.question===col.question&&(previous.type||'text')===(col.type||'text')&&old[key]?[[key,old[key]]]:[]}))));setEvidence(null);setNotice('');setError('');}
+@@ -42,15 +45,17 @@
+  function csv(){const escape=(value:string)=>'"'+(/^[=+@\-\t\r]/.test(value)?"'":'')+value.replaceAll('"','""')+'"';const rows=[['Dossier / document',...config.columns.flatMap(c=>[c.label||c.question,'Sources et versions','Vérification'])],...config.rows.map(r=>[rowName(r)||'Indisponible',...config.columns.flatMap(c=>{const value=results[rowKey(r)+':'+c.id];return [value?.error||value?.answer||'',value?.evidence.map(e=>e.name+' · v'+e.version+' · '+e.quote).join('\n')||'',value?.reviewed?'Vérifié par '+(value.reviewedBy||data.user.name):'À vérifier']})])];const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(escape).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='matrice-tacivora.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  const options:Row[]=lineType==='client'?data.clients.map(c=>({id:c.id,clientId:c.id,kind:'client'})):sources.map(s=>({id:s.id,clientId:s.client!,kind:'source'}));
+  return <section className="mx-workspace" data-density={density}><header className="mx-heading"><h1>{config.name==='Ma matrice'?'Matrice':config.name}</h1></header>
+- <div className="mx-actions"><button className="mx-add" onClick={()=>setChooser(!chooser)} aria-expanded={chooser} disabled={running||config.rows.length>=30}><Plus size={16}/>Ajouter une ligne</button><button className="mx-add" disabled={running||config.columns.length>=8} onClick={()=>setEditor({id:crypto.randomUUID(),label:'',question:'',type:'text'})}><Plus size={16}/>Ajouter une colonne</button><span className="mx-row-count">{config.rows.length?config.rows.length+' lignes':''}</span>{running?<button className="mx-analyze" onClick={()=>{generation.current++;setRunning(false)}}><Square size={14}/>Arrêter</button>:<button className="mx-analyze" onClick={()=>void analyze()} disabled={!config.rows.length||config.columns.some(c=>!c.question.trim())}><Play size={14}/>Analyser</button>}
++ <div className="mx-surface">
++ <div className="mx-actions"><button type="button" ref={addRowButton} className="mx-add" onClick={()=>setChooser(!chooser)} aria-expanded={chooser} disabled={running||config.rows.length>=30}><Plus size={16}/>Ajouter une ligne</button><button className="mx-add" disabled={running||config.columns.length>=8} onClick={()=>setEditor({id:crypto.randomUUID(),label:'',question:'',type:'text'})}><Plus size={16}/>Ajouter une colonne</button><span className="mx-row-count">{config.rows.length?config.rows.length+' lignes':''}</span>{running?<button className="mx-analyze" onClick={()=>{generation.current++;setRunning(false)}}><Square size={14}/>Arrêter</button>:<button className="mx-analyze" onClick={()=>void analyze()} disabled={!config.rows.length||config.columns.some(c=>!c.question.trim())}><Play size={14}/>Analyser</button>}
+  <div className="mx-density" role="group" aria-label="Hauteur des lignes">{[['compact','Compact'],['standard','Standard'],['expanded','Détaillé']].map(([value,label])=><button key={value} aria-label={label} aria-pressed={density===value} onClick={()=>setDensity(value)}>{value==='compact'?<AlignJustify size={15}/>:value==='standard'?<Rows3 size={15}/>:<Rows2 size={15}/>}</button>)}</div><details className="mx-options"><summary aria-label="Options de la matrice"><MoreHorizontal size={20}/></summary><div className="mx-options-panel"><label>Nom<input aria-label="Nom de la matrice" value={config.name} maxLength={100} onChange={e=>setConfig({...config,name:e.target.value})}/></label>{!data.demo&&<label className="mx-share"><input type="checkbox" checked={config.shared||false} disabled={running||Boolean(config.authorId&&config.authorId!==data.user.id)} onChange={e=>setConfig({...config,shared:e.target.checked})}/>Partager avec les membres qui ont accès aux dossiers</label>}<button onClick={()=>void save()} disabled={running||saving}><Save size={15}/>Enregistrer</button><button onClick={csv} disabled={!Object.keys(results).length||running}><Download size={15}/>Exporter CSV</button>{saved.length>0&&<div className="mx-saved-list"><strong>Matrices enregistrées</strong>{saved.map(value=><button key={value.id} onClick={()=>change(value,true)}>{value.name}</button>)}</div>}<div className="mx-models"><strong>Modèle de colonnes</strong>{Object.entries(presets).map(([name,questions])=><button key={name} disabled={running} onClick={()=>change({...config,columns:columns(questions)})}>{name}</button>)}</div><div className="mx-engine"><strong>Analyse</strong><button aria-pressed={engine==='documentary'} disabled={running} onClick={()=>{setEngine('documentary');setResults({})}}>Recherche dans les documents</button>{!data.demo&&data.ai?.enabled?<button aria-pressed={engine==='ai'} disabled={running} onClick={()=>{setEngine('ai');setResults({})}}>Synthèse avec l’IA</button>:<p>{data.demo?'La démo utilise la recherche dans les documents.':'Activez l’IA dans les paramètres du cabinet pour générer des synthèses.'}</p>}</div></div></details>
+- {chooser&&<div className="mx-picker" role="dialog" aria-modal="false" aria-label="Ajouter des lignes" onKeyDown={e=>{if(e.key==='Escape'){setChooser(false);e.stopPropagation()}}}><header><div className="mx-picker-tabs"><button aria-pressed={lineType==='client'} onClick={()=>setLineType('client')}>Dossiers</button><button aria-pressed={lineType==='source'} onClick={()=>setLineType('source')}>Documents</button></div><button aria-label="Fermer le choix des lignes" onClick={()=>setChooser(false)}><X size={16}/></button></header><input autoFocus aria-label="Rechercher une ligne" placeholder="Rechercher…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="mx-picker-list">{options.filter(r=>(rowName(r)||'').toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(row=><label key={rowKey(row)}><input type="checkbox" checked={config.rows.some(r=>rowKey(r)===rowKey(row))} disabled={running||config.rows.length>=30&&!config.rows.some(r=>rowKey(r)===rowKey(row))} onChange={e=>change({...config,rows:e.target.checked?[...config.rows,row]:config.rows.filter(r=>rowKey(r)!==rowKey(row))})}/>{row.kind==='client'?<FolderClosed size={15}/>:<FileText size={15}/>}<span>{rowName(row)}{row.kind==='source'&&<small>{data.clients.find(c=>c.id===row.clientId)?.name}</small>}</span></label>)}{!options.length&&<p>Aucun {lineType==='client'?'dossier':'document'} disponible.</p>}</div><footer><button onClick={onImport}>Importer des documents</button><button onClick={()=>setChooser(false)}>Terminer</button></footer></div>}
++ {chooser&&<div className="mx-picker" role="dialog" aria-modal="false" aria-label="Ajouter des lignes" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();closeChooser()}}}><header><div className="mx-picker-tabs"><button aria-pressed={lineType==='client'} onClick={()=>setLineType('client')}>Dossiers</button><button aria-pressed={lineType==='source'} onClick={()=>setLineType('source')}>Documents</button></div><button aria-label="Fermer le choix des lignes" onClick={closeChooser}><X size={16}/></button></header><input autoFocus aria-label="Rechercher une ligne" placeholder="Rechercher…" value={query} onChange={e=>setQuery(e.target.value)}/><div className="mx-picker-list">{options.filter(r=>(rowName(r)||'').toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(row=><label key={rowKey(row)}><input type="checkbox" checked={config.rows.some(r=>rowKey(r)===rowKey(row))} disabled={running||config.rows.length>=30&&!config.rows.some(r=>rowKey(r)===rowKey(row))} onChange={e=>change({...config,rows:e.target.checked?[...config.rows,row]:config.rows.filter(r=>rowKey(r)!==rowKey(row))})}/>{row.kind==='client'?<FolderClosed size={15}/>:<FileText size={15}/>}<span>{rowName(row)}{row.kind==='source'&&<small>{data.clients.find(c=>c.id===row.clientId)?.name}</small>}</span></label>)}{!options.length&&<p>Aucun {lineType==='client'?'dossier':'document'} disponible.</p>}</div><footer><button onClick={onImport}>Importer des documents</button><button onClick={closeChooser}>Terminer</button></footer></div>}
+  </div>
+  {(error||notice)&&<p role={error?'alert':'status'} className={error?'mx-error':'mx-notice'}>{error||notice}</p>}
+  {running&&<p role="status" className="mx-progress"><LoaderCircle size={15} className="spin"/>{progress} / {total} cellules analysées</p>}
+- <div className="mx-table-scroll"><table><thead><tr><th><FolderClosed size={14}/> Dossier / document</th><th className="mx-sources-heading"><FileText size={14}/> Sources</th>{config.columns.map(col=><th key={col.id}><button className="mx-column-heading" disabled={running} onClick={()=>setEditor({...col,type:col.type||'text',label:col.label||col.question})}>{col.type==='person'?<UserRound size={14}/>:col.type==='date'?<CalendarDays size={14}/>:col.type==='list'||col.type==='action'?<ListChecks size={14}/>:<FileText size={14}/>}<span>{col.label||col.question}</span><ChevronDown size={12}/></button></th>)}</tr></thead><tbody>{config.rows.map(row=>{const rowSources=sources.filter(source=>source.client===row.clientId&&(row.kind==='client'||row.kind==='source'&&source.id===row.id));const rowCards=published.filter(card=>card.client===row.clientId&&(row.kind==='client'||row.kind==='card'&&card.id===row.id));return <tr key={rowKey(row)}><th scope="row"><div><span className="mx-dossier-pill">{row.kind==='client'?<FolderClosed size={15}/>:<FileText size={15}/>}<span>{rowName(row)||'Élément indisponible'}</span></span><button disabled={running} aria-label={'Retirer '+rowName(row)} onClick={()=>change({...config,rows:config.rows.filter(r=>rowKey(r)!==rowKey(row))})}><X size={13}/></button></div></th><td className="mx-source-files">{rowSources.slice(0,3).map(source=><button key={source.id} className="mx-document-chip" title={source.name} onClick={()=>onSource(source.id)}><FileBadge name={source.name} type={source.type}/><span>{source.name}</span></button>)}{rowSources.length>3&&<details><summary>+{rowSources.length-3} documents</summary>{rowSources.slice(3).map(source=><button key={source.id} className="mx-document-chip" onClick={()=>onSource(source.id)}><FileText size={13}/><span>{source.name}</span></button>)}</details>}{!rowSources.length&&rowCards.map(card=><button className="mx-document-chip" key={card.id} onClick={()=>onCard(card)}><FileText size={13}/><span>{card.title}</span></button>)}{!rowSources.length&&!rowCards.length&&<span className="mx-empty-cell">Aucune source</span>}</td>{config.columns.map(col=>{const key=rowKey(row)+':'+col.id,value=results[key];const stale=value?.stale||value?.evidence.some(e=>(e.kind==='source'?data.sources:data.cards).find(s=>s.id===e.id)?.version!==e.version);return <td key={col.id} className="mx-result-cell" tabIndex={value?0:undefined} onKeyDown={event=>{if(event.key==='Enter'&&event.target===event.currentTarget&&value&&!running)setEditCell({key,text:value.answer})}} onDoubleClick={()=>{if(value&&!running)setEditCell({key,text:value.answer})}}><button className="mx-rerun" disabled={running} aria-label={'Relancer '+(col.label||col.question)+' pour '+rowName(row)} title="Relancer cette cellule" onClick={()=>void analyze({row:rowKey(row),column:col.id})}><RotateCw size={13}/></button>{value?<>{stale?<span className="mx-stale">À actualiser</span>:<>{value.items?.length&&(col.type==='list'||col.type==='action')?<ul className="mx-result-list">{value.items.map((item,i)=><li key={i}>{item}</li>)}</ul>:<p className={value.error?'mx-error':col.type==='date'?'mx-date-value':''}>{value.error||value.answer}</p>}{value.conflict&&<span className="mx-conflict">Dates différentes</span>}{value.updatedBy&&<small className="mx-updated-by" title={value.updatedAt}>Modifié par {value.updatedBy}</small>}{value.reviewed&&<span className="mx-reviewed" title={'Vérifié par '+value.reviewedBy}><CheckCircle2 size={12}/>Vérifié</span>}</>}{value.evidence.length>0&&<button className="mx-proof" onClick={()=>{setSelectedCell(key);setEvidence(value.evidence)}}><FileText size={12}/>{value.evidence.length} source{value.evidence.length>1?'s':''}</button>}</>:<span className="mx-empty-cell">—</span>}</td>})}</tr>})}</tbody></table>{!config.rows.length&&<div className="mx-empty"><FolderClosed size={24}/><p>Choisissez les dossiers ou les documents à comparer.</p></div>}</div>
++ <div className="mx-table-scroll" role="region" aria-label="Tableau de la matrice" tabIndex={0}><table><thead><tr><th><FolderClosed size={14}/> Dossier / document</th><th className="mx-sources-heading"><FileText size={14}/> Sources</th>{config.columns.map(col=><th key={col.id}><button className="mx-column-heading" disabled={running} onClick={()=>setEditor({...col,type:col.type||'text',label:col.label||col.question})}>{col.type==='person'?<UserRound size={14}/>:col.type==='date'?<CalendarDays size={14}/>:col.type==='list'||col.type==='action'?<ListChecks size={14}/>:<FileText size={14}/>}<span>{col.label||col.question}</span><ChevronDown size={12}/></button></th>)}</tr></thead><tbody>{config.rows.map(row=>{const rowSources=sources.filter(source=>source.client===row.clientId&&(row.kind==='client'||row.kind==='source'&&source.id===row.id));const rowCards=published.filter(card=>card.client===row.clientId&&(row.kind==='client'||row.kind==='card'&&card.id===row.id));return <tr key={rowKey(row)}><th scope="row"><div><span className="mx-dossier-pill">{row.kind==='client'?<FolderClosed size={15}/>:<FileText size={15}/>}<span>{rowName(row)||'Élément indisponible'}</span></span><button disabled={running} aria-label={'Retirer '+rowName(row)} onClick={()=>change({...config,rows:config.rows.filter(r=>rowKey(r)!==rowKey(row))})}><X size={13}/></button></div></th><td className="mx-source-files">{rowSources.slice(0,3).map(source=><button key={source.id} className="mx-document-chip" title={source.name} onClick={()=>onSource(source.id)}><FileBadge name={source.name} type={source.type}/><span>{source.name}</span></button>)}{rowSources.length>3&&<details><summary>+{rowSources.length-3} documents</summary>{rowSources.slice(3).map(source=><button key={source.id} className="mx-document-chip" onClick={()=>onSource(source.id)}><FileText size={13}/><span>{source.name}</span></button>)}</details>}{!rowSources.length&&rowCards.map(card=><button className="mx-document-chip" key={card.id} onClick={()=>onCard(card)}><FileText size={13}/><span>{card.title}</span></button>)}{!rowSources.length&&!rowCards.length&&<span className="mx-empty-cell">Aucune source</span>}</td>{config.columns.map(col=>{const key=rowKey(row)+':'+col.id,value=results[key];const stale=value?.stale||value?.evidence.some(e=>(e.kind==='source'?data.sources:data.cards).find(s=>s.id===e.id)?.version!==e.version);return <td key={col.id} className="mx-result-cell" tabIndex={value?0:undefined} onKeyDown={event=>{if(event.key==='Enter'&&event.target===event.currentTarget&&value&&!running)setEditCell({key,text:value.answer})}} onDoubleClick={()=>{if(value&&!running)setEditCell({key,text:value.answer})}}><button className="mx-rerun" disabled={running} aria-label={'Relancer '+(col.label||col.question)+' pour '+rowName(row)} title="Relancer cette cellule" onClick={()=>void analyze({row:rowKey(row),column:col.id})}><RotateCw size={13}/></button>{value?<>{stale?<span className="mx-stale">À actualiser</span>:<>{value.items?.length&&(col.type==='list'||col.type==='action')?<ul className="mx-result-list">{value.items.map((item,i)=><li key={i}>{item}</li>)}</ul>:<p className={value.error?'mx-error':col.type==='date'?'mx-date-value':''}>{value.error||value.answer}</p>}{value.conflict&&<span className="mx-conflict">Dates différentes</span>}{value.updatedBy&&<small className="mx-updated-by" title={value.updatedAt}>Modifié par {value.updatedBy}</small>}{value.reviewed&&<span className="mx-reviewed" title={'Vérifié par '+value.reviewedBy}><CheckCircle2 size={12}/>Vérifié</span>}</>}{value.evidence.length>0&&<button className="mx-proof" onClick={event=>{evidenceButton.current=event.currentTarget;setSelectedCell(key);setEvidence(value.evidence)}}><FileText size={12}/>{value.evidence.length} source{value.evidence.length>1?'s':''}</button>}</>:<span className="mx-empty-cell">—</span>}</td>})}</tr>})}</tbody></table>{!config.rows.length&&<div className="mx-empty"><FolderClosed size={24}/><p>Choisissez les dossiers ou les documents à comparer.</p></div>}</div>
++ </div>
+  {editCell&&<Modal title="Modifier la réponse" onClose={()=>setEditCell(null)} footer={<button onClick={()=>{setResults(old=>({...old,[editCell.key]:{...old[editCell.key],answer:editCell.text,items:[],reviewed:false,updatedBy:data.user.name,updatedAt:new Date().toISOString()}}));setEditCell(null)}}>Appliquer</button>}><textarea aria-label="Réponse de la cellule" className="mx-cell-edit" maxLength={2000} value={editCell.text} onChange={e=>setEditCell({...editCell,text:e.target.value})}/></Modal>}
+  {editor&&<Modal title="Colonne" onClose={()=>setEditor(null)} footer={<><button className="mx-editor-delete" disabled={config.columns.length===1||!config.columns.some(c=>c.id===editor.id)} onClick={()=>{change({...config,columns:config.columns.filter(c=>c.id!==editor.id)});setEditor(null)}}>Supprimer</button><button disabled={!editor.label?.trim()||!editor.question.trim()} onClick={()=>{change({...config,columns:config.columns.some(c=>c.id===editor.id)?config.columns.map(c=>c.id===editor.id?editor:c):[...config.columns,editor]});setEditor(null)}}>Appliquer</button></>}><div className="mx-column-editor"><label>Nom<input autoFocus maxLength={80} value={editor.label||''} onChange={e=>setEditor({...editor,label:e.target.value})}/></label><label>Type<select aria-label="Type de colonne" value={editor.type||'text'} onChange={e=>setEditor({...editor,type:e.target.value as Column['type']})}><option value="text">Texte court</option><option value="person">Contact</option><option value="date">Date</option><option value="list">Liste</option><option value="action">Actions</option></select></label><label>Question<textarea rows={3} maxLength={300} value={editor.question} onChange={e=>setEditor({...editor,question:e.target.value})}/></label></div></Modal>}
+- {evidence&&<aside className="mx-evidence" role="dialog" aria-modal="false" aria-label="Passages utilisés" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setEvidence(null)}}}><header><h2>Passages utilisés</h2><button autoFocus aria-label="Fermer les passages" onClick={()=>setEvidence(null)}><X size={19}/></button></header>{selectedCell&&results[selectedCell]&&!results[selectedCell].stale&&<button className="mx-review-cell" disabled={running||results[selectedCell].evidence.some(ref=>(ref.kind==='source'?data.sources:data.cards).find(r=>r.id===ref.id)?.version!==ref.version)} onClick={()=>{setResults(old=>({...old,[selectedCell]:{...old[selectedCell],reviewed:true,reviewedBy:data.user.name,reviewedAt:new Date().toISOString()}}));setEvidence(null)}}><CheckCircle2 size={15}/>Marquer comme vérifié</button>}{evidence.map((ref,i)=><article key={i}><strong>{ref.name}</strong><small>Version {ref.version}</small><blockquote>{ref.quote}</blockquote><button onClick={()=>{if(ref.kind==='source')onSource(ref.id);else{const card=data.cards.find(c=>c.id===ref.id);if(card)onCard(card)}}}>Ouvrir {ref.kind==='source'?'le document':'la fiche'}</button></article>)}</aside>}
++ {evidence&&<aside className="mx-evidence" role="dialog" aria-modal="false" aria-label="Passages utilisés" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();closeEvidence()}}}><header><h2>Passages utilisés</h2><button autoFocus aria-label="Fermer les passages" onClick={closeEvidence}><X size={19}/></button></header>{selectedCell&&results[selectedCell]&&!results[selectedCell].stale&&<button className="mx-review-cell" disabled={running||results[selectedCell].evidence.some(ref=>(ref.kind==='source'?data.sources:data.cards).find(r=>r.id===ref.id)?.version!==ref.version)} onClick={()=>{setResults(old=>({...old,[selectedCell]:{...old[selectedCell],reviewed:true,reviewedBy:data.user.name,reviewedAt:new Date().toISOString()}}));closeEvidence()}}><CheckCircle2 size={15}/>Marquer comme vérifié</button>}{evidence.map((ref,i)=><article key={i}><strong>{ref.name}</strong><small>Version {ref.version}</small><blockquote>{ref.quote}</blockquote><button onClick={()=>{if(ref.kind==='source')onSource(ref.id);else{const card=data.cards.find(c=>c.id===ref.id);if(card)onCard(card)}}}>Ouvrir {ref.kind==='source'?'le document':'la fiche'}</button></article>)}</aside>}
+  </section>;
+ }
+diff --git a/src/RollbackModelSelector.tsx b/src/RollbackModelSelector.tsx
+--- a/src/RollbackModelSelector.tsx
++++ b/src/RollbackModelSelector.tsx
+@@ -1,7 +1,7 @@
+ import {useEffect,useId,useRef,useState} from 'react';
+ import {Check,ChevronDown,Settings2} from 'lucide-react';
+ import type {State,View} from './types';
+-import {describeRollbackModel} from './rollback-model-description';
++import {describeWorkspaceModel} from './rollback-model-description';
+ import AiUsageMeter from './AiUsageMeter';
+ import './rollback-model-selector.css';
+ 
+@@ -12,13 +12,13 @@
+  </svg>;
+ }
+ 
+-export default function RollbackModelSelector({data,navigate,disabled=false}:{
+- data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;
++export default function RollbackModelSelector({data,navigate,disabled=false,clientId,cabinet}:{
++ data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;clientId?:string;cabinet?:boolean;
+ }){
+  const id=useId(),anchor=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
+  const [open,setOpen]=useState(false),[openedOnce,setOpenedOnce]=useState(false);
+  const [position,setPosition]=useState({left:8,top:8});
+- const label=describeRollbackModel(data.ai);
++ const label=describeWorkspaceModel(data,{clientId,cabinet});
+  useEffect(()=>{
+   const menu=panel.current;
+   if(!menu)return;
+@@ -51,11 +51,17 @@
+   };
+  },[open]);
+  const close=()=>{panel.current?.hidePopover();anchor.current?.focus()};
++ const goToTrial=()=>{
++  const section=document.querySelector<HTMLElement>('[data-trial-ai-activation]');
++  close();
++  section?.scrollIntoView({block:'nearest'});
++  section?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({preventScroll:true});
++ };
+  return <>
+   <button ref={anchor} type="button" className="rollback-model-trigger" aria-label="Modèle de l’IA" aria-haspopup="menu" aria-expanded={open} popoverTarget={id} disabled={disabled}>
+    <ModelIcon/><span title={label.button}>{label.button}</span><ChevronDown size={15}/>
+   </button>
+-  <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" className="rollback-model-menu" style={position} onKeyDown={event=>{
++  <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" aria-describedby={id+'-status'} className="rollback-model-menu" style={position} onKeyDown={event=>{
+    if(event.key==='Escape'){event.preventDefault();close()}
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+     event.preventDefault();
+@@ -68,13 +74,17 @@
+    <div className="rollback-model-heading">Modèle</div>
+    {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail?' rollback-model-tier':'')} role="menuitemradio" aria-checked="true" onClick={close}>
+     <ModelIcon/><span>{label.checked}</span>{label.detail&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17}/>
+-   </button> : <div className="rollback-model-row"><ModelIcon/><span>Modèle non renseigné</span></div>}
+-   {!data.demo&&data.user.role==='admin'&&
++   </button> : null}
++   <p id={id+'-status'} className="rollback-model-status" data-ai-state={label.availability}>{label.status}</p>
++   {label.trial&&<button type="button" className="rollback-model-row" role="menuitem" onClick={goToTrial}>
++    <Settings2 size={18}/><span>Voir les conditions d’essai</span>
++   </button>}
++   {label.settings&&
+     <button type="button" className="rollback-model-row" role="menuitem" onClick={()=>{close();navigate('settings',undefined,'ai')}}>
+      <Settings2 size={18}/><span>Paramètres de l’IA</span>
+     </button>}
+    <div className="rollback-model-usage"><span>Utilisation</span>
+-    {openedOnce&&<AiUsageMeter demo={data.demo} cabinet={data.tenant.name} refreshKey="model-menu" onManage={()=>{close();navigate('settings',undefined,'usage')}}/>}
++    {openedOnce&&<AiUsageMeter inlineStatus demo={data.demo} cabinet={data.tenant.name} refreshKey="model-menu" onManage={()=>{close();navigate('settings',undefined,'usage')}}/>}
+    </div>
+   </div>
+  </>;
+diff --git a/src/SearchComposer.tsx b/src/SearchComposer.tsx
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -325,7 +325,7 @@
+                 disabled={busy||pending} onClick={()=>open('scope')}>{cabinet?<WorkspaceIcon size={13}/>:<FolderOpen size={13}/>}<span>{scopeName}</span></button>}
+             </div>
+             <div className="home-search-actions">
+-              <RollbackModelSelector data={data} navigate={navigate} disabled={busy||pending}/>
++              <RollbackModelSelector data={data} clientId={clientId} cabinet={cabinet} navigate={navigate} disabled={busy||pending}/>
+               {(!overview||footer)&&<button className="search-composer-tool search-scope-trigger" ref={scope} type="button"
+                 title={scopeName} aria-label={'Périmètre du chat : '+scopeName}
+                 aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+diff --git a/src/TrialAiActivation.tsx b/src/TrialAiActivation.tsx
+--- a/src/TrialAiActivation.tsx
++++ b/src/TrialAiActivation.tsx
+@@ -8,5 +8,5 @@
+  const [open,setOpen]=useState(compact),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  if(data.demo||data.ai?.enabled||!data.ai?.available||data.user.role==='reader'||!data.clients.some(client=>client.dataScope==='fictional'))return null;
+  async function activate(){setBusy(true);setError('');try{await api('/ai/trial','POST',{processorAcknowledged:confirmed});await onEnabled();setOpen(false)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+- return <section className="trial-ai-activation" aria-label="Activer mes essais IA">{!compact&&<><div><Sparkles size={17}/><span>L’IA et la dictée sont désactivées pour vos essais.</span></div><Button variant="secondary" onClick={()=>setOpen(!open)}><Mic size={15}/>Activer pour mes essais</Button></>}{open&&<div className="trial-ai-details"><p>Vos textes et extraits audio seront envoyés à Cloudflare, qui héberge Gemma et Whisper. Cette activation personnelle concerne uniquement les dossiers fictifs ; les dossiers clients restent soumis à l’autorisation du cabinet.</p><label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>J’ai lu ces informations et j’utilise uniquement des données fictives pour ces essais.</label><Button disabled={!confirmed||busy} onClick={()=>void activate()}>{busy?'Activation…':'Activer l’IA et la dictée'}</Button><a href="/confidentialite">Informations de traitement</a>{error&&<p role="alert">{error}</p>}</div>}</section>;
++ return <section className="trial-ai-activation" data-trial-ai-activation={compact?undefined:true} aria-label="Activer mes essais IA">{!compact&&<><div><Sparkles size={17}/><span>L’IA et la dictée sont désactivées pour vos essais.</span></div><Button variant="secondary" onClick={()=>setOpen(!open)}><Mic size={15}/>Activer pour mes essais</Button></>}{open&&<div className="trial-ai-details"><p>Vos textes et extraits audio seront envoyés à Cloudflare, qui héberge Gemma et Whisper. Cette activation personnelle concerne uniquement les dossiers fictifs ; les dossiers clients restent soumis à l’autorisation du cabinet.</p><label><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>J’ai lu ces informations et j’utilise uniquement des données fictives pour ces essais.</label><Button disabled={!confirmed||busy} onClick={()=>void activate()}>{busy?'Activation…':'Activer l’IA et la dictée'}</Button><a href="/confidentialite">Informations de traitement</a>{error&&<p role="alert">{error}</p>}</div>}</section>;
+ }
+diff --git a/src/ai-usage-client.ts b/src/ai-usage-client.ts
+--- a/src/ai-usage-client.ts
++++ b/src/ai-usage-client.ts
+@@ -1,15 +1,14 @@
+ import {api} from './api';
+ import {hostedApiRequest} from './hosted-api';
++import {boundedAiUsage} from './ai-usage-window-model';
++export type {AiWindow,AiWindowUsage} from './ai-usage-window-model';
+ 
+-export type AiWindow={kind:'daily'|'weekly';limit:number;used:number;remaining:number;saturated:boolean;resetAt:string};
+-export type AiWindowUsage={windows:AiWindow[];scope?:string;blockedBy?:{kind:string;message:string;resetAt:string}[]};
+-export async function readAiWindows(demo:boolean,signal:AbortSignal):Promise<AiWindowUsage>{
+- if(!demo)return api<AiWindowUsage>('/ai/usage');
+- const {url,...transport}=hostedApiRequest('/public/ai-usage');
+- const response=await fetch(url,{...transport,signal,cache:'no-store'});
+- if(!response.ok)throw new Error('Compteurs indisponibles');
+- const result=await response.json() as AiWindowUsage;
+- if(!Array.isArray(result.windows)||!['daily','weekly'].every(kind=>result.windows.some(item=>
+-  item.kind===kind&&Number.isFinite(item.limit)&&item.limit>0&&Number.isFinite(item.used)&&Number.isFinite(item.remaining)&&Number.isFinite(Date.parse(item.resetAt)))))throw new Error('Compteurs indisponibles');
+- return result;
++export function readAiWindows(demo:boolean,signal:AbortSignal){
++ return boundedAiUsage(async active=>{
++  if(!demo)return api<unknown>('/ai/usage','GET',undefined,active);
++  const {url,...transport}=hostedApiRequest('/public/ai-usage');
++  const response=await fetch(url,{...transport,signal:active,cache:'no-store'});
++  if(!response.ok)throw Error('Compteurs indisponibles');
++  return response.json();
++ },signal);
+ }
+diff --git a/src/ai-usage-window-model.ts b/src/ai-usage-window-model.ts
+new file mode 100644
+--- /dev/null
++++ b/src/ai-usage-window-model.ts
+@@ -0,0 +1,46 @@
++export type AiWindow={kind:'daily'|'weekly';limit:number;used:number;remaining:number;saturated:boolean;resetAt:string};
++export type AiWindowUsage={windows:AiWindow[];scope?:string;blockedBy?:{kind:string;message:string;resetAt:string}[]};
++
++const unavailable = () => Error('Compteurs indisponibles');
++const object = (value:unknown): value is Record<string,unknown> =>
++ typeof value==='object'&&value!==null&&!Array.isArray(value);
++const count = (value:unknown): value is number => typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
++const date = (value:unknown): value is string => typeof value==='string'&&Number.isFinite(Date.parse(value));
++
++export function readUsageSnapshot(value:unknown):AiWindowUsage{
++ if(!object(value)||!Array.isArray(value.windows))throw unavailable();
++ const windows=(['daily','weekly'] as const).map(kind=>{
++  const items=value.windows as unknown[];
++  const matching=items.filter(item=>object(item)&&item.kind===kind);
++  if(matching.length!==1||!object(matching[0]))throw unavailable();
++  const {limit,used,remaining,saturated,resetAt}=matching[0];
++  if(!count(limit)||limit<1||!count(used)||!count(remaining)||used>limit||remaining!==limit-used
++   ||typeof saturated!=='boolean'||saturated!==(remaining===0)||!date(resetAt))throw unavailable();
++  return {kind,limit,used,remaining,saturated,resetAt};
++ });
++ const blockedBy=Array.isArray(value.blockedBy)?value.blockedBy.flatMap(block=>{
++  if(!object(block)||typeof block.kind!=='string'||typeof block.message!=='string'||!date(block.resetAt))return [];
++  return [{kind:block.kind,message:block.message,resetAt:block.resetAt}];
++ }):undefined;
++ return {windows,...(typeof value.scope==='string'?{scope:value.scope}:{}),...(blockedBy?{blockedBy}:{})};
++}
++
++export async function boundedAiUsage(load:(signal:AbortSignal)=>Promise<unknown>,signal:AbortSignal,timeoutMs=8000){
++ signal.throwIfAborted();
++ const deadline=new AbortController();
++ const combined=AbortSignal.any([signal,deadline.signal]);
++ let stop:()=>void=()=>{};
++ const cancelled=new Promise<never>((_,reject)=>{
++  stop=()=>reject(combined.reason);
++  combined.addEventListener('abort',stop,{once:true});
++ });
++ const timer=setTimeout(()=>deadline.abort(unavailable()),timeoutMs);
++ try{
++  // Reject even if a token provider stalls before fetch or ignores cancellation.
++  const value=await Promise.race([Promise.resolve().then(()=>load(combined)),cancelled]);
++  return readUsageSnapshot(value);
++ }finally{
++  clearTimeout(timer);
++  combined.removeEventListener('abort',stop);
++ }
++}
+diff --git a/src/chat-history-list.css b/src/chat-history-list.css
+--- a/src/chat-history-list.css
++++ b/src/chat-history-list.css
+@@ -29,7 +29,17 @@
+ .chat-history-popover .chat-history-delete {color:var(--ui-danger);}
+ .chat-history-filters {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.75fr);gap:8px;margin-bottom:16px;}
+ .chat-history-filters label {display:grid;gap:6px;font-size:12px;color:var(--ui-muted);}
+-.chat-history-filters .chat-include-archived {grid-column:1/-1;display:flex;align-items:center;gap:8px;}
+-.tc-workbench .chat-history-filters input[type=checkbox] {width:16px;min-height:16px;margin:0;}
++.chat-history-modal .chat-history-filters>.chat-include-archived {
++  grid-column:1/-1;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;
++}
++.chat-history-modal .chat-history-filters>.chat-include-archived>input[type=checkbox] {
++  box-sizing:border-box;flex:0 0 18px;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;
++  padding:0;margin:0;border-radius:50%;
++}
++.chat-history-modal .chat-include-archived>input[type=checkbox]:checked::after {font-size:12px;}
++@media (forced-colors:active){
++  .chat-history-modal .chat-include-archived>input[type=checkbox] {appearance:auto;}
++  .chat-history-modal .chat-include-archived>input[type=checkbox]::after {content:none;}
++}
+ @media(max-width:520px){.chat-history-filters {grid-template-columns:minmax(0,1fr);}}
+ @media (prefers-reduced-motion:no-preference){.chat-history-popover:popover-open {animation:search-popup-in 140ms ease-out both;}}
+diff --git a/src/guided-tour.css b/src/guided-tour.css
+--- a/src/guided-tour.css
++++ b/src/guided-tour.css
+@@ -42,10 +42,6 @@
+   box-shadow: 0 20px 64px #050b2059;
+ }
+ .gt-panel[data-placement='top']{top:24px;bottom:auto;}
+-.gt-search-preview{display:flex;align-items:center;gap:9px;margin-top:14px;padding:10px 12px;border:1px solid var(--ui-field-border);border-radius:9px;background:var(--ui-quiet);color:var(--ui-accent);}
+-.gt-search-window{position:relative;flex:1;min-width:0;overflow:hidden;color:var(--ui-secondary);font-size:13px;}
+-.gt-search-window > span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+-.gt-search-window > .search-example-leaving{position:absolute;inset:0;}
+ .gt-theme{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;}
+ .gt-theme > button[aria-pressed='true']{background:var(--ui-accent-bg);color:var(--ui-accent);border-color:var(--ui-accent-border);}
+ @media(max-width:720px){.gt-panel[data-placement='top']{top:8px;}}
+diff --git a/src/matrix.css b/src/matrix.css
+--- a/src/matrix.css
++++ b/src/matrix.css
+@@ -59,3 +59,116 @@
+ .mx-review-cell{margin:0 0 18px}.mx-workspace .mx-proof{font-size:10px}
+ .mx-workspace .mx-result-list{max-height:180px;overflow:auto}.mx-result-list>li{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+ @media(hover:none){.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-rerun{opacity:1}.app-shell.sw-workspace.tc-workbench .mx-workspace tbody th button{opacity:1}}
++
++/* Matrix has its own worksheet area: fill spare viewport height without
++   spreading short rows or stacking the shared page gutters twice. */
++.app-shell.sw-workspace.tc-workbench #main-content:has(> .mx-workspace) {
++  display:flex;
++  flex:1 0 auto;
++  flex-direction:column;
++  padding-block-end:16px;
++}
++.app-shell.sw-workspace.tc-workbench #main-content > .mx-workspace {
++  display:flex;
++  flex:1 0 auto;
++  flex-direction:column;
++  min-inline-size:0;
++  margin:0;
++  padding:0;
++}
++.app-shell.sw-workspace.tc-workbench #main-content > .mx-workspace ~ .workspace-footer { flex:none; margin-block-start:16px; }
++.mx-surface {
++  display:flex;
++  flex:1 0 auto;
++  flex-direction:column;
++  min-inline-size:0;
++  container:matrix-surface / inline-size;
++}
++.app-shell.sw-workspace.tc-workbench .mx-table-scroll {
++  display:flex;
++  flex:1 0 auto;
++  flex-direction:column;
++  min-inline-size:0;
++}
++.tc-workbench .mx-table-scroll:focus-visible { outline:2px solid var(--ui-accent); outline-offset:-2px; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-table-scroll table { flex:none; min-inline-size:0; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(th,td) {
++  width:clamp(156px,16.3cqi,216px);
++  min-width:clamp(156px,16.3cqi,216px);
++  padding:12px 14px;
++}
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(thead th:first-child,tbody th) {
++  width:clamp(125px,17.4cqi,212px);
++  min-width:clamp(125px,17.4cqi,212px);
++}
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(.mx-sources-heading,.mx-source-files) {
++  width:clamp(140px,16.4cqi,210px);
++  min-width:clamp(140px,16.4cqi,210px);
++}
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-column-heading > span { min-inline-size:0; overflow-wrap:anywhere; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-dossier-pill { min-inline-size:0; padding:6px 8px; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-dossier-pill > span { min-inline-size:0; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-result-cell > :is(p,.mx-result-list) { margin-inline-end:18px; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-empty {
++  position:sticky;
++  inset-inline-start:0;
++  width:100%;
++  flex:1 0 124px;
++  min-block-size:124px;
++  display:flex;
++  flex-direction:column;
++  gap:12px;
++  justify-content:center;
++  align-items:center;
++  padding:20px 16px;
++}
++.tc-workbench .mx-workspace .mx-empty > svg,
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-empty p { margin:0; }
++
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(.mx-options > summary,.mx-density > button,.mx-picker > header > button,.mx-evidence > header > button,tbody th button,.mx-rerun) {
++  --mx-icon-size:32px;
++  --radius-control:50%;
++  display:inline-grid;
++  place-items:center;
++  flex:none;
++  width:var(--mx-icon-size);
++  min-width:var(--mx-icon-size);
++  height:var(--mx-icon-size);
++  min-height:var(--mx-icon-size);
++  padding:0;
++  border-radius:50%;
++}
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(.mx-options > summary,.mx-density > button,.mx-picker > header > button,.mx-evidence > header > button,tbody th button,.mx-rerun) > svg { flex:none; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace .mx-picker-list input[type=checkbox] {
++  width:16px;
++  height:16px;
++  min-width:16px;
++  min-height:16px;
++  border-radius:4px;
++}
++.tc-workbench .mx-workspace .mx-picker-list input[type=checkbox]::after { line-height:1; font-size:12px; }
++.app-shell.sw-workspace.tc-workbench .mx-workspace :is(.mx-picker,.mx-options-panel) { max-width:calc(100cqi - 16px); }
++@media (pointer:coarse) {
++  .app-shell.sw-workspace.tc-workbench .mx-workspace :is(.mx-options > summary,.mx-picker > header > button,.mx-evidence > header > button) { --mx-icon-size:40px; }
++  .app-shell.sw-workspace.tc-workbench .mx-workspace .mx-picker-list label { min-height:44px; }
++}
++@container matrix-surface (max-width:640px) {
++  .app-shell.sw-workspace.tc-workbench .mx-actions {
++    display:grid;
++    grid-template-columns:repeat(2,minmax(0,1fr)) max-content;
++    gap:6px 8px;
++    padding:8px;
++  }
++  .app-shell.sw-workspace.tc-workbench .mx-actions > .mx-add {
++    grid-row:1;
++    min-width:0;
++    justify-content:flex-start;
++    text-align:start;
++    gap:5px;
++  }
++  .tc-workbench .mx-actions > .mx-add > svg { flex:none; }
++  .app-shell.sw-workspace.tc-workbench .mx-actions > .mx-analyze { grid-row:2; grid-column:1 / 3; margin:0; justify-self:start; }
++  .tc-workbench .mx-actions > .mx-options { grid-row:1; grid-column:3; }
++  .tc-workbench .mx-actions > .mx-density,
++  .app-shell.sw-workspace.tc-workbench .mx-actions > .mx-row-count { display:none; }
++}
+diff --git a/src/product-workspace.css b/src/product-workspace.css
+--- a/src/product-workspace.css
++++ b/src/product-workspace.css
+@@ -213,7 +213,7 @@
+ .tc-workbench .product-home-summary>button{display:flex;align-items:center;gap:10px;padding:8px 0;background:none;border-radius:0}
+ .tc-workbench .product-home-summary strong{font-size:16px;order:-1}.tc-workbench .product-home-summary small{display:none}
+ .app-shell.sw-workspace.tc-workbench .tw-home .desk-home-grid{grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:28px;margin-top:24px}
+-.home-recent-tabs{background:var(--ui-surface);border-radius:12px;overflow:hidden}
++.home-recent-tabs{background:var(--ui-surface);border-radius:12px;overflow:hidden;padding-block-start:8px}
+ .home-recent-tablist{display:flex;gap:18px;padding:0 20px;background:var(--ui-surface)}
+ .home-recent-tablist button{background:none;border:0;border-bottom:2px solid transparent;color:var(--ui-muted);font:inherit;font-size:12px;padding:18px 0 13px;cursor:pointer}
+ .home-recent-tablist button[data-state=active]{border-bottom-color:var(--ui-text);color:var(--ui-text)}
+diff --git a/src/rollback-model-description.ts b/src/rollback-model-description.ts
+--- a/src/rollback-model-description.ts
++++ b/src/rollback-model-description.ts
+@@ -1,3 +1,4 @@
++import type {Client,State} from './types.ts';
+ import {gemmaModel} from '../shared/workers-ai-models.mjs';
+ 
+ type Model = {id: string; label: string};
+@@ -11,3 +12,47 @@
+  if(models.length===1 && configured.id===gemmaModel.id)return {button:'Base',checked:'Base',detail:configured.label};
+  return {button:configured.label,checked:configured.label,detail:null};
+ }
++
++type WorkspaceInput=Pick<State,'ai'|'demo'|'clients'|'user'|'tenant'>;
++type Scope={clientId?:string;cabinet?:boolean};
++type Availability='demo'|'unknown'|'unavailable'|'activation-required'|'permission-required'|'scoped'|'active';
++
++export function describeWorkspaceModel(data:WorkspaceInput, scope:Scope={}){
++ const label=describeRollbackModel(data.ai);
++ const output=(availability:Availability,status:string, options:{settings?:boolean;trial?:boolean;button?:string}={})=>({
++  ...label,button:options.button??label.button,availability,status,
++  settings:options.settings===true,trial:options.trial===true,
++ });
++ // The public demo deliberately has no authenticated /state model preference.
++ // Its simulated, documentary or hosted demo responses do not prove a specific model.
++ if(data.demo===true)return {
++  ...output('demo','Démonstration. Utilisez uniquement des données fictives.',{button:'Démo'}),
++  checked:null,detail:null,
++ };
++ const ai=data.ai;
++ if(data.demo!==false||!ai||typeof ai.available!=='boolean'||typeof ai.enabled!=='boolean'){
++  return output('unknown','État de l’IA indisponible. Actualisez les données du cabinet.',{button:label.checked??'IA'});
++ }
++ const settings=data.user.role==='admin'&&label.checked!==null;
++ if(!ai.available)return output('unavailable','Le service IA n’est pas disponible actuellement.',{settings});
++
++ const visible=data.clients.filter(client=>(!data.tenant.id||client.tenant===data.tenant.id)
++  &&(!data.user.tenant||client.tenant===data.user.tenant)
++  &&(data.user.role==='admin'||!data.user.access||data.user.access.includes(client.id)));
++ const selected=scope.cabinet?visible:visible.filter(client=>client.id===scope.clientId);
++ if((!scope.cabinet&&selected.length!==1)||!selected.length){
++  return output('scoped','Sélectionnez un dossier accessible pour vérifier l’accès à l’IA.',{settings});
++ }
++ const authorized=(client:Client)=>client.dataScope==='fictional'
++  ||(client.dataScope==='real'&&ai.cabinetEnabled===true&&ai.realDataEnabled===true);
++ if(ai.enabled&&selected.some(authorized))return output('active',scope.cabinet
++  ?'Le chat utilise l’IA automatiquement pour les dossiers autorisés.'
++  : 'Ce dossier peut utiliser l’IA sans autre activation.',{settings});
++
++ const fictional=selected.some(client=>client.dataScope==='fictional');
++ if(!fictional)return output('permission-required','L’IA sur les dossiers réels nécessite l’autorisation du cabinet.',{settings});
++ const trial = data.user.role==='manager'||data.user.role==='contributor';
++ return output('activation-required',data.user.role==='reader'
++  ?'L’IA n’est pas encore activée. Demandez à un administrateur.'
++  :'L’IA n’est pas encore activée. Les essais sur données fictives nécessitent une confirmation.',{settings,trial});
++}
+diff --git a/src/rollback-model-selector.css b/src/rollback-model-selector.css
+--- a/src/rollback-model-selector.css
++++ b/src/rollback-model-selector.css
+@@ -16,3 +16,6 @@
+ 
+ body[data-software-motion] .rollback-model-trigger[aria-expanded=true]>svg:last-child{rotate:180deg}
+ body[data-software-motion] .rollback-model-trigger>svg:last-child{rotate:0deg}
++.rollback-model-status{margin:4px 10px 8px;color:var(--ui-muted);font-size:12px;line-height:1.45}
++.rollback-model-usage .chat-usage-meter{display:flex;align-items:center;gap:4px}
++.chat-usage-unavailable{font-size:11px;color:var(--ui-muted)}
+diff --git a/src/sourced-search.css b/src/sourced-search.css
+--- a/src/sourced-search.css
++++ b/src/sourced-search.css
+@@ -138,18 +138,18 @@
+ .tc-workbench .chat-history-more:hover {background:var(--ui-hover);color:var(--ui-text);}
+ .chat-history-mobile {display:none;}
+ .chat-progress{display:flex;align-items:center;gap:9px;margin-block:10px;color:var(--ui-muted);font-size:13px;}
+-.chat-progress-dots{display:inline-flex;align-items:center;gap:3px;flex:none;}
+-.chat-progress-dots i{width:4px;height:4px;background:var(--ui-accent);border-radius:50%;}
++.chat-progress-mark{
++  display:inline-grid;place-items:center;flex:none;width:24px;height:24px;
++  border-radius:50%;background:var(--ui-accent-bg);color:var(--ui-accent);
++}
+ .chat-revision-before{color:var(--ui-secondary);margin-block:0 12px;}
+ .chat-revision-before summary{cursor:pointer;}
+ .chat-revision-before p{margin:8px 0;white-space:pre-wrap;}
+ @media (prefers-reduced-motion:no-preference){
+-  .chat-progress-dots i{animation:chat-progress-dot 1s ease-in-out infinite alternate;}
+-  .chat-progress-dots i:nth-child(2){animation-delay:140ms;}
+-  .chat-progress-dots i:nth-child(3){animation-delay:280ms;}
++  .chat-progress-mark svg{animation:chat-progress-glow 1.4s ease-in-out 3;}
+   .chat-reply{animation:chat-reply-in 180ms ease-out both;}
+ }
+-@keyframes chat-progress-dot{from{opacity:.35;transform:translateY(1px);}to{opacity:1;transform:translateY(-1px);}}
++@keyframes chat-progress-glow{0%,100%{opacity:1;}50%{opacity:.5;}}
+ @keyframes chat-reply-in{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+ @media (max-width:900px) {
+   .chat-history-mobile {display:flex;gap:6px;}
+diff --git a/src/tour-model.ts b/src/tour-model.ts
+--- a/src/tour-model.ts
++++ b/src/tour-model.ts
+@@ -7,126 +7,74 @@
+   location:string;
+   title:string;
+   text:string;
+-  example:string;
++  tip:string;
+   tab?:'home'|'calendar';
+-  prompts?:string[];
+ };
+ 
+ export function tourSteps(role:Role):TourStep[]{
+-  const isReader=role==='reader';
+-  const canValidate=role==='admin'||role==='manager';
++  const reader=role==='reader';
+   return [
+     {
+-      view:'dashboard',
+-      tab:'home',
+-      target:'.home-search-composer textarea',
+-      location:'Accueil',
+-      title:'Commencer par une recherche',
+-      text:'Saisissez un nom de dossier, le titre d’une fiche ou une question. Vous pouvez aussi toucher une suggestion sous le champ pour préparer votre question.',
+-      example:'Thomas cherche Atelier Lumière, le dossier que Camille lui transmet.',
+-      prompts:['Atelier Lumière','Collecte des justificatifs','Où sont les pièces manquantes ?'],
++      view:'dashboard',tab:'home',target:'.home-search-composer textarea',fallback:'.home-search',location:'Accueil',
++      title:'Retrouvez un dossier ou une fiche',
++      text:'Tapez un nom, une référence ou le titre d’une consigne, puis choisissez un résultat.',
++      tip:'Essayez « Atelier Lumière » dans la démo.',
+     },
+     {
+-      view:'clients',
+-      target:'.desk-client-library button.tw-td-title',
+-      fallback:'.desk-client-library input[type="search"]',
+-      location:'Dossiers clients',
+-      title:isReader?'Retrouver les repères du dossier':'Consigner les habitudes du client',
+-      text:isReader?'Cherchez le dossier par son nom. Dans la checklist de reprise, retrouvez les premières actions à faire.':'Ouvrez le dossier et complétez l’entretien guidé. Ajoutez les documents qui expliquent vos habitudes de travail et vos contrôles.',
+-      example:isReader?'Dans la checklist d’Atelier Lumière, Thomas retrouve le contrôle des justificatifs à effectuer chaque vendredi.':'Camille note où le client dépose ses justificatifs et qui vérifie les pièces manquantes le vendredi.',
++      view:'clients',target:'.desk-client-library button.tw-td-title',fallback:'.desk-client-library input[type="search"]',location:'Dossiers clients',
++      title:'Prenez vos repères dans le dossier',
++      text:reader?'Ouvrez un dossier. Le brief résume ce qui a changé ; « Étapes de reprise » indique ce qu’il reste à faire.'
++        :'Ouvrez un dossier pour voir son brief et ses étapes de reprise. « Compléter l’entretien » permet de transmettre ce qui manque.',
++      tip:'Les pièces et les notes sont dans « Documents de référence ».',
+     },
+-    ...(!isReader?[{
+-      view:'imports' as const,
+-      target:'[data-tour="import-documents"] button',
+-      location:'Importer',
+-      title:'Rattacher les pièces au bon dossier',
+-      text:'Choisissez des documents dans l’espace d’import, puis vérifiez le dossier proposé avant de confirmer l’import.',
+-      example:'Camille rattache le tableau de suivi des pièces au dossier Atelier Lumière.',
+-    }]:[]),
+-    ...(role==='admin'?[{
+-      view:'imports' as const,
+-      target:'[data-tour="import-tva"] button',
+-      location:'Importer',
+-      title:'Importer le portefeuille TVA',
+-      text:'Ouvrez « Importer un tableur TVA » dans l’espace d’import. Vérifiez les colonnes et les dossiers avant de confirmer.',
+-      example:'Léa reprend la liste des dossiers TVA depuis un fichier Excel.',
++    ...(!reader?[{
++      view:'imports' as const,target:'[data-tour="import-documents"] button',fallback:'[data-tour="import-documents"]',location:'Importer',
++      title:'Rangez les pièces au bon endroit',
++      text:'Ajoutez vos documents et vérifiez le dossier associé à chaque fichier avant de confirmer l’import.',
++      tip:role==='admin'?'Pour une liste de dossiers TVA, utilisez « Importer un tableur TVA ».':'Pour un tableur TVA, demandez à un administrateur.',
+     }]:[]),
+     {
+-      view:'knowledge',
+-      target:'.desk-sheet-library button.tw-td-title',
+-      fallback:'.desk-sheet-library input[type="search"]',
+-      location:'Bibliothèque de fiches',
+-      title:'Retrouver une consigne et sa source',
+-      text:'Filtrez les fiches par dossier. Ouvrez la consigne, puis consultez le document ou l’entretien qui l’explique.',
+-      example:'La fiche « Collecte des justificatifs » explique où trouver les pièces d’Atelier Lumière.',
++      view:'campaigns',target:'[data-tour="campaign-select"]',fallback:'.page-heading',location:'Passations',
++      title:'Suivez le passage de relais',
++      text:'Choisissez une passation et ouvrez un dossier de la liste pour voir son responsable et sa prochaine action.',
++      tip:'Utilisez la recherche pour retrouver un dossier dans cette passation.',
+     },
+-    ...(canValidate?[{
+-      view:'review' as const,
+-      target:'.desk-sheet-library button.tw-td-title',
+-      location:'À valider',
+-      title:'Vérifier avant de transmettre',
+-      text:'Ouvrez une fiche à relire et comparez-la à sa source. Un autre membre autorisé la valide avant que le repreneur puisse l’utiliser.',
+-      example:'Léa vérifie la consigne de Camille dans l’entretien, puis valide la fiche pour Thomas.',
++    {
++      view:'vat',target:'.vd-list .vd-row',fallback:'.vd-heading',location:'Reprise TVA',
++      title:'Repérez ce qui bloque la TVA',
++      text:'Ouvrez un dossier TVA. Vérifiez le mois, la date et les pièces manquantes avant de reprendre.',
++      tip:'Le brief de la passation rassemble les priorités et les blocages signalés.',
++    },
++    {
++      view:'knowledge',target:'.desk-sheet-library input[type="search"]',fallback:'.desk-sheet-library',location:'Bibliothèque de fiches',
++      title:'Vérifiez une consigne à sa source',
++      text:'Recherchez une fiche, puis ouvrez ses « Documents de référence » pour vérifier ce qui justifie la consigne.',
++      tip:'Un filtre par dossier évite de mélanger les consignes de deux clients.',
++    },
++    ...(role==='admin'||role==='manager'?[{
++      view:'review' as const,target:'.desk-sheet-library button.tw-td-title',fallback:'.desk-sheet-library input[type="search"]',location:'À valider',
++      title:'Relisez avant de transmettre',
++      text:'Ouvrez une fiche à relire et comparez-la à sa source. Un autre membre autorisé peut ensuite la valider.',
++      tip:'Les fiches signalées « Sources à vérifier » sont à revoir avant de s’y fier.',
+     }]:[]),
+     {
+-      view:'assistant',
+-      target:'.chat-compose-field textarea',
+-      location:'Chat',
+-      title:'Poser une question et vérifier la réponse',
+-      text:'Saisissez votre question après avoir choisi un dossier ou tout le cabinet. Les fiches citées s’ouvrent depuis la réponse. Retrouvez vos conversations dans l’historique.',
+-      example:'Thomas demande où sont rangés les justificatifs d’Atelier Lumière.',
+-      prompts:['Où sont les justificatifs ?','Quels contrôles effectuer ?','Par quoi commencer la reprise ?'],
++      view:'matrix',target:'.mx-actions',fallback:'.mx-workspace',location:'Matrice',
++      title:'Comparez plusieurs dossiers',
++      text:'Placez les dossiers en lignes, ajoutez vos critères en colonnes, puis ouvrez les sources d’une cellule pour vérifier le résultat.',
++      tip:'Vous pouvez, par exemple, comparer les pièces manquantes et les prochaines actions.',
+     },
+     {
+-      view:'assistant',target:'[data-tour="chat-add"]',location:'Chat',
+-      title:'Ajouter une source à la question',
+-      text:'Le bouton + donne accès aux documents et aux connecteurs. Choisissez une source, puis posez votre question. Le BOFiP ouvre les références fiscales publiques.',
+-      example:'Thomas joint un document avant de demander la liste des pièces manquantes.',
++      view:'assistant',target:'.chat-compose-field textarea',fallback:'.assistant-chat',location:'Chat',
++      title:'Posez une question sur le bon dossier',
++      text:'Choisissez le dossier concerné, puis écrivez votre question. Vérifiez les fiches citées avant d’utiliser la réponse.',
++      tip:'Le bouton « + » permet d’ajouter des documents à votre question.',
+     },
+     {
+-      view:'campaigns',target:'[data-tour="campaign-select"]',location:'Passations',
+-      title:'Voir où en est la passation',
+-      text:'Choisissez la passation dans le menu. Chaque ligne ouvre le détail du dossier, avec son responsable et la prochaine action.',
+-      example:'Léa repère les dossiers qui restent à préparer avant la transmission.',
+-    },
+-    {
+-      view:'vat',target:'.vd-list .vd-row',location:'Reprise TVA',
+-      title:'Vérifier la prochaine échéance TVA',
+-      text:'Ouvrez un dossier TVA pour retrouver le responsable, la date et les pièces manquantes.',
+-      example:'Thomas vérifie les pièces à obtenir pour Atelier Lumière avant la déclaration.',
+-    },
+-    {
+-      view:'matrix',target:'.mx-actions',fallback:'.mx-workspace',location:'Matrice',
+-      title:'Comparer plusieurs dossiers',
+-      text:'Ajoutez des dossiers ou des documents en lignes, puis choisissez un modèle. Personnalisez les colonnes et la densité de lecture selon le travail à préparer.',
+-      example:'Comparez les contacts, les pièces manquantes et les prochaines actions de vos dossiers.',
+-    },
+-    {
+-      view:'matrix',target:'.mx-options',fallback:'.mx-workspace',location:'Matrice',
+-      title:'Vérifier et partager les résultats',
+-      text:'Après l’analyse, ouvrez les sources d’une cellule et marquez-la comme vérifiée. L’enregistrement conserve l’auteur des modifications. Le partage est optionnel et reste limité aux membres autorisés sur tous les dossiers concernés.',
+-      example:'Enregistrez votre matrice pour la reprendre avec les membres habilités du cabinet.',
+-    },
+-    ...(role==='admin'?[{
+-      view:'settings' as const,target:'.workspace-icon-settings',fallback:'.page-heading',location:'Paramètres du cabinet',
+-      title:'Personnaliser le cabinet et ses accès',
+-      text:'Choisissez un logo ou importez le vôtre. Retrouvez ensuite les membres, les droits par dossier, les connecteurs et le suivi de l’usage de l’IA.',
+-      example:'Attribuez à chaque membre les dossiers et les actions qui le concernent.',
+-    }]:[]),
+-    {
+-      view:'dashboard',tab:'calendar',target:'.cabinet-calendar button[data-has-deadlines]',fallback:'.cabinet-calendar button[aria-current="date"]',location:'Calendrier',
+-      title:'Planifier le travail restant',
+-      text:'Choisissez une date pour afficher les échéances du jour. Les jours qui en contiennent sont marqués d’un point.',
+-      example:'Léa ouvre la reprise TVA depuis le jour de son échéance.',
+-    },
+-    {
+-      view:'dashboard',
+-      tab:'home',
+-      target:'.home-search .search-scope-trigger',
+-      location:'Accueil',
+-      title:isReader?'Ouvrez votre premier dossier':'Préparez votre premier dossier',
+-      text:isReader?'Choisissez le dossier qui vous est confié pour le retrouver plus vite dans le chat. Vous pouvez aussi ouvrir la liste de vos dossiers.':'Choisissez le dossier sur lequel concentrer vos premières recherches, puis ouvrez ses fiches pour faire le point.',
+-      example:'Vous pouvez relancer la visite depuis le menu « Visite guidée ».',
++      view:'dashboard',tab:'calendar',target:'.cabinet-calendar button[data-has-deadlines]',
++      fallback:'.cabinet-calendar button[aria-current="date"]',location:'Calendrier',
++      title:'Retrouvez les prochaines échéances',
++      text:'Choisissez un jour marqué d’un point pour afficher les échéances et ouvrir le dossier correspondant.',
++      tip:'Vous pouvez relancer cette visite depuis le menu « Visite guidée ».',
+     },
+   ];
+ }
+diff --git a/src/workbench-panels.css b/src/workbench-panels.css
+--- a/src/workbench-panels.css
++++ b/src/workbench-panels.css
+@@ -1,22 +1,76 @@
+ .product-icon{display:inline-grid;place-items:center;width:25px;height:25px;flex:none;border-radius:7px;color:var(--ui-secondary);background:var(--ui-quiet)}.product-icon.tone-violet{background:#8874c522;color:#a795d9}.product-icon.tone-blue{background:#6ba6c322;color:#75a9c1}.product-icon.tone-amber{background:#c4944222;color:#c49a56}.file-badge{display:inline-grid;place-items:center;flex:none;width:22px;height:25px;border-radius:4px;font-size:7px;font-weight:750;letter-spacing:-.02em;color:white;background:#648995;box-shadow:inset -3px 0 #0001}.file-pdf{background:#dc535b}.file-ppt{background:#d87543}.file-xls{background:#399a73}.file-doc{background:#5089d1}.file-mail{background:#9972ba}
+ .section-guide{position:relative}.section-guide>button,.section-guide-card button{background:transparent;border:0;color:var(--ui-secondary);cursor:pointer;padding:7px;display:inline-flex;align-items:center;gap:8px}.section-guide-card{position:absolute;right:0;top:42px;width:310px;padding:20px;background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:12px;box-shadow:0 12px 40px #0003;z-index:65}.section-guide-card header,.section-guide-card footer{display:flex;align-items:center;justify-content:space-between;gap:16px}.section-guide-card p{font-size:14px;line-height:1.7;white-space:normal;margin:16px 0}.section-guide-card small{font-size:11px;color:var(--ui-muted)}.section-guide-card footer button:last-child{color:var(--ui-text);background:var(--ui-quiet);border-radius:6px}
+-.app-shell.sw-workspace.tc-workbench:has(.workspace-side-chat){padding-right:440px}.workspace-side-chat{position:fixed;right:10px;top:10px;bottom:10px;width:420px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-surface);color:var(--ui-text);z-index:55;overflow:auto;box-shadow:0 8px 30px #0002}.workspace-side-chat>header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--ui-rule)}.workspace-side-chat>header button{border:0;background:transparent;color:inherit;cursor:pointer}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant{padding:16px;min-height:calc(100% - 60px);height:auto;max-width:100%}.workspace-side-chat .dossier-assistant>.page-heading,.workspace-side-chat .chat-context-column{display:none!important}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-layout{display:block;min-height:650px;height:auto;grid-template-columns:1fr}.workspace-side-chat .chat-messages{min-width:0!important;max-height:55vh;overflow:auto!important}.workspace-side-chat .assistant-main{min-width:0!important;width:100%!important}.workspace-side-chat .chat-composer{width:100%!important}.workspace-side-chat .exchange{max-width:100%}.workspace-side-chat .workspace-glyph-region{display:none}
++.workspace-side-chat{position:fixed;right:10px;top:10px;bottom:10px;width:420px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-surface);color:var(--ui-text);z-index:55;overflow:auto;box-shadow:0 8px 30px #0002}.workspace-side-chat>header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--ui-rule)}.workspace-side-chat>header button{border:0;background:transparent;color:inherit;cursor:pointer}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant{padding:16px;min-height:calc(100% - 60px);height:auto;max-width:100%}.workspace-side-chat .dossier-assistant>.page-heading,.workspace-side-chat .chat-context-column{display:none!important}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-layout{display:block;min-height:650px;height:auto;grid-template-columns:1fr}.workspace-side-chat .chat-messages{min-width:0!important;max-height:55vh;overflow:auto!important}.workspace-side-chat .assistant-main{min-width:0!important;width:100%!important}.workspace-side-chat .chat-composer{width:100%!important}.workspace-side-chat .exchange{max-width:100%}.workspace-side-chat .workspace-glyph-region{display:none}
+ .mx-density{display:flex;gap:2px}.app-shell.sw-workspace.tc-workbench .mx-density button{padding:4px 7px;min-height:27px;height:27px;border:0;background:transparent;color:var(--ui-muted)}.mx-density button[aria-pressed=true]{background:var(--ui-quiet)!important;color:var(--ui-text)!important}.mx-workspace[data-density=compact] td,.mx-workspace[data-density=compact] tbody th{padding:10px 14px}.mx-workspace[data-density=compact] .mx-source-files>.mx-document-chip:not(:first-child),.mx-workspace[data-density=compact] .mx-result-list li:not(:first-child){display:none}.mx-workspace[data-density=compact] td p,.mx-workspace[data-density=compact] .mx-result-list{max-height:38px;overflow:hidden}.mx-workspace[data-density=expanded] .mx-result-list,.mx-workspace[data-density=expanded] td p{max-height:none!important}.mx-workspace[data-density=expanded] .mx-result-list li{-webkit-line-clamp:unset}.mx-models,.mx-engine,.mx-saved-list{display:grid;gap:6px;border-top:1px solid var(--ui-rule);padding-top:12px}.mx-models strong,.mx-engine strong,.mx-saved-list strong{font-size:11px;color:var(--ui-muted);font-weight:500}.mx-engine p{font-size:12px;line-height:1.6;margin:0;color:var(--ui-muted)}.mx-options-panel button[aria-pressed=true]{color:var(--ui-accent)!important}.mx-workspace thead th>svg{vertical-align:middle;margin-right:5px}
+-@media(max-width:1100px){.app-shell.sw-workspace.tc-workbench:has(.workspace-side-chat){padding-right:0}.workspace-side-chat{width:min(420px,calc(100vw - 20px))}}@media(max-width:700px){.section-guide-card{position:fixed;top:75px;left:20px;right:20px;width:auto}.mx-density{display:none}.workspace-side-chat{top:70px}}
++@media(max-width:1199px){.workspace-side-chat{width:min(420px,calc(100vw - 20px))}}@media(max-width:700px){.section-guide-card{position:fixed;top:75px;left:20px;right:20px;width:auto}.mx-density{display:none}.workspace-side-chat{top:70px}}
+ .mx-updated-by{display:block;margin:8px 0;color:var(--ui-muted);font-size:10px}.mx-cell-edit{width:100%;min-height:150px;padding:12px;background:var(--ui-surface);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:8px}
+-.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant{height:calc(100% - 60px);min-height:0}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-layout{height:100%;min-height:0}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-chat{display:flex;flex-direction:column;height:100%;min-height:0;width:100%;max-width:100%}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .chat-messages{flex:1;min-height:0;max-height:none;overflow:auto!important}.workspace-main[data-side-chat] .mx-actions>.mx-add{white-space:nowrap;font-size:11px}.workspace-main[data-side-chat] .mx-row-count{display:none}.workspace-main[data-side-chat] .search-trigger{width:34px!important;min-width:34px!important;padding:7px!important}.workspace-main[data-side-chat] .search-trigger :is(span,kbd){display:none!important}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-chat{display:flex;flex-direction:column;height:100%;min-height:0;width:100%;max-width:100%}.app-shell.sw-workspace.tc-workbench .workspace-side-chat .chat-messages{flex:1;min-height:0;max-height:none;overflow:auto!important}.workspace-main[data-side-chat] .mx-actions>.mx-add{white-space:nowrap;font-size:11px}.workspace-main[data-side-chat] .mx-row-count{display:none}.workspace-main[data-side-chat] .search-trigger{width:34px!important;min-width:34px!important;padding:7px!important}.workspace-main[data-side-chat] .search-trigger :is(span,kbd){display:none!important}
+ .app-shell.sw-workspace.tc-workbench .mx-options-panel{max-height:min(75vh,650px);overflow:auto}.app-shell.sw-workspace.tc-workbench .mx-options-panel .mx-share{display:flex;flex-direction:row;align-items:flex-start;line-height:1.5;gap:9px}.app-shell.sw-workspace.tc-workbench .mx-options-panel .mx-share input{width:15px;min-width:15px;height:15px;min-height:15px;padding:0;margin:2px 0;accent-color:#7999aa}
+ .app-shell.sw-workspace.tc-workbench .sidebar{display:flex;flex-direction:column;height:100dvh;overflow-y:auto}.app-shell.sw-workspace.tc-workbench .sidebar nav{flex:0 0 auto}.app-shell.sw-workspace.tc-workbench .sidebar-lower{margin-top:auto;flex-shrink:0;padding-top:24px}.app-shell.sw-workspace.tc-workbench .sidebar .product-icon{background:none!important;color:inherit!important;width:18px;height:22px;border-radius:0}.app-shell.sw-workspace.tc-workbench[data-theme=dark] .sidebar .nav-item,.app-shell.sw-workspace.tc-workbench[data-theme=dark] .sidebar .workspace-help{color:#e9edee}.app-shell.sw-workspace.tc-workbench .sidebar :is(.nav-item,.workspace-help)>svg{color:currentColor!important}.app-shell.sw-workspace.tc-workbench .sidebar .nav-item.active{color:var(--ui-text);font-weight:500}.app-shell.sw-workspace.tc-workbench .workspace-icon-picker{background:transparent;border:0}.workspace-uploaded-logo{object-fit:contain;flex:none;border-radius:4px}.workspace-logo-upload{display:grid;gap:12px;margin-top:24px;font-size:14px;color:var(--ui-text)}.workspace-logo-upload input{font:inherit;font-size:12px;padding:12px;border:1px solid var(--ui-border);border-radius:8px;width:100%}
+ .app-shell.sw-workspace.tc-workbench .sidebar .product-icon,.app-shell.sw-workspace.tc-workbench .sidebar .nav-item>svg,.app-shell.sw-workspace.tc-workbench .sidebar .workspace-help>svg{color:var(--ui-text)!important}.app-shell.sw-workspace.tc-workbench .workspace-icon{background:transparent}
+ .app-shell.sw-workspace.tc-workbench .sidebar-lower{margin-top:auto!important}
+ 
+-/* The same chat session stays mounted in either presentation. The fixed pane
+-   spends its available height on the conversation, not on a second toolbar. */
++/* The mounted chat fills its display slot, whether the page or the dock. */
++.app-shell.sw-workspace.tc-workbench .workspace-chat-page{
++  display:flex;flex-direction:column;flex:1 1 0;min-block-size:0;min-inline-size:0;
++}
++@media (max-height:559px){
++  .app-shell.sw-workspace.tc-workbench .workspace-chat-page{flex-basis:auto;}
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state]{
++  display:flex;flex-direction:column;min-block-size:0;min-inline-size:0;overflow:hidden;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state]>header{flex:0 0 var(--bar,52px);}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state]>.dossier-assistant{
++  flex:1 1 0;height:auto;min-block-size:0;min-inline-size:0;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state] .assistant-layout{
++  flex:1 1 0;min-block-size:0;height:auto;
++}
++.app-shell.sw-workspace.tc-workbench .workspace-side-chat[data-dock-state=closing]{pointer-events:none;}
++@media (prefers-reduced-motion:no-preference){
++  .workspace-side-chat[data-dock-state=open]{animation:workspace-dock-in 220ms cubic-bezier(.2,.7,.25,1) both;}
++  .workspace-side-chat[data-dock-state=closing]{animation:workspace-dock-out 180ms ease-in both;}
++}
++@keyframes workspace-dock-in{from{transform:translateX(10px);opacity:0;}to{transform:none;opacity:1;}}
++@keyframes workspace-dock-out{from{transform:none;opacity:1;}to{transform:translateX(10px);opacity:0;}}
++
++/* These separate surfaces share one radius, frame gap and viewport height.
++   Only the workspace scrolls; the chat history scrolls inside its own pane.
++   Keeping the same scroll container when the dock closes preserves position. */
++@media (min-width:1200px){
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]{
++    --workspace-frame-gutter:12px;
++    --workspace-frame-radius:16px;
++    --workspace-chat-width:clamp(340px,30vw,420px);
++    padding-inline-end:var(--workspace-frame-gutter);
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]:has(>.workspace-main[data-side-chat]){
++    padding-inline-end:calc(var(--workspace-chat-width) + 2 * var(--workspace-frame-gutter));
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]>.workspace-main{
++    height:calc(100dvh - 2 * var(--workspace-frame-gutter));
++    min-height:0;margin-block:var(--workspace-frame-gutter);box-sizing:border-box;
++    overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
++    border:1px solid var(--ui-border);border-radius:var(--workspace-frame-radius);
++  }
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame] .workspace-side-chat[data-dock-state]{
++    inset-block:var(--workspace-frame-gutter);right:var(--workspace-frame-gutter);
++    width:var(--workspace-chat-width);border-radius:var(--workspace-frame-radius);
++    background:var(--ui-background);box-shadow:none;
++  }
++}
++@media (min-width:1200px) and (prefers-reduced-motion:no-preference){
++  .app-shell.sw-workspace.tc-workbench[data-conversation-frame]{
++    transition:padding-inline-end 220ms cubic-bezier(.2,.7,.25,1);
++  }
++}
++
+ .workspace-side-chat .workspace-chat-dock-actions{display:flex;align-items:center;gap:6px}
+ .workspace-side-chat .workspace-chat-dock-actions button{display:inline-grid;place-items:center;min-width:34px;min-height:34px;border-radius:7px;color:var(--ui-text)}
+ .workspace-side-chat .workspace-chat-dock-actions button:is(:hover,:focus-visible){background:var(--ui-quiet)}
+-.app-shell.sw-workspace.tc-workbench .workspace-side-chat .dossier-assistant{display:flex;flex-direction:column;min-width:0;height:calc(100% - 67px)}
+-.app-shell.sw-workspace.tc-workbench .workspace-side-chat .assistant-layout{flex:1;min-height:0;height:auto}
++
++
+ .workspace-docked-history{display:flex;align-items:center;gap:8px;min-width:0;padding:0 0 10px;margin-bottom:8px;border-bottom:1px solid var(--ui-rule);color:var(--ui-muted);font-size:.82rem}
+ .workspace-docked-history>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .workspace-docked-history button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex:none}
+diff --git a/tests/chat-frame.browser.mjs b/tests/chat-frame.browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/chat-frame.browser.mjs
+@@ -0,0 +1,118 @@
++import assert from 'node:assert/strict';
++import { chromium } from 'playwright';
++import { createServer } from 'vite';
++import react from '@vitejs/plugin-react';
++const server=await createServer({configFile:false,envFile:false,cacheDir:'.chat-frame-vite',plugins:[react(),{
++ name:'demo-entry',configureServer(server){server.middlewares.use((request,_response,next)=>{if(request.url?.match(/^\/demo\/?(?:\?|$)/))request.url='/workspace.html';next()});},
++}],server:{host:'127.0.0.1',port:0},optimizeDeps:{entries:['workspace.html']}});
++await server.listen();
++const base='http://127.0.0.1:'+server.httpServer.address().port;
++const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/tacivora-pw-engine/tmp/chromium',headless:true,
++ ignoreDefaultArgs:['--disable-dev-shm-usage']});
++const output=[];
++try{
++ for(const [width,height,reduce] of [[1440,900,false],[1280,720,false],[1200,650,true],[768,820,true],[390,740,true],[390,510,false]]){
++  const c=await browser.newContext({viewport:{width,height},reducedMotion:reduce?'reduce':'no-preference'});
++  try{
++   const p=await c.newPage(),errors=[];
++   p.on('pageerror',e=>errors.push(e.message));
++   await c.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
++   await c.addInitScript(()=>{
++    sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
++    localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
++    localStorage.setItem('tacivora:tour:v1:demo:demo-conseil:user-lea:admin','done');
++   });
++   await p.goto(base+'/demo/');await p.locator('.topbar').waitFor();
++   async function nav(name){
++    if(width<=900)await p.getByRole('button',{name:'Ouvrir la navigation',exact:true}).click();
++    await p.locator('#workspace-sidebar').getByRole('button',{name,exact:true}).click();
++   }
++   await nav('Chat');
++   const composer=p.locator('.workspace-chat-page textarea').first();
++   await composer.waitFor();await composer.fill('Brouillon fictif à conserver');
++   await composer.evaluate(node=>node.dataset.qaStableComposer='before');
++   const read=()=>p.evaluate(()=>{
++    const rect=node=>{
++     const r=node.getBoundingClientRect(),s=getComputedStyle(node);
++     return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height,scrollHeight:node.scrollHeight,
++      clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,overflowY:s.overflowY,borderRadius:s.borderRadius,
++      background:s.backgroundColor,animationName:s.animationName,transitionProperty:s.transitionProperty,paddingEnd:s.paddingInlineEnd};
++    };
++    const f=document.querySelector('.workspace-main');
++    const d=document.querySelector('.workspace-side-chat');
++    const a=(d??document).querySelector('.dossier-assistant');
++    const b=a.querySelector('.chat-compose');
++    return {vp:[innerWidth,innerHeight],shell:rect(document.querySelector('.app-shell')),frame:rect(f),
++     dock:d?rect(d):null,chat:rect(a),compose:rect(b),docWidth:document.documentElement.scrollWidth};
++   });
++   const full=await read();
++   if(height>=560){
++    assert(full.frame.bottom-full.compose.bottom<=90,'Full-screen composer too high: '+JSON.stringify(full));
++   }else{
++    await composer.scrollIntoViewIfNeeded();
++    assert(await composer.isVisible());
++   }
++   const removedBefore=await p.locator('.workspace-side-chat').count();
++   assert.equal(removedBefore,0);
++   await nav('Dossiers clients');
++   const dock=p.locator('.workspace-side-chat[data-dock-state="open"]');
++   let after;
++   if(width>=1200){
++    await dock.waitFor();
++    if(!reduce){
++     const immediate=await read();
++     assert.equal(immediate.shell.transitionProperty,'padding-inline-end');
++     await p.waitForTimeout(300);
++    }
++    after=await read();
++    assert(Math.abs(after.frame.y-after.dock.y)<=1,'frame and dock align at top: '+JSON.stringify(after));
++    assert(Math.abs(after.frame.bottom-after.dock.bottom)<=1,'frame and dock align at bottom: '+JSON.stringify(after));
++    assert(Math.abs(after.dock.x-after.frame.right-12)<=1,'expected 12px gutter: '+JSON.stringify(after));
++    assert.equal(after.frame.borderRadius,after.dock.borderRadius);
++    assert.equal(after.frame.background,after.dock.background);
++    assert.equal(after.frame.overflowY,'auto');
++    assert(after.frame.scrollWidth<=after.frame.clientWidth+1,'desktop page clipped: '+JSON.stringify(after));
++    assert(after.docWidth<=width+1,'desktop document overflow: '+JSON.stringify(after));
++    assert.equal(await dock.locator('textarea').inputValue(),'Brouillon fictif à conserver');
++    assert.equal(await dock.locator('textarea').getAttribute('data-qa-stable-composer'),'before');
++    const toggle=p.getByRole('button',{name:'Masquer la navigation',exact:true});
++    await toggle.click();
++    assert(await dock.isVisible());
++    await p.getByRole('button',{name:'Afficher la navigation',exact:true}).click();
++    // Simulate a long main page without depending on the sample dossier count.
++    await p.locator('#main-content').evaluate(node=>{
++     const block=document.createElement('div');block.id='qa-long-page';block.style.height='1200px';node.append(block);
++    });
++    const pane=p.locator('.workspace-main');
++    await pane.evaluate(node=>{node.scrollTop=180});
++    await p.waitForFunction(()=>document.querySelector('.workspace-main').scrollTop>100);
++    assert(Math.abs((await read()).dock.y-after.dock.y)<=1);
++    assert(await dock.isVisible());
++    await p.locator('#qa-long-page').evaluate(node=>node.remove());
++    await dock.getByRole('button',{name:'Fermer le chat latéral',exact:true}).click();
++    if(!reduce){
++     assert(await p.locator('.workspace-side-chat[data-dock-state="closing"][inert]').count());
++     await p.locator('.workspace-side-chat').waitFor({state:'detached'});
++    }else{
++     assert.equal(await p.locator('.workspace-side-chat').count(),0);
++    }
++    const reopen=p.getByRole('button',{name:'Ouvrir le chat latéral',exact:true});
++    assert(await reopen.evaluate(q=>q===document.activeElement));
++    await nav('Chat');
++   }else{
++    assert.equal(await dock.count(),0,'narrow work stays unobstructed until requested');
++    await p.getByRole('button',{name:'Ouvrir le chat latéral',exact:true}).click();
++    await dock.waitFor();
++    assert.equal(await dock.locator('textarea').inputValue(),'Brouillon fictif à conserver');
++    await dock.getByRole('button',{name:'Ouvrir le chat en plein écran',exact:true}).click();
++    await composer.waitFor();
++   }
++   assert.equal(await composer.inputValue(),'Brouillon fictif à conserver');
++   assert.equal(await composer.getAttribute('data-qa-stable-composer'),'before');
++   assert.deepEqual(errors,[]);
++   output.push({width,height,reduce,fullComposerBottomGap:Math.round(full.frame.bottom-full.compose.bottom),
++    desktopGutter:after?Math.round(after.dock.x-after.frame.right):null});
++  }finally{await c.close();}
++ }
++ console.log(JSON.stringify(output));
++}finally{await browser.close();await server.close()}
+diff --git a/tests/model-availability-r5.test.mjs b/tests/model-availability-r5.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/model-availability-r5.test.mjs
+@@ -0,0 +1,83 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {describeWorkspaceModel} from '../src/rollback-model-description.ts';
++import {boundedAiUsage,readUsageSnapshot} from '../src/ai-usage-window-model.ts';
++import {gemmaModel} from '../shared/workers-ai-models.mjs';
++
++const tenant='qa-fictional';
++const fictional={id:'at-1',tenant,dataScope:'fictional'};
++const real={id:'at-2',tenant,dataScope:'real'};
++const ai={model:gemmaModel.id,models:[gemmaModel],available:true,enabled:true,cabinetEnabled:false,trialEnabled:true,realDataEnabled:false};
++const state={demo:false,ai,tenant:{id:tenant},user:{role:'contributor',tenant,access:[fictional.id,real.id]},clients:[fictional,real]};
++
++test('public demo does not invent a model or activation over its intentional absence of ai metadata',()=>{
++ for(const data of [{...state,demo:true,ai:undefined},{...state,demo:true}]){
++  const view=describeWorkspaceModel(data,{cabinet:true});
++  assert.equal(view.button,'Démo');
++  assert.equal(view.availability,'demo');
++  assert.equal(view.checked,null);
++  assert.equal(view.detail,null);
++  assert.equal(view.trial,false);
++  assert.equal(view.settings,false);
++  assert.doesNotMatch(view.status,/Gemma|Standard|Premium/);
++ }
++});
++
++test('entitled authenticated chat labels exact configured Gemma and only claims the currently eligible scope',()=>{
++ const view=describeWorkspaceModel(state,{clientId:fictional.id});
++ assert.equal(view.button,'Base');
++ assert.equal(view.checked,'Base');
++ assert.equal(view.detail,'Gemma 4 de Google');
++ assert.equal(view.availability,'active');
++ assert.equal(view.trial,false);
++ assert.equal(describeWorkspaceModel(state,{cabinet:true}).availability,'active');
++ assert.equal(describeWorkspaceModel(state,{clientId:real.id}).availability,'permission-required');
++ assert.equal(describeWorkspaceModel({...state,ai:{...ai,cabinetEnabled:true,realDataEnabled:true}},{clientId:real.id}).availability,'active');
++ assert.equal(describeWorkspaceModel({...state,ai:{...ai,realDataEnabled:true}},{clientId:real.id}).availability,'permission-required');
++ assert.equal(describeWorkspaceModel(state,{clientId:'not-visible'}).availability,'scoped');
++ assert.equal(describeWorkspaceModel({...state,user:{...state.user,access:[]}},{clientId:fictional.id}).availability,'scoped');
++});
++
++test('disabled consent, unknown or previously selected configurations never promise activation',()=>{
++ const disabled={...state,ai:{...ai,enabled:false,trialEnabled:false}};
++ const contribute=describeWorkspaceModel(disabled,{clientId:fictional.id});
++ assert.equal(contribute.trial,true);
++ assert.equal(contribute.settings,false);
++ assert.equal(contribute.availability,'activation-required');
++ const admin=describeWorkspaceModel({...disabled,user:{...state.user,role:'admin'}},{clientId:fictional.id});
++ assert.equal(admin.settings,true);
++ assert.equal(admin.trial,false);
++ const reader=describeWorkspaceModel({...disabled,user:{...state.user,role:'reader'}},{clientId:fictional.id});
++ assert.equal(reader.trial,false);
++ assert.match(reader.status,/administrateur/);
++ assert.equal(describeWorkspaceModel({...state,ai:{...ai,available:false}},{cabinet:true}).availability,'unavailable');
++ assert.equal(describeWorkspaceModel({...state,ai:undefined},{cabinet:true}).availability,'unknown');
++ assert.equal(describeWorkspaceModel({...state,demo:undefined},{cabinet:true}).availability,'unknown');
++ const alt={id:'other-configured',label:'Nom configuré'};
++ assert.equal(describeWorkspaceModel({...state,ai:{...ai,models:[alt],model:alt.id}},{cabinet:true}).button,alt.label);
++});
++
++const window=(kind)=>({kind,limit:10,used:1,remaining:9,saturated:false,resetAt:'2026-12-18T00:00:00.000Z'});
++const valid={windows:[window('daily'),window('weekly')]};
++
++test('meter renders verified current daily and weekly quota only',async()=>{
++ const signal=new AbortController().signal;
++ assert.deepEqual(await boundedAiUsage(async()=>valid,signal,100),valid);
++ for(const invalid of [{},{windows:[window('daily')]},{windows:[window('daily'),window('daily'),window('weekly')]},
++  {windows:[{...window('daily'),resetAt:null},window('weekly')]},{windows:[{...window('daily'),remaining:-1},window('weekly')]},
++  {windows:[{...window('daily'),limit:0},window('weekly')]},{windows:[{...window('daily'),used:8},window('weekly')]}]){
++   assert.throws(()=>readUsageSnapshot(invalid),/Compteurs indisponibles/);
++ }
++ assert.deepEqual(readUsageSnapshot({...valid,blockedBy:[{kind:'shared',resetAt:null}]}).blockedBy,[]);
++});
++
++test('stalled provider exits loading and cancellation is forwarded',async()=>{
++ const outer=new AbortController();
++ let downstream;
++ await assert.rejects(boundedAiUsage(signal=>{downstream=signal;return new Promise(()=>{})},outer.signal,10),/Compteurs indisponibles/);
++ assert.equal(downstream.aborted,true);
++ const cancel=new AbortController();
++ const pending=boundedAiUsage(()=>new Promise(()=>{}),cancel.signal,100);
++ cancel.abort();
++ await assert.rejects(pending,{name:'AbortError'});
++});
+diff --git a/tests/tour-current.browser.mjs b/tests/tour-current.browser.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/tour-current.browser.mjs
+@@ -0,0 +1,110 @@
++import assert from 'node:assert/strict';
++import {chromium} from 'playwright';
++import {createServer} from 'vite';
++import react from '@vitejs/plugin-react';
++import {tourSteps} from '../src/tour-model.ts';
++
++// Use only the local workspace build and fictional browser data.
++const server=await createServer({
++  configFile:false,envFile:false,cacheDir:'qa/tour-vite-cache',
++  define:{'import.meta.env.VITE_TACIVORA_EDGE_URL':'undefined'},
++  plugins:[react(),{name:'qa-demo',configureServer(vite){
++    vite.middlewares.use((request,_response,next)=>{
++      if(request.url?.startsWith('/demo/'))request.url='/workspace.html';
++      next();
++    });
++  }}],
++  server:{host:'127.0.0.1',port:0,watch:{ignored:['**/qa/**','**/tmp/**']}},
++  optimizeDeps:{entries:['workspace.html']},
++});
++await server.listen();
++const origin='http://127.0.0.1:'+server.httpServer.address().port;
++const browser=await chromium.launch({
++  headless:true,ignoreDefaultArgs:['--disable-dev-shm-usage'],
++  ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),
++});
++const results=[];
++try{
++ for(const [width,motion] of [[1440,'no-preference'],[390,'reduce']]){
++  const context=await browser.newContext({viewport:{width,height:900},reducedMotion:motion,serviceWorkers:'block'});
++  const page=await context.newPage();
++  const errors=[], external=[];
++  page.on('pageerror',error=>errors.push(error.message));
++  let release,aiCalls=0;
++  let mock=new Promise(resolve=>{release=resolve;});
++  await context.route('**/*',async route=>{
++   const request=route.request(), url=new URL(request.url());
++   if(url.origin!==origin){external.push(url.origin+url.pathname);return route.abort();}
++   if(url.pathname==='/api/public/demo-ontology-chat'){
++     ++aiCalls;await mock;
++     return route.fulfill({json:{engine:'ai',answer:'Réponse fictive pour la vérification.',questions:[],actions:[],references:[]}});
++   }
++   if(url.pathname==='/api/public/ai-usage')return route.fulfill({json:{windows:[],blockedBy:[]}});
++   if(request.method()!=='GET'||url.pathname.startsWith('/api/'))return route.abort();
++   return route.continue();
++  });
++  await context.addInitScript(()=>{
++    sessionStorage.setItem('tacivora:demo-persona:v1','user-lea');
++    localStorage.setItem('tacivora_cookie_notice_v1',JSON.stringify({version:1,savedAt:Date.now(),optionalCookies:false}));
++  });
++  const sidebar=page.locator('#workspace-sidebar');
++  const menu=page.getByRole('button',{name:'Ouvrir la navigation',exact:true});
++  async function nav(name){
++    if(await menu.isVisible())await menu.click();
++    await sidebar.getByRole('button',{name,exact:true}).click();
++  }
++  try{
++   await page.goto(origin+'/demo/',{waitUntil:'domcontentloaded'});
++   const tour=page.getByRole('dialog',{name:'Retrouvez un dossier ou une fiche'});
++   await tour.waitFor();
++   const panel=page.locator('.gt-layer[open]');
++   await panel.locator('.gt-spotlight').waitFor();
++   await page.keyboard.press('Escape');
++   await panel.waitFor({state:'hidden'});
++   await nav('Visite guidée');
++   await panel.waitFor();
++   const steps=tourSteps('admin'), actual=[];
++   for(const [index,step] of steps.entries()){
++    await page.waitForFunction(title=>document.querySelector('.gt-layer h2')?.textContent===title,step.title);
++    const heading=panel.getByRole('heading',{name:step.title,exact:true});
++    await heading.waitFor();
++    assert.equal(await heading.evaluate(element=>element===document.activeElement),true);
++    assert.equal(await page.locator('.app-shell').getAttribute('data-view'),step.view);
++    assert.equal(await panel.locator('.gt-progress').getAttribute('value'),String(index+1));
++    await page.waitForFunction(({target,fallback})=>Boolean(
++      document.querySelector('#main-content')?.querySelector(target)||
++      fallback&&document.querySelector('#main-content')?.querySelector(fallback)
++    ),step);
++    actual.push(await heading.innerText());
++    await panel.locator('.gt-next').click();
++   }
++   await panel.waitFor({state:'hidden'});
++   assert.equal(new Set(actual).size,steps.length);
++   await page.locator('.desk-client-library').waitFor();
++   await nav('Chat');
++   const composer=page.locator('.assistant-chat textarea').last();
++   await composer.fill('Quels contrôles faire pour cette passation fictive ?');
++   await composer.press('Enter');
++   const pending=page.locator('.chat-progress');
++   await pending.waitFor();
++   await page.waitForFunction(()=>document.querySelector('.assistant-chat [role=status]')?.textContent==='Préparation de la réponse…');
++   assert.equal(await pending.locator('.chat-progress-mark svg').evaluate(node=>getComputedStyle(node).animationName),motion==='reduce'?'none':'chat-progress-glow');
++   release();
++   await pending.waitFor({state:'hidden'});
++   await page.getByText('Réponse fictive pour la vérification.',{exact:true}).waitFor();
++   await page.getByRole('button',{name:width===390?'Historique':'Tout l’historique',exact:true}).click();
++   const dialog=page.getByRole('dialog',{name:'Historique des chats',exact:true});
++   const box=dialog.getByRole('checkbox',{name:'Inclure les chats archivés'});
++   await box.waitFor();
++   assert.deepEqual(await box.evaluate(element=>{
++     const {width,height}=element.getBoundingClientRect(), {borderRadius}=getComputedStyle(element);
++     return {width,height,borderRadius};
++   }),{width:18,height:18,borderRadius:'50%'});
++   assert.ok((await dialog.locator('.chat-include-archived').boundingBox()).height>=44);
++   await box.focus();await page.keyboard.press('Space');assert.ok(await box.isChecked());
++   assert.equal(aiCalls,1);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
++   results.push({width,motion,steps:steps.length,localAiMock:true,roundArchiveCheckbox:true});
++  }finally{release();await context.close();}
++ }
++ console.log(JSON.stringify(results));
++}finally{await browser.close();await server.close();}
+diff --git a/tests/tour.test.mjs b/tests/tour.test.mjs
+--- a/tests/tour.test.mjs
++++ b/tests/tour.test.mjs
+@@ -3,3 +3,5 @@
+ import {tourSteps,tourStorageKey} from '../src/tour-model.ts';
+ test('visite : les outils réservés ne sont pas présentés au repreneur',()=>{const reader=tourSteps('reader');assert.ok(reader.some(s=>s.view==='assistant'));assert.ok(!reader.some(s=>['review','imports'].includes(s.view)));assert.ok(tourSteps('manager').some(s=>s.view==='review'));assert.ok(tourSteps('contributor').some(s=>s.view==='imports'));assert.ok(!tourSteps('contributor').some(s=>s.view==='review'))});
+ test('visite : le choix est séparé entre comptes, cabinets, rôles et démo',()=>{const keys=[tourStorageKey('a','one','admin',false),tourStorageKey('b','one','admin',false),tourStorageKey('a','two','admin',false),tourStorageKey('a','one','reader',false),tourStorageKey('a','one','admin',true)];assert.equal(new Set(keys).size,keys.length);for(const role of ['admin','manager','contributor','reader']){const steps=tourSteps(role);assert.equal(steps[0].view,'dashboard');assert.equal(steps.at(-1).view,'dashboard');assert.ok(steps.every(s=>s.title&&s.text&&s.target))}});
++
++test('visite : un seul passage par écran et des repères liés au travail réel',()=>{for(const role of ['admin','manager','contributor','reader']){const steps=tourSteps(role);const surfaces=steps.map(s=>s.view+':'+(s.tab||''));assert.equal(new Set(surfaces).size,steps.length);assert.ok(steps.length>=8&&steps.length<=10);assert.ok(steps.every(s=>s.tip&&s.text.length<=175));assert.ok(steps.some(s=>s.view==='vat'&&s.tip.includes('blocages')));assert.ok(steps.some(s=>s.view==='matrix'&&s.text.includes('sources')));assert.ok(steps.some(s=>s.view==='dashboard'&&s.tab==='calendar'));}})
