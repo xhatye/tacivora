@@ -1,0 +1,556 @@
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+index 8208db3..b42e2e7 100644
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -557,7 +557,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
+         </div>
+         <SearchComposer key={composerRevision} ref={composer} layout="overview" footer data={data} clientId={clientId} onClientChange={id=>selectThread(id,null,false)}
+           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
+-          pending={!!pending} chatFileMode={{visible}} initialWeb={composerRevision===0&&homeQuestion?.web}
++          pending={!!pending} chatFileMode={{visible}}
+           initialContext={composerRevision===0?homeQuestion?.documents:undefined}
+           voiceEnabled={visible&&(useAi||(cabinet&&data.demo))} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+diff --git a/src/DossierConnections.tsx b/src/DossierConnections.tsx
+index 95f3abe..6599c27 100644
+--- a/src/DossierConnections.tsx
++++ b/src/DossierConnections.tsx
+@@ -8,6 +8,38 @@ import './dossier-connections.css';
+ type Status={provider:string;configured:boolean;authorized?:boolean;oauthReady?:boolean;keyReady?:boolean;configurationIssue?:string|null;scope?:{name:string}};
+ type FolderRef={id:string;name:string};
+ type Browse={drives?:FolderRef[];folders?:FolderRef[];labels?:FolderRef[];current?:FolderRef;truncated?:boolean};
++type DossierConnectorId=Exclude<ConnectorId,'bofip'>;
++type ConnectorMode='checking'|'unknown'|'unavailable'|'available'|'scope'|'configured'|'demo';
++
++function connectorMode(id:DossierConnectorId,connection:Status|undefined,demo:boolean,loading:boolean,failed:boolean):ConnectorMode {
++ if(demo)return 'demo';
++ if(loading)return 'checking';
++ if(failed)return 'unknown';
++ if(connection?.configured===true)return 'configured';
++ if(connection?.authorized===true)return 'scope';
++ if(connection?.oauthReady===true||(id==='pennylane'&&connection?.keyReady===true))return 'available';
++ return 'unavailable';
++}
++
++export function connectorImportReceipt(value:unknown,provider:DossierConnectorId):string {
++ if(!value||typeof value!=='object'||!('documents' in value)||!Array.isArray(value.documents))
++  return 'Le résultat de l’import n’a pas pu être vérifié. Actualisez les documents du dossier.';
++ const totals={imported:0,updated:0,unchanged:0,unknown:0};
++ for(const item of value.documents){
++  const status:unknown=item?.status;
++  if(status==='imported'||status==='updated'||status==='unchanged')totals[status]++;
++  else totals.unknown++;
++ }
++ const skipped='skipped' in value?value.skipped:undefined;
++ const unknownSkipCount=skipped!==undefined&&!Array.isArray(skipped);
++ const skippedCount=Array.isArray(skipped)?skipped.length:0;
++ const name=connectors.find(item=>item.id===provider)?.name??provider;
++ const microsoft=provider==='sharepoint'||provider==='onedrive';
++ return name+' · Import terminé. Nouveaux : '+totals.imported+' · Mis à jour : '+totals.updated+
++  ' · Inchangés : '+totals.unchanged+' · Ignorés : '+(unknownSkipCount?'non précisé':skippedCount)+'.'+
++  (totals.unknown?' '+totals.unknown+' résultat(s) sans détail : à vérifier dans les documents.':'')+
++  (skippedCount&&microsoft?' Pour OneDrive et SharePoint, l’import automatique lit les fichiers .txt et .md. Pour un PDF ou un DOCX, utilisez l’import manuel.':'');
++}
+ export default function DossierConnections({data,client,mutate}:{data:State;client:Client;mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<unknown>}){
+  const [status,setStatus]=useState<Status[]>([]),[busy,setBusy]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState(''),[help,setHelp]=useState('');
+  const [siteUrl,setSiteUrl]=useState(''),[driveId,setDriveId]=useState(''),[listing,setListing]=useState<Browse|null>(null),[trail,setTrail]=useState<FolderRef[]>([]),[companyId,setCompanyId]=useState(''),[accessToken,setAccessToken]=useState('');
+@@ -17,25 +49,44 @@ export default function DossierConnections({data,client,mutate}:{data:State;clie
+  useEffect(()=>{let active=true;setStatus([]);setStatusError('');setLoadingStatus(!data.demo);if(!data.demo)api<Status[]>(base).then(rows=>{if(active)setStatus(rows)}).catch(e=>{if(active)setStatusError(e.message)}).finally(()=>{if(active)setLoadingStatus(false)});return()=>{active=false}},[base,data.demo]);
+  async function run(provider:string,action:()=>Promise<void>){setBusy(provider);setError('');setMessage('');try{await action()}catch(e){setError((e as Error).message)}finally{setBusy('')}}
+  function configure(provider:string){setHelp(help===provider?'':provider);setListing(null);setDriveId('');setTrail([]);setSiteUrl('');setAccessToken('');setCompanyId('');setError('')}
+- async function sync(provider:Exclude<ConnectorId,'bofip'>){await run(provider,async()=>{
++ async function sync(provider:DossierConnectorId){await run(provider,async()=>{
+   if(data.demo){const sample=demoConnectorDocument(provider,client.name);await mutate('/imports','POST',{documents:[{clientId:client.id,name:sample.name,type:'txt',content:sample.text}]});setMessage('Exemple ajouté aux documents du dossier. Vous pouvez le sélectionner dans le chat.')}
+-  else {const result=await mutate(base+'/'+provider+'/sync','POST',{}) as {documents:unknown[];skipped?:unknown[]};setMessage(result.documents.length+' document(s) lus. Ils sont disponibles dans le dossier et dans le chat.'+(result.skipped?.length?' '+result.skipped.length+' fichier(s) à joindre manuellement : le téléchargement Microsoft automatique prend actuellement en charge le texte et le Markdown.':''))}
++  else {const result=await mutate(base+'/'+provider+'/sync','POST',{});setMessage(connectorImportReceipt(result,provider))}
+  })}
+  async function authorize(provider:string){await run(provider,async()=>{const result=await api<{url:string}>(base+'/'+provider+'/authorize','POST',{});const url=new URL(result.url);if(url.protocol!=='https:'||!['login.microsoftonline.com','app.pennylane.com','accounts.google.com'].includes(url.hostname))throw new Error('Adresse de connexion invalide.');window.location.assign(url.href)})}
+  async function browse(provider:string,drive='',folder?:FolderRef){await run(provider,async()=>{const result=await api<Browse>(base+'/'+provider+'/browse','POST',{siteUrl,driveId:drive||undefined,folderId:folder?.id});setListing(result);setDriveId(drive);if(folder)setTrail(previous=>[...previous,folder]);else setTrail([])})}
+- async function selectScope(provider:string,labelId?:string){await run(provider,async()=>{await api(base+'/'+provider+'/scope','POST',provider==='pennylane'?{companyId}:['googledrive','outlook'].includes(provider)?{folderId:listing?.current?.id}:provider==='gmail'?{labelId}:{driveId,folderId:listing?.current?.id});await reload();setHelp('');setMessage('Périmètre enregistré. Vous pouvez lire les documents.')})}
++ async function selectScope(provider:string,labelId?:string){await run(provider,async()=>{await api(base+'/'+provider+'/scope','POST',provider==='pennylane'?{companyId}:['googledrive','outlook'].includes(provider)?{folderId:listing?.current?.id}:provider==='gmail'?{labelId}:{driveId,folderId:listing?.current?.id});await reload();setHelp('');setMessage('Périmètre enregistré. Rien n’a été importé. Cliquez sur « Importer » pour lancer la lecture.')})}
+  const current=status.find(row=>row.provider===help);
+- return <section className="dossier-connections" aria-label="Connecteurs du dossier"><header><h3>Connecteurs du dossier</h3><p>Retrouvez les documents de vos outils au même endroit.</p></header>
+- <div>{connectors.map(({id,name})=>{const connection=status.find(row=>row.provider===id),configured=connection?.configured;return <article key={id}><ChatConnectorIcon id={id}/><div><strong>{name}</strong><small>{id==='bofip'?'Références publiques':data.demo?'Exemple de démonstration':configured?connection.scope?.name||'Accès configuré':connection?.authorized?'Choisir le périmètre':'Non connecté'}</small></div>
+- {id==='bofip'?<a href="https://bofip.impots.gouv.fr/" target="_blank" rel="noopener noreferrer">Consulter</a>:<><button type="button" disabled={!!busy||(!data.demo&&(loadingStatus||!!statusError))} onClick={()=>data.demo||configured?void sync(id):configure(id)}>{busy===id?<LoaderCircle size={14} className="spin"/>:configured?<RefreshCw size={14}/>:null}{data.demo?'Essayer':configured?'Lire':'Connecter'}</button>{configured&&!data.demo&&<button type="button" disabled={!!busy} aria-label={'Gérer '+name} onClick={()=>configure(id)}>Gérer</button>}</>}
+- </article>})}</div>
++ return <section className="dossier-connections" aria-label="Connecteurs du dossier"><header><h3>Connecteurs du dossier</h3>
++  <p>{data.demo?'Les exemples ajoutés ici sont fictifs. Aucun compte externe n’est connecté.':
++   'Autorisez le compte, choisissez le périmètre de ce dossier, puis lancez l’import manuellement.'}</p>
++ </header>
++ <div>{connectors.map(({id,name})=>{
++  const connection=status.find(row=>row.provider===id);
++  if(id==='bofip')return <article key={id}><ChatConnectorIcon id={id}/><div><strong>{name}</strong><small>Références publiques · sans connexion</small></div>
++   <a href="https://bofip.impots.gouv.fr/" target="_blank" rel="noopener noreferrer">Consulter</a></article>;
++  const mode=connectorMode(id,connection,data.demo,loadingStatus,!!statusError);
++  const scopeName=typeof connection?.scope?.name==='string'?connection.scope.name.trim():'';
++  const description=mode==='demo'?'Exemple fictif':mode==='checking'?'Vérification…':mode==='unknown'?'État non vérifié':
++   mode==='unavailable'?'Connexion indisponible ici':mode==='available'?'Connexion à configurer':mode==='scope'?'Compte autorisé · périmètre à choisir':
++   scopeName?'Périmètre : '+scopeName:'Périmètre configuré';
++  const action=mode==='demo'?'Ajouter un exemple':mode==='configured'?'Importer':mode==='scope'?'Choisir le périmètre':mode==='available'?'Connecter':null;
++  return <article key={id}><ChatConnectorIcon id={id}/><div><strong>{name}</strong><small>{description}</small></div>
++   {action&&<button type="button" disabled={!!busy} onClick={()=>mode==='demo'||mode==='configured'?void sync(id):configure(id)}>
++    {busy===id?<LoaderCircle size={14} className="spin" aria-hidden="true"/>:mode==='configured'?<RefreshCw size={14} aria-hidden="true"/>:null}{action}
++   </button>}
++   {mode==='configured'&&<button type="button" disabled={!!busy} aria-label={'Gérer '+name} onClick={()=>configure(id)}>Gérer</button>}
++  </article>;
++ })}</div>
++ {!data.demo&&!loadingStatus&&!statusError&&connectors.some(({id})=>id!=='bofip'&&connectorMode(id,status.find(row=>row.provider===id),false,false,false)==='unavailable')&&
++  <p>Pour les comptes indisponibles ici, téléchargez les fichiers depuis votre outil et utilisez « Importer des documents ».</p>}
+  {help&&!data.demo&&<div className="connection-setup"><header><strong>{connectors.find(row=>row.id===help)?.name}</strong><button type="button" onClick={()=>configure(help)}>Fermer</button></header>
+-  {!current?.authorized&&current?.oauthReady&&<><p>Autorisez la lecture de vos documents, puis choisissez le périmètre associé à ce dossier.</p><button type="button" disabled={!!busy} onClick={()=>void authorize(help)}>Continuer avec {help==='pennylane'?'Pennylane':['gmail','googledrive'].includes(help)?'Google':'Microsoft'}</button></>}
++  {!current?.authorized&&current?.oauthReady&&<><p>Autorisez la lecture, puis choisissez ce que Tacivora pourra consulter dans ce dossier. Rien n’est importé à cette étape.</p><button type="button" disabled={!!busy} onClick={()=>void authorize(help)}>Continuer avec {help==='pennylane'?'Pennylane':['gmail','googledrive'].includes(help)?'Google':'Microsoft'}</button></>}
+   {!current?.authorized&&!current?.oauthReady&&help!=='pennylane'&&<p>{current?.configurationIssue||'La configuration de cette connexion doit être terminée sur le serveur.'}</p>}
+-  {help==='pennylane'&&!current?.authorized&&<form onSubmit={event=>{event.preventDefault();void run(help,async()=>{await api(base+'/pennylane/key','POST',{companyId,accessToken});setAccessToken('');await reload();setHelp('');setMessage('Société vérifiée et connectée. Vous pouvez lire les factures fournisseurs.')})}}><p>Utilisez une clé API avec le droit de lecture des factures fournisseurs. La société sera vérifiée avant de l’associer au dossier.</p><label>Identifiant de société<input required inputMode="numeric" value={companyId} onChange={event=>setCompanyId(event.target.value)} autoComplete="off"/></label><label>Clé API<input required type="password" value={accessToken} onChange={event=>setAccessToken(event.target.value)} autoComplete="off" spellCheck={false}/></label><button disabled={!!busy||!current?.keyReady}>Vérifier et connecter</button>{!current?.keyReady&&<p>Le stockage chiffré doit être activé sur le serveur.</p>}<a href="https://pennylane.readme.io/docs/generating-my-api-token" target="_blank" rel="noopener noreferrer">Où trouver ma clé ?</a></form>}
++  {help==='pennylane'&&!current?.authorized&&current?.keyReady===true&&<form onSubmit={event=>{event.preventDefault();void run(help,async()=>{await api(base+'/pennylane/key','POST',{companyId,accessToken});setAccessToken('');await reload();setHelp('');setMessage('Société vérifiée et connectée. Aucune facture n’a été importée. Cliquez sur « Importer » pour lancer la lecture.')})}}><p>Utilisez une clé API avec le droit de lecture des factures fournisseurs. La société sera vérifiée avant de l’associer au dossier.</p><label>Identifiant de société<input required inputMode="numeric" value={companyId} onChange={event=>setCompanyId(event.target.value)} autoComplete="off"/></label><label>Clé API<input required type="password" value={accessToken} onChange={event=>setAccessToken(event.target.value)} autoComplete="off" spellCheck={false}/></label><button disabled={!!busy}>Vérifier et connecter</button><a href="https://pennylane.readme.io/docs/generating-my-api-token" target="_blank" rel="noopener noreferrer">Où trouver ma clé ?</a></form>}
+   {current?.authorized&&help==='gmail'&&<><p>Choisissez un libellé dédié contenant uniquement les messages de ce dossier. Google autorise la lecture de la boîte ; Tacivora importe seulement les messages du libellé choisi, sans pièces jointes.</p><button type="button" disabled={!!busy} onClick={()=>void browse('gmail')}>Choisir un libellé</button>{listing?.labels&&<div className="connection-folders">{listing.labels.length===0&&<p>Créez un libellé dans Gmail, ajoutez-y les messages à importer, puis actualisez cette liste.</p>}{listing.labels.map(label=><button key={label.id} type="button" disabled={!!busy} onClick={()=>void selectScope('gmail',label.id)}>{label.name}</button>)}</div>}</>}
+   {current?.authorized&&help==='pennylane'&&<form onSubmit={event=>{event.preventDefault();void selectScope(help)}}><label>Identifiant de société<input required inputMode="numeric" value={companyId} onChange={event=>setCompanyId(event.target.value)}/></label><button disabled={!!busy}>Vérifier la société</button></form>}
+-  {current?.authorized&&['onedrive','sharepoint','googledrive','outlook'].includes(help)&&<><p>La lecture porte sur le dossier choisi.</p>{help==='sharepoint'&&<label>Adresse du site SharePoint<input type="url" placeholder="https://cabinet.sharepoint.com/sites/equipe" value={siteUrl} onChange={event=>setSiteUrl(event.target.value)}/></label>}
++  {current?.authorized&&['onedrive','sharepoint','googledrive','outlook'].includes(help)&&<><p>Choisissez le dossier que Tacivora pourra consulter. Cette sélection ne déclenche aucun import.</p>{help==='sharepoint'&&<label>Adresse du site SharePoint<input type="url" placeholder="https://cabinet.sharepoint.com/sites/equipe" value={siteUrl} onChange={event=>setSiteUrl(event.target.value)}/></label>}
+    <button type="button" disabled={!!busy} onClick={()=>void browse(help)}>Parcourir les dossiers</button>
+    {listing&&<div className="connection-folders">{(driveId||listing?.current)&&<button type="button" disabled={!!busy} onClick={()=>void browse(help,driveId)}>Racine de la bibliothèque</button>}{trail.length>0&&<small>{trail.map(folder=>folder.name).join(' / ')}</small>}{listing.drives?.map(drive=><button type="button" disabled={!!busy} key={drive.id} onClick={()=>void browse(help,drive.id)}><Folder size={14}/>{drive.name}</button>)}{listing.folders?.map(folder=><button type="button" disabled={!!busy} key={folder.id} onClick={()=>void browse(help,driveId,folder)}><Folder size={14}/>{folder.name}</button>)}{listing.truncated&&<p>Liste limitée aux 100 premiers éléments. Ouvrez une bibliothèque plus ciblée.</p>}{listing.current&&<button type="button" disabled={!!busy} onClick={()=>void selectScope(help)}>Choisir « {listing.current.name} »</button>}</div>}
+   </>}
+diff --git a/src/HomeSearch.tsx b/src/HomeSearch.tsx
+index aad69cb..5e5fe2e 100644
+--- a/src/HomeSearch.tsx
++++ b/src/HomeSearch.tsx
+@@ -1,5 +1,5 @@
+ import {useEffect,useRef,useState} from 'react';
+-import {CalendarDays,ClipboardCheck,FileSearch,FileText,FolderOpen,Mic,Pencil,Search} from 'lucide-react';
++import {CalendarClock,CalendarDays,ClipboardCheck,FileSearch,FileText,FolderOpen,Mic,Pencil,Search} from 'lucide-react';
+ import type {Card,State,View} from './types';
+ import {CABINET_SCOPE,type HomeQuestion} from './home-search';
+ import {searchRelevance,suggestQuestions} from './workspace-search';
+@@ -87,7 +87,7 @@ export default function HomeSearch({data,navigate,onCard,onSource,onAsk}:Props){
+       <button type="button" data-tone="blue" onClick={()=>prepare('Quelles consignes validées expliquent où trouver les justificatifs et comment les vérifier ? Cite les fiches utiles.')}><Search size={15}/> Rechercher une consigne</button>
+       <button type="button" data-tone="violet" onClick={()=>prepare('Où trouver les justificatifs en attente ?')}><FileSearch size={15}/> Pièces manquantes</button>
+       <button type="button" data-tone="amber" onClick={()=>prepare('Pour la reprise TVA, quels contrôles dois-je effectuer, quelles pièces manquent et quelles échéances dois-je confirmer ?')}><ChatConnectorIcon id="pennylane"/><CalendarDays size={15}/> Reprise TVA</button>
+-      <button type="button" onClick={()=>prepare('Retrouve les publications du BOFiP sur les justificatifs à conserver pour la déduction de la TVA. Donne les liens et les références.',true)}><ChatConnectorIcon id="bofip"/> Consulter le BOFiP</button>
++      <button type="button" onClick={()=>prepare('Quelle est la prochaine échéance renseignée ? Indique le dossier concerné et la source si elle est disponible.')}><CalendarClock size={15}/>Vérifier une échéance</button>
+       <button type="button" onClick={()=>prepare('À partir de l’e-mail que je joins avec le bouton +, relève les pièces demandées, les échéances et les actions à prévoir.')}><ChatConnectorIcon id="gmail"/> Résumer un e-mail</button>
+       <button type="button" onClick={()=>prepare('Résume les consignes des documents que je sélectionne et cite les passages utiles.')}><ChatConnectorIcon id="sharepoint"/><FileText size={15}/>Résumer les documents</button>
+       <button type="button" onClick={()=>navigate('clients')}><FolderOpen size={15}/>Ouvrir un dossier</button>
+diff --git a/src/SearchComposer.tsx b/src/SearchComposer.tsx
+index 0934238..e6696df 100644
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -1,8 +1,8 @@
+ import {useEffect,useId,useImperativeHandle,useLayoutEffect,useRef,useState,type Ref} from 'react';
+-import {ArrowLeft,ArrowRight,ArrowUp,Check,FileText,FolderOpen,Globe,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,SlidersHorizontal,X} from 'lucide-react';
++import {ArrowLeft,ArrowRight,ArrowUp,Check,FileText,FolderOpen,LayoutTemplate,Link2,MessageSquare,Mic,Paperclip,Plus,Search,X} from 'lucide-react';
+ import {api} from './api';
+ import {canUseDossierAi} from './feature-access';
+-import {chatAttachment,connectorName,connectors,demoConnectorDocument,type ConnectorId} from './chat-connectors';
++import {chatAttachment,connectorName,connectors,demoConnectorDocument,isImportedConnectorSource,type ConnectorId} from './chat-connectors';
+ import ChatConnectorIcon from './ChatConnectorIcon';
+ import {CABINET_SCOPE,type HomeQuestion,type SearchDocument} from './home-search';
+ import {WorkspaceIcon} from './WorkspaceIcons';
+@@ -18,32 +18,37 @@ import './search-composer.css';
+ const icons={Dossier:FolderOpen,Page:LayoutTemplate,Fiche:FileText,Document:Paperclip,Question:MessageSquare};
+ export type SearchSuggestion={key:string;text:string;kind:keyof typeof icons;run?:()=>void};
+ export type SearchComposerHandle={focusDraft:(publicTax:boolean)=>void;submit:(text:string)=>void;startVoice:()=>void};
+-type Menu='add'|'documents'|'options'|'scope'|'catalog'|'connector'|'mention';
++type Menu='add'|'documents'|'connector-documents'|'scope'|'catalog'|'connector'|'mention';
+ type Mention={start:number;end:number;query:string};
+ const contextLimit=4;
+ const defaultAttachmentTypes='.txt,.md,.pdf,.docx';
+-const overviewExamples=['Prépare la reprise de mon dossier…','Retrouve les justificatifs en attente…','Résume les consignes de mes documents…','@ pour ajouter un document ou une fiche…'];
++const overviewExamples=[
++  'Quelles pièces manquent pour la TVA ?',
++  'Quelle est la prochaine échéance ?',
++  'Qui reprend ce dossier ?',
++  'Quels blocages restent à lever ?',
++  'Retrouve la consigne de collecte.',
++  'Résume les documents joints.',
++  '@ pour choisir une fiche ou un document',
++] as const;
+ type Props={
+   ref?:Ref<SearchComposerHandle>;
+   data:State;clientId:string;onClientChange:(id:string)=>void;
+   question:string;setQuestion:(text:string)=>void;label:string;
+   onAsk:(question:HomeQuestion)=>void|Promise<boolean|void>;getSuggestions?:(text:string)=>SearchSuggestion[];
+   navigate:(view:View,client?:string,tab?:string)=>void;
+-  footer?:boolean;pending?:boolean;voiceEnabled?:boolean;initialWeb?:boolean;onVoiceChange?:(active:boolean)=>void;
++  footer?:boolean;pending?:boolean;voiceEnabled?:boolean;onVoiceChange?:(active:boolean)=>void;
+   layout?:'default'|'overview';onVoiceAvailabilityChange?:(available:boolean)=>void;
+   initialContext?:SearchDocument[];chatFileMode?:{visible:boolean};
+ };
+ 
+ export default function SearchComposer({ref,data,clientId,onClientChange,question,setQuestion,label,onAsk,getSuggestions,navigate,
+-  footer=false,pending=false,voiceEnabled=true,initialWeb=false,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange,chatFileMode}:Props){
+-  const overview=layout==='overview';
++  footer=false,pending=false,voiceEnabled=true,onVoiceChange,initialContext,layout='default',onVoiceAvailabilityChange,chatFileMode}:Props){
++  const overview=layout==='overview',animatedHomeExample=overview&&!footer;
+   const popupId=useId(),resultsId=useId(),lengthId=useId();
+   const [menu,setMenu]=useState<Menu|null>(null);
+-  const [web,setWeb]=useState(initialWeb);
+   const [scopeQuery,setScopeQuery]=useState('');
+   const [provider,setProvider]=useState<ConnectorId>('bofip');
+-  const [taxSource,setTaxSource]=useState<'manual'|'suggestion'|null>(null);
+-  const publicTax=taxSource!==null;
+   const [attachments,setAttachments]=useState<SearchDocument[]>(()=>initialContext?.slice(0,contextLimit)??[]);
+   const [localFile,setLocalFile]=useState<{file:File;key:string}|null>(null);
+   const [localExcerpt,setLocalExcerpt]=useState<ScopedChatExcerpt|null>(null);
+@@ -51,9 +56,10 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   const [mention,setMention]=useState<Mention|null>(null);
+   const [mentionIndex,setMentionIndex]=useState(0);
+   const [busy,setBusy]=useState(false),[error,setError]=useState('');
++  const [exampleHovered,setExampleHovered]=useState(false),[exampleFocused,setExampleFocused]=useState(false);
+   const [dictating,setDictating]=useState(false),[show,setShow]=useState(false);
+   const input=useRef<HTMLTextAreaElement>(null),scope=useRef<HTMLButtonElement>(null),file=useRef<HTMLInputElement>(null);
+-  const plus=useRef<HTMLButtonElement>(null),options=useRef<HTMLButtonElement>(null),mic=useRef<HTMLButtonElement>(null);
++  const plus=useRef<HTMLButtonElement>(null),mic=useRef<HTMLButtonElement>(null);
+   const connectorGroup=useRef<HTMLDivElement>(null);
+   const connectorAnchor=useRef<HTMLButtonElement|null>(null);
+   const uploadProvider=useRef<ConnectorId|undefined>(undefined);
+@@ -74,6 +80,8 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+     ...sources.map(source=>({id:source.id,name:source.name,client:source.client,kind:'source' as const})),
+     ...cards.map(card=>({id:card.id,name:card.title,client:card.client,kind:'card' as const})),
+   ];
++  const importedProvider=provider==='bofip'?null:provider;
++  const connectorItems=importedProvider&&client?sources.filter(source=>isImportedConnectorSource(source,importedProvider,client,data.demo)).map(source=>({id:source.id,name:source.name,client:source.client,version:source.version,kind:'source' as const})):[];
+   const mentionQuery=normalizeSearch(mention?.query??'').split(/\s+/).filter(Boolean);
+   const mentionItems=menu==='mention'?contextItems.filter(item=>!documents.some(doc=>doc.id===item.id&&doc.kind===item.kind))
+     .filter(item=>{
+@@ -86,7 +94,8 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   const allowedVoice=voiceEnabled&&canDictate(data,voiceClient)&&(data.demo===true||canUseDossierAi(data,voiceClient));
+   const selectVoiceDossier=voiceEnabled&&data.demo===false&&cabinet&&
+     data.clients.some(item=>canDictate(data,item)&&canUseDossierAi(data,item));
+-  const example=useSearchExample(overviewExamples,!overview||pending||dictating||!!question.trim()||!!menu);
++  const example=useSearchExample(overviewExamples,!overview||pending||dictating||!!question||!!menu||busy||
++    (animatedHomeExample&&(exampleFocused||exampleHovered)),animatedHomeExample);
+   const scopeName=cabinet?'Tout le cabinet':client?.name??'Choisir un dossier';
+   const filteredClients=menu==='scope'?data.clients.filter(item=>normalizeSearch(item.name+' '+item.reference).includes(normalizeSearch(scopeQuery))):[];
+   const tooLong=question.trim().length>1000;
+@@ -132,7 +141,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+     }
+     setError('');
+     setMenu(null);
+-    (scope.current??options.current)?.focus({preventScroll:true});
++    scope.current?.focus({preventScroll:true});
+   }
+ 
+   function submit(text:string){
+@@ -151,7 +160,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       });
+       return;
+     }
+-    onAsk({clientId,text:value,documents,publicTax,web});
++    onAsk({clientId,text:value,documents});
+   }
+ 
+   function pickConnector(id:ConnectorId,anchor=connectorAnchor.current){
+@@ -215,12 +224,11 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   }
+ 
+   useImperativeHandle(ref,()=>({
+-    focusDraft:(includePublicTax)=>{
++    focusDraft:()=>{
+       input.current?.focus({preventScroll:true});
+       setMenu(null);
+       setShow(false);
+       setError('');
+-      setTaxSource(current=>current==='manual'?'manual':includePublicTax?'suggestion':null);
+     },
+     submit,
+     startVoice,
+@@ -229,7 +237,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   useLayoutEffect(()=>{
+     if(!menu)return;
+     const panel=popup.current;
+-    const anchor=menu==='mention'?input.current:menu==='options'?options.current:menu==='scope'?scope.current??options.current:connectorAnchor.current??plus.current;
++    const anchor=menu==='mention'?input.current:menu==='scope'?scope.current:connectorAnchor.current??plus.current;
+     if(!panel||!anchor)return;
+     panel.showPopover?.();
+     function position(){
+@@ -240,11 +248,11 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       const natural=Math.min(panel.scrollHeight+2,384);
+       const upwards=(footer&&above>=natural)||(below<natural&&above>below);
+       panel.style.maxHeight=Math.max(0,Math.min(384,upwards?above:below))+'px';
+-      panel.style.left=Math.max(8,Math.min(window.innerWidth-width-8,menu==='options'?bounds.right-width:bounds.left))+'px';
++      panel.style.left=Math.max(8,Math.min(window.innerWidth-width-8,bounds.left))+'px';
+       panel.style.top=(upwards?Math.max(8,bounds.top-panel.offsetHeight-8):bounds.bottom+8)+'px';
+     }
+     position();
+-    if(menu!=='mention')panel.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)')?.focus({preventScroll:true});
++    if(menu!=='mention')panel.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]')?.focus({preventScroll:true});
+     const resize=new ResizeObserver(position);
+     resize.observe(panel);
+     window.addEventListener('scroll',position,true);
+@@ -261,14 +269,14 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+     if(!menu)return;
+     function closeOnPointer(event:PointerEvent){
+       const target=event.target;
+-      if(target instanceof Node&&[popup.current,plus.current,options.current,scope.current,connectorGroup.current,menu==='mention'?input.current:null].some(node=>node?.contains(target)))return;
++      if(target instanceof Node&&[popup.current,plus.current,scope.current,connectorGroup.current,menu==='mention'?input.current:null].some(node=>node?.contains(target)))return;
+       setMenu(null);
+     }
+     function closeOnEscape(event:KeyboardEvent){
+       if(event.key!=='Escape')return;
+       event.preventDefault();
+       setMenu(null);
+-      (menu==='mention'?input.current:menu==='options'?options.current:menu==='scope'?scope.current:connectorAnchor.current??plus.current)?.focus({preventScroll:true});
++      (menu==='mention'?input.current:menu==='scope'?scope.current:connectorAnchor.current??plus.current)?.focus({preventScroll:true});
+     }
+     window.addEventListener('pointerdown',closeOnPointer);
+     window.addEventListener('keydown',closeOnEscape);
+@@ -297,7 +305,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+     finally{setBusy(false);input.current?.focus({preventScroll:true})}
+   }
+ 
+-  function selectContext(item:typeof contextItems[number],selection?:Mention){
++  function selectContext(item:typeof contextItems[number],selection?:Mention,connectorVersion?:number){
+     if(scopedFile)return;
+     void loadDocument(async()=>{
+       if(item.kind==='card'){
+@@ -306,6 +314,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+         return {id:card.id,name:card.title,text:card.content,clientId:card.client??undefined,version:card.version,kind:'card'};
+       }
+       const source=await api<Source>('/sources/'+item.id);
++      if(connectorVersion!==undefined&&(!importedProvider||!client||source.version!==connectorVersion||!isImportedConnectorSource(source,importedProvider,client,data.demo)))throw new Error('Cette source a changé. Actualisez le dossier avant de l’ajouter.');
+       if(!source.text)throw new Error('Ce document ne contient pas de texte consultable.');
+       return {id:source.id,name:source.name,text:source.text,clientId:source.client??undefined,version:source.version,kind:'source'};
+     },selection);
+@@ -313,8 +322,12 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+ 
+   return <>
+     <form className={'home-search-form search-composer'+(footer?' chat-compose bottom-search':'')+(overview?' search-composer-overview':'')} onSubmit={event=>{event.preventDefault();submit(question)}}
++      onFocusCapture={()=>{if(animatedHomeExample)setExampleFocused(true);}}
++      onPointerEnter={event=>{if(animatedHomeExample&&event.pointerType==='mouse')setExampleHovered(true);}}
++      onPointerLeave={event=>{if(animatedHomeExample&&event.pointerType==='mouse')setExampleHovered(false);}}
+       onBlur={event=>{
+         if(event.currentTarget.contains(event.relatedTarget))return;
++        if(animatedHomeExample)setExampleFocused(false);
+         setShow(false);
+         if(menu==='mention')setMenu(null);
+       }}
+@@ -328,8 +341,8 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       }}>
+       <div className={'home-search-composer'+(footer?' chat-compose-field':'')}>
+         {!dictating&&<>
+-          <div className="search-composer-field">
+-            <textarea ref={input} rows={1} maxLength={1000} value={question} aria-label={label} placeholder={overview?example.current:'Recherchez une consigne ou demandez une action…'}
++          <div className={'search-composer-field'+(animatedHomeExample?' has-home-chat-example':'')}>
++            <textarea ref={input} rows={1} maxLength={1000} value={question} aria-label={label} placeholder={animatedHomeExample?overviewExamples[0]:overview?example.current:'Recherchez une consigne ou demandez une action…'}
+               disabled={pending} aria-invalid={tooLong||undefined} aria-describedby={tooLong?lengthId:undefined}
+               aria-controls={menu==='mention'?popupId:matches.length?resultsId:undefined}
+               aria-autocomplete="list"
+@@ -358,6 +371,10 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+                 }
+                 if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();submit(question)}
+               }}/>
++            {animatedHomeExample&&!question&&<div className="home-chat-example" aria-hidden="true">
++              {example.previous!==undefined&&<span key={'previous:'+example.previous} data-example-previous>{example.previous}</span>}
++              <span key={example.current} data-example-current data-fading={example.previous!==undefined||undefined}>{example.current}</span>
++            </div>}
+           </div>
+           {!!documents.length&&<div className="composer-context" aria-label="Contexte sélectionné">
+             {documents.map(document=><span key={document.kind+':'+(document.id??document.name)} className="home-search-file">
+@@ -378,9 +395,6 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+             <span>J’accepte d’envoyer uniquement cet extrait et ma question à l’IA. Le fichier ne sera pas ajouté au dossier. {client?.dataScope==='fictional'?'Pour ce dossier fictif, utilisez uniquement des données fictives.':''}</span>
+           </label>}
+           {scopedFile&&data.demo&&<p className="home-search-status">Extrait fictif : aperçu local, sans envoi à l’IA.</p>}
+-          {publicTax&&<span className="home-search-file"><ChatConnectorIcon id="bofip"/><span>BOFiP · Références TVA</span>
+-            <button type="button" aria-label="Retirer le BOFiP" disabled={busy||pending} onClick={()=>setTaxSource(null)}><X size={15}/></button>
+-          </span>}
+           <div className="home-search-controls">
+             <div className="search-composer-start">
+               <button ref={plus} className="search-composer-tool" type="button" data-tour="chat-add" aria-label="Ajouter" title="Ajouter" aria-haspopup="dialog"
+@@ -389,7 +403,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+                 disabled={busy||pending} onClick={()=>open(menu==='documents'?'documents':'add')}><Plus size={18}/></button>
+               <div className="composer-connectors" ref={connectorGroup} role="group" aria-label="Connecteurs">
+                 <button type="button" className="search-sources-trigger" aria-label="Sources et connecteurs" title="Sources et connecteurs"
+-                  aria-haspopup="dialog" aria-expanded={menu==='catalog'} disabled={busy||pending}
++                  aria-haspopup="dialog" aria-expanded={menu==='catalog'||menu==='connector'||menu==='connector-documents'} disabled={busy||pending}
+                   onClick={event=>{connectorAnchor.current=event.currentTarget;setShow(false);setMenu(menu==='catalog'?null:'catalog')}}>{overview?<><span className="overview-connector-logos">{connectors.slice(0,3).map(({id})=><ChatConnectorIcon key={id} id={id}/>)}</span><span className="overview-connector-count">+{connectors.length-3}</span></>:<><Link2 size={16}/><span>Sources</span></>}</button>
+               </div>
+               {overview&&!footer&&<button ref={scope} type="button" className="overview-scope-tag" aria-label={'Périmètre du chat : '+scopeName}
+@@ -412,9 +426,6 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+                   if(upload)chooseLocalFile(upload);
+                   pickerScope.current=null;
+                 }}/>
+-              <button ref={options} className="search-composer-tool" type="button" title="Options de recherche" aria-haspopup="dialog"
+-                aria-label="Options de recherche" aria-expanded={menu==='options'} aria-controls={menu==='options'?popupId:undefined}
+-                data-web={web||undefined} disabled={busy||pending} onClick={()=>open('options')}>{web?<Globe size={16}/>:<SlidersHorizontal size={16}/>}</button>
+               {allowedVoice&&<button ref={mic} className="search-dictate" type="button" title="Dicter une question" aria-label="Dicter une question" disabled={busy||pending}
+                 onClick={startVoice}><Mic size={18}/>{!overview&&<span>Dicter</span>}</button>}
+               {(!overview||!!question.trim())&&<button type="submit" className="home-search-send" aria-label="Envoyer la question"
+@@ -456,7 +467,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       const next=index+(event.key==='ArrowDown'?1:-1);
+       controls[(next+controls.length)%controls.length]?.focus();
+     }}
+-      aria-label={menu==='mention'?'Contexte à mentionner':menu==='options'?(overview?'Options du chat':'Sources publiques'):menu==='scope'?'Périmètre du chat':menu==='documents'?'Documents à ajouter':menu==='catalog'?'Sources et connecteurs':menu==='connector'?connectorName(provider):'Ajouter à la recherche'}>
++      aria-label={menu==='mention'?'Contexte à mentionner':menu==='scope'?'Périmètre du chat':menu==='documents'?'Documents à ajouter':menu==='catalog'?'Sources et connecteurs':menu==='connector'||menu==='connector-documents'?connectorName(provider):'Ajouter à la recherche'}>
+       {menu==='mention'&&<>
+         {!mentionItems.length&&<p role="status">Aucun document ni fiche correspondant.</p>}
+         {mentionItems.map((item,index)=><button key={item.kind+item.id} id={popupId+'-'+index} type="button" role="option"
+@@ -480,11 +491,6 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+         </button>)}
+         {!filteredClients.length&&<p>Aucun dossier trouvé.</p>}
+       </>}
+-      {menu==='options'&&<>
+-        <button type="button" className="search-popup-row" role="switch" aria-checked={web} onClick={()=>setWeb(current=>!current)}>
+-          <Globe size={16}/><span>Rechercher sur le Web<small>La question est envoyée à Wikipédia. Les pièces jointes restent dans Tacivora.</small></span><i className="search-popup-switch" aria-hidden="true"/>
+-        </button>
+-      </>}
+       {menu==='add'&&<>
+         <button type="button" className="search-popup-row" disabled={!contextItems.length||!!scopedFile||documents.length>=contextLimit} onClick={()=>setMenu('documents')}>
+           <FileText size={17}/><span>Ajouter du contexte<small>Choisir un document ou une fiche</small></span><ArrowRight size={15}/>
+@@ -501,16 +507,11 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       {menu==='connector'&&<>
+         <button type="button" className="search-popup-row" onClick={()=>setMenu('catalog')}><ArrowLeft size={16}/><span>Connecteurs</span></button>
+         <div className="connector-details"><ChatConnectorIcon id={provider}/><strong>{connectorName(provider)}</strong>
+-          <p>{provider==='bofip'?'Rechercher dans les publications TVA de la DGFiP. La question reste sur cet appareil.':
+-            provider==='outlook'?'Connectez Outlook depuis le dossier ou joignez un message téléchargé au format .eml.':
+-            provider==='googledrive'?'Connectez Google Drive depuis le dossier pour lire les documents du dossier choisi.':
+-            provider==='gmail'?'Dans Gmail, ouvrez le message puis choisissez Télécharger le message. Le Chat lit uniquement le fichier .eml sélectionné.':
+-            provider==='pennylane'?'Joignez un export CSV ou PDF du dossier que vous souhaitez consulter.':
+-            'Choisissez un document importé dans Tacivora ou joignez un fichier téléchargé depuis Microsoft.'}</p>
++          <p>{provider==='bofip'?'Consultez les références TVA sur le site officiel de la DGFiP.':
++            data.demo?'Essayez une source fictive. Aucun compte externe n’est connecté.':
++            'Choisissez une source déjà importée dans ce dossier ou joignez un fichier. Le chat ne lit pas votre compte externe.'}</p>
+         </div>
+-        {provider==='bofip'?<button type="button" className="search-popup-row" aria-pressed={publicTax} onClick={()=>{
+-          setTaxSource(publicTax?null:'manual');setMenu(null);input.current?.focus();
+-        }}><ChatConnectorIcon id={provider}/><span>{publicTax?'Retirer les références TVA':'Activer les références TVA'}</span>{publicTax&&<Check size={15}/>}</button>:<>
++        {provider==='bofip'?<a className="search-popup-row" href="https://bofip.impots.gouv.fr/" target="_blank" rel="noopener noreferrer"><ChatConnectorIcon id={provider}/><span>Ouvrir le BOFiP</span><ArrowRight size={14}/></a>:<>
+           {data.demo&&<button type="button" className="search-popup-row" onClick={()=>{
+             if(scopedFile){setError('Retirez l’extrait actuel avant d’ajouter un exemple.');return;}
+             const sample=demoConnectorDocument(provider,client?.name??data.clients[0]?.name??'Cabinet Horizon');
+@@ -520,11 +521,16 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+             <Paperclip size={16}/><span>{['gmail','outlook'].includes(provider)?'Choisir un message .eml':'Joindre un export ou un document'}</span>
+           </button>
+           {['admin','manager'].includes(data.user.role)&&<button type="button" className="search-popup-row" onClick={()=>client?navigate('clients',client.id,'sources'):open('scope')}><Link2 size={15}/><span>{client?'Gérer les connexions du dossier':'Choisir un dossier à connecter'}</span></button>}
+-          {(['sharepoint','onedrive','googledrive'].includes(provider))&&<>
+-            {sources.length>0&&<button type="button" className="search-popup-row" onClick={()=>setMenu('documents')}><FileText size={15}/><span>Choisir un document du dossier</span></button>}
+-                      </>}
++          {client&&<button type="button" className="search-popup-row" onClick={()=>setMenu('connector-documents')}><FileText size={15}/><span>Sources importées dans ce dossier</span><ArrowRight size={14}/></button>}
+         </>}
+       </>}
++      {menu==='connector-documents'&&<>
++        <button type="button" className="search-popup-row" onClick={()=>setMenu('connector')}><ArrowLeft size={17}/><span>{connectorName(provider)}</span></button>
++        {!connectorItems.length&&<div className="connector-details"><p>Aucune source importée depuis ce connecteur dans ce dossier.</p></div>}
++        {connectorItems.map(item=><button key={item.id} type="button" className="search-popup-row"
++          disabled={!!scopedFile||documents.length>=contextLimit||documents.some(doc=>doc.id===item.id&&doc.kind==='source')}
++          onClick={()=>selectContext(item,undefined,item.version)}><FileText size={15}/><span>{item.name}</span></button>)}
++      </>}
+       {menu==='documents'&&<>
+         <button type="button" className="search-popup-row" onClick={()=>setMenu('add')}><ArrowLeft size={17}/><span>{cabinet?'Documents du cabinet':'Documents du dossier'}</span></button>
+         {contextItems.map(item=><button key={item.kind+item.id} type="button" className="search-popup-row"
+diff --git a/src/SearchSurface.tsx b/src/SearchSurface.tsx
+index 9e2c947..3711e76 100644
+--- a/src/SearchSurface.tsx
++++ b/src/SearchSurface.tsx
+@@ -6,26 +6,39 @@ const glyphRows=[3,13].map(offset=>Array.from({length:13},(_,row)=>
+   Array.from({length:20},(_,column)=>glyphs[(column*7+row*11+(row+2)*column+offset)%glyphs.length]).join(' '),
+ ));
+ 
+-export function useSearchExample(examples:readonly string[],paused:boolean){
++export function useSearchExample(examples:readonly string[],paused:boolean,once=false){
+   const [example,setExample]=useState<{current:number;previous?:number}>({current:0});
++  const count=examples.length;
+   useEffect(()=>{
+-    if(paused)return;
++    if(paused||count<2||(once&&example.current>=count-1))return;
+     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+-    const timer=window.setInterval(()=>{
+-      if(!motion.matches&&!document.hidden)setExample(({current})=>({
+-        current:(current+1)%examples.length,previous:current,
+-      }));
+-    },6000);
+-    return()=>window.clearInterval(timer);
+-  },[examples,paused]);
++    let timer:number|undefined;
++    function schedule(){
++      window.clearTimeout(timer);
++      if(motion.matches||document.hidden)return;
++      timer=window.setTimeout(()=>{
++        if(!motion.matches&&!document.hidden)setExample(({current})=>({
++          current:(current+1)%count,previous:current,
++        }));
++      },6000);
++    }
++    schedule();
++    motion.addEventListener('change',schedule);
++    document.addEventListener('visibilitychange',schedule);
++    return()=>{
++      window.clearTimeout(timer);
++      motion.removeEventListener('change',schedule);
++      document.removeEventListener('visibilitychange',schedule);
++    };
++  },[count,example.current,once,paused]);
+   useEffect(()=>{
+     if(example.previous===undefined)return;
+-    const timer=window.setTimeout(()=>setExample(({current})=>({current})),400);
++    const timer=window.setTimeout(()=>setExample(({current})=>({current})),240);
+     return()=>window.clearTimeout(timer);
+   },[example]);
+   return {
+-    current:examples[example.current],
+-    previous:example.previous===undefined?undefined:examples[example.previous],
++    current:examples[example.current]??examples[0],
++    previous:paused||example.previous===undefined?undefined:examples[example.previous],
+   };
+ }
+ 
+diff --git a/src/chat-connectors.ts b/src/chat-connectors.ts
+index a3ff8af..b3cd76f 100644
+--- a/src/chat-connectors.ts
++++ b/src/chat-connectors.ts
+@@ -45,3 +45,10 @@ export function demoConnectorDocument(id:Exclude<ConnectorId,'bofip'>,client:str
+   };
+   return {name:`${connectorName(id)} · Exemple fictif · ${client}`,text:`Pour le dossier ${client}, ${samples[id][0].toLowerCase()+samples[id].slice(1)}`};
+ }
++
++// A provider name in an uploaded filename is not provenance. Use the server's
++// origin for real data; only the built-in fictional catalog uses its exact label.
++export function isImportedConnectorSource(source:{deleted?:boolean;status:string;client?:string|null;origin?:string;name:string},id:Exclude<ConnectorId,'bofip'>,client:{id:string;name:string},demo:boolean){
++  if(source.deleted||source.status!=='ready'||source.client!==client.id)return false;
++  return source.origin===id||(demo&&source.name===demoConnectorDocument(id,client.name).name);
++}
+diff --git a/src/search-composer.css b/src/search-composer.css
+index 78b9f1d..844a07b 100644
+--- a/src/search-composer.css
++++ b/src/search-composer.css
+@@ -127,3 +127,29 @@
+   .app-shell.sw-workspace.tc-workbench .search-composer {--composer-tool-size:36px;}
+   .app-shell.sw-workspace.tc-workbench .home-search-shortcuts > button {min-height:36px;}
+ }
++
++/* Home idle examples share a fixed visual line; changing text cannot resize
++   the actual input or move the controls below it. Screen readers keep the
++   original static placeholder and the textarea's stable name. */
++.search-composer-field.has-home-chat-example {position:relative;}
++.search-composer-field.has-home-chat-example>textarea::placeholder {color:transparent;}
++.home-chat-example {
++  position:absolute;inset:0;pointer-events:none;user-select:none;overflow:hidden;
++  color:var(--ui-muted);font-size:15px;line-height:1.55;letter-spacing:-.01em;
++}
++.home-chat-example>span {
++  position:absolute;inset-inline:0;inset-block-start:0;
++  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
++}
++@media (max-width:650px) {
++  .home-chat-example {font-size:16px;}
++}
++@media (prefers-reduced-motion:no-preference) {
++  .home-chat-example>[data-example-current][data-fading] {animation:home-chat-example-in 220ms ease-out both;}
++  .home-chat-example>[data-example-previous] {animation:home-chat-example-out 220ms ease-in both;}
++}
++@media (prefers-reduced-motion:reduce) {
++  .home-chat-example>[data-example-previous] {display:none;}
++}
++@keyframes home-chat-example-in {from {opacity:0;} to {opacity:1;}}
++@keyframes home-chat-example-out {from {opacity:1;} to {opacity:0;}}
+diff --git a/src/types.ts b/src/types.ts
+index c540ffa..1f78cea 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -6,7 +6,7 @@ export type User={id:string;name:string;email?:string;role:Role;initials:string;
+ export type Client=RecordBase&{name:string;initials:string;sector:string;legal:string;owner:string;status:string;reference:string;dataScope?:'fictional'|'real'};
+ export type Campaign=RecordBase&{name:string;description:string;clientIds:string[];contributorId:string;readerId:string;validatorId:string;due:string;status:string;teamPending?:boolean};
+ export type Card=RecordBase&{title:string;category:string;content:string;richContent?:RichCardNode|null;status:string;authorId:string;author:string;validator?:string;validatorId?:string;sourceIds:string[];sourceVersions?:Record<string,number>;reviewDue?:string;publishedAt?:string;invalidated?:boolean;generated?:boolean;engine?:string;model?:string;conversationHandoverDraft?:boolean;handoverEvidenceStale?:boolean;evidence?:{id:string;quote:string;kind?:'card'|'source';version?:number}[]};
+-export type Source=RecordBase&{name:string;type:string;status:string;text?:string;deleted?:boolean;authorId?:string};
++export type Source=RecordBase&{name:string;type:string;status:string;text?:string;deleted?:boolean;authorId?:string;origin?:string};
+ export type SourcePassage=RecordBase&{sourceId:string;sourceVersion:number;start:number;end:number;tags:string[];theme?:string|null;note:string;authorId:string;author:string;sourceName:string;current:boolean;excerpt:string|null};
+ export type Interview=RecordBase&{authorId:string;answers:Record<string,string>;followupAnswers?:Record<string,string>;templateId?:string;templateVersion?:number};
+ export type VatFollowUpLink={coverId:string;entryId:string;planId:string};
