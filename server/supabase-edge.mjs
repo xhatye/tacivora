@@ -4,7 +4,7 @@ import {createCloudApp} from './cloud-app.mjs';
 const methods = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const retainedHeaders = new Set([
   'authorization', 'content-type', 'content-length', 'content-encoding', 'transfer-encoding',
-  'origin', 'stripe-signature', 'user-agent', 'dnt', 'sec-gpc',
+  'origin', 'stripe-signature', 'user-agent',
 ]);
 
 export function createSupabaseHandler({

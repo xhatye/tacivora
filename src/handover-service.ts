@@ -1,14 +1,27 @@
 import {checkedDate} from './workflow-model.ts';
+import type {VatFollowUpLink} from './types.ts';
 import {inspectDossier,fingerprint,interviewText} from './handover-logic.ts';
 import {INSTRUCTION_ACTION_LIMIT,INSTRUCTION_LIMIT,INSTRUCTION_TITLE_LIMIT,instructionCategories} from './instruction.ts';
-import {coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioLimit, normalizePortfolioText, type PortfolioImportResult, type PortfolioImportRow} from './vat-portfolio.ts';
+import {coverIsActive, parisToday, portfolioFields, portfolioReference, portfolioRowError, portfolioPeriodError, portfolioLimit, normalizePortfolioText, validPortfolioDate, type PortfolioImportResult, type PortfolioImportRow} from './vat-portfolio.ts';
 type Row=Record<string,any>;
-export interface HandoverStore{member?(id:string,tenant:string):Promise<Row|null>;portfolioMembers?(tenant:string):Promise<Row[]>;grantNewClient?(user:Row,clientId:string):Promise<void>;get(id:string,kind:string,tenant:string):Promise<Row|null>;list(kind:string,tenant:string):Promise<Row[]>;put(kind:string,tenant:string,client:string|null,data:Row):Promise<Row>;update(row:Row,version:number,data:Row):Promise<Row>;audit(user:Row,action:string,target:string,detail?:string):Promise<unknown>}
+export interface HandoverStore{member?(id:string,tenant:string):Promise<Row|null>;portfolioMembers?(tenant:string):Promise<Row[]>;grantNewClient?(user:Row,clientId:string):Promise<void>;get(id:string,kind:string,tenant:string):Promise<Row|null>;list(kind:string,tenant:string):Promise<Row[]>;put(kind:string,tenant:string,client:string|null,data:Row,id?:string):Promise<Row>;update(row:Row,version:number,data:Row):Promise<Row>;audit(user:Row,action:string,target:string,detail?:string):Promise<unknown>}
 function fail(message:string,status=400):never{throw Object.assign(new Error(message),{status})}
 const text=(v:unknown,max=4000)=>{if(typeof v!=='string'||!v.trim()||v.length>max)fail('Le texte est vide ou trop long.');return (v as string).trim()};
 const data=(r:Row)=>{const{id,tenant,client,version,created,updated,...p}=r;return p};
 const canActForClient=(member:Row|null|undefined,id:string)=>Boolean(member?.active&&(member.role==='admin'||member.access?.includes(id)));
 const passageKind='source-passages';
+const followUpIdPrefix='vat-follow-up-';
+const parisDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris'});
+function returnedVatCover(cover:Row) {
+ const time=Date.parse(cover.returnedAt);
+ return Number.isFinite(time)&&validPortfolioDate(cover.start)&&cover.start<=parisDay.format(time);
+}
+const followUpId=async(tenant:string,link:VatFollowUpLink)=>followUpIdPrefix+await fingerprint([tenant,link.coverId,link.entryId]);
+function linkedUnfinishedEntry(cover:Row,task:Row,link:VatFollowUpLink){
+ return task.tenant===cover.tenant&&task.client===cover.client&&task.campaignId===cover.campaignId&&
+  link.coverId===cover.id&&link.planId===cover.planId&&returnedVatCover(cover)&&
+  Array.isArray(cover.entries)&&cover.entries.some((entry:Row)=>entry.id===link.entryId&&entry.done===false);
+}
 
 function passageLabel(value:unknown){
  const label=text(value,32).normalize('NFC');
@@ -149,10 +162,23 @@ export class HandoverService{
   return remove?{id:updated.id}:passageResult(updated,source);
  }
  async bundle(id:string){await this.client(id);const groups:Row[][]=[];for(const kind of ['cards','sources','interviews','points','tasks','handover-questions','handover-receipts','handover-plans'])groups.push(await this.rows(kind,id));const[cards,sources,interviews,points,tasks,questions,receipts,plans]=groups;return{cards,sources,interviews,points,tasks,questions,receipts,plans}}
+ // Post-return work doesn't rewrite what a recipient had already accepted.
+ // A marker alone is insufficient: require the exact persisted returned note and canonical task ID.
+ private async receiptTasks(id:string,tasks:Row[]){
+  const candidates=tasks.filter(task=>typeof task.id==='string'&&task.id.startsWith(followUpIdPrefix)&&task.vatFollowUp);
+  if(!candidates.length)return tasks;
+  const covers=new Map((await this.rows('vat-covers',id)).map(cover=>[cover.id,cover]));
+  const operational=new Set<string>();
+  for(const task of candidates){
+   const link=task.vatFollowUp as VatFollowUpLink,cover=covers.get(link.coverId);
+   if(cover&&linkedUnfinishedEntry(cover,task,link)&&task.id===await followUpId(this.user.tenant,link))operational.add(task.id);
+  }
+  return tasks.filter(task=>!operational.has(task.id));
+ }
  private async snapshot(b:Awaited<ReturnType<HandoverService['bundle']>>){return fingerprint({cards:b.cards.filter(c=>c.status==='published'&&!c.invalidated).map(c=>[c.id,c.version]).sort(),tasks:b.tasks.map(t=>[t.id,t.version,t.done]).sort(),points:b.points.filter(p=>p.status==='open').map(p=>[p.id,p.version]).sort(),questions:b.questions.map(q=>[q.id,q.version,q.status]).sort(),plans:b.plans.map(p=>[p.id,p.version]).sort()})}
- async report(id:string){const b=await this.bundle(id),reader=this.user.role==='reader',valid=b.cards.filter(c=>c.status==='published'&&!c.invalidated),snapshot=await this.snapshot(b);const findings=reader?[]:inspectDossier(b);const resolutions=await this.rows('handover-resolutions',id);const pending=[];for(const f of findings){const signature=await fingerprint(f);if(!resolutions.some(r=>r.findingId===f.id&&r.signature===signature))pending.push({...f,signature})}
+ async report(id:string){const b=await this.bundle(id),reader=this.user.role==='reader',valid=b.cards.filter(c=>c.status==='published'&&!c.invalidated),tasks=await this.receiptTasks(id,b.tasks),snapshot=await this.snapshot({...b,tasks});const findings=reader?[]:inspectDossier(b);const resolutions=await this.rows('handover-resolutions',id);const pending=[];for(const f of findings){const signature=await fingerprint(f);if(!resolutions.some(r=>r.findingId===f.id&&r.signature===signature))pending.push({...f,signature})}
   const practice=valid.slice().sort((a,b)=>a.id.localeCompare(b.id)).slice(0,3).map(c=>({id:c.id+':'+c.version,cardId:c.id,title:c.title,prompt:'Expliquez comment vous appliquerez « '+c.title+' » lors de votre première intervention.',excerpt:c.content.slice(0,800)}));
-  return{snapshot,findings:pending,practice,questions:b.questions.filter(q=>!reader||q.authorId===this.user.id),receipts:b.receipts.filter(r=>!reader||r.authorId===this.user.id).map(r=>({...r,current:r.snapshot===snapshot})),ownTasksRemaining:b.tasks.filter(t=>t.ownerId===this.user.id&&!t.done).length,openQuestions:b.questions.filter(q=>q.authorId===this.user.id&&q.status!=='closed').length,validCards:valid.length,invalidated:b.cards.filter(c=>c.invalidated&&c.status!=='archived').length,engine:'rules',checkedAt:new Date().toISOString()}
+  return{snapshot,findings:pending,practice,questions:b.questions.filter(q=>!reader||q.authorId===this.user.id),receipts:b.receipts.filter(r=>!reader||r.authorId===this.user.id).map(r=>({...r,current:r.snapshot===snapshot})),ownTasksRemaining:tasks.filter(t=>t.ownerId===this.user.id&&!t.done).length,openQuestions:b.questions.filter(q=>q.authorId===this.user.id&&q.status!=='closed').length,validCards:valid.length,invalidated:b.cards.filter(c=>c.invalidated&&c.status!=='archived').length,engine:'rules',checkedAt:new Date().toISOString()}
  }
  async ask(id:string,body:Row){await this.client(id);const question=text(body.question,1000),existing=(await this.rows('handover-questions',id)).find(q=>q.authorId===this.user.id&&q.question===question&&q.status!=='closed');if(existing)return existing;const campaigns=(await this.store.list('campaigns',this.user.tenant)).filter(c=>c.clientIds?.includes(id)&&!['clôturée','archivée'].includes(c.status));const row=await this.store.put('handover-questions',this.user.tenant,id,{question,authorId:this.user.id,author:this.user.name,ownerId:campaigns[0]?.contributorId||null,status:'open',answer:'',answerBy:null,cardIds:[]});await this.store.audit(this.user,'Question de reprise posée',id);return row}
  async answer(questionId:string,body:Row){this.write();const q=await this.store.get(questionId,'handover-questions',this.user.tenant);if(!q)fail('Question introuvable.',404);await this.client(q!.client);if(q!.authorId===this.user.id)fail('La réponse doit venir d’un autre membre du cabinet.',403);if(this.user.role==='contributor'&&q!.answerById&&q!.answerById!==this.user.id)fail('Seul l’auteur de la réponse ou un responsable peut la modifier.',403);const cardIds=[...new Set<string>(Array.isArray(body.cardIds)?body.cardIds:[])].slice(0,5);for(const id of cardIds){const c=await this.store.get(id,'cards',this.user.tenant);if(!c||c.client!==q!.client||c.status!=='published'||c.invalidated)fail('Une fiche citée n’est plus disponible.',409)}const answer=text(body.answer,4000);let createdSourceId=q!.createdSourceId||null,createdCardId=q!.createdCardId||null;if(body.createDraft===true){if(createdSourceId){const existing=await this.store.get(createdSourceId,'sources',this.user.tenant);if(existing&&!existing.deleted)await this.replaceSource(existing.id,{version:existing.version,content:answer})}else{const source=await this.store.put('sources',this.user.tenant,q!.client,{name:'Réponse à la question : '+q!.question.slice(0,120),text:answer,type:'handover-answer',hash:await fingerprint(answer),authorId:this.user.id,deleted:false,status:'ready'});createdSourceId=source.id;const card=await this.store.put('cards',this.user.tenant,q!.client,{title:q!.question.slice(0,180),content:answer,category:'handover',status:'draft',sourceIds:[source.id],authorId:this.user.id,author:this.user.name,engine:'human',invalidated:false,generated:false,history:[]});createdCardId=card.id}}const row=await this.store.update(q!,body.version,{...data(q!),answer,createdSourceId,createdCardId,answerBy:this.user.name,answerById:this.user.id,answeredAt:new Date().toISOString(),status:'answered',cardIds});await this.store.audit(this.user,'Réponse à une question de reprise',q!.client);return row}
@@ -207,10 +233,17 @@ export class HandoverService{
    const ref=portfolioReference(client.reference||'');
    if(ref)clientsByRef.set(ref,clientsByRef.has(ref)?null:client);
   }
+  // Check the entire sheet before creating clients, changing access or updating a plan.
+  const plans=new Map<string,Row>();
+  if(campaign)for(const plan of await this.store.list('handover-plans',tenant)){
+   if(plan.campaignId===campaign.id)plans.set(plan.client,plan);
+  }
   const matched=rows.map((row,index)=>{
    const client=clientsByRef.get(references[index]);
    if(client===null)fail('Ligne '+row.line+' : plusieurs dossiers portent cette référence.',409);
    if(client&&(client.dataScope||'fictional')!==scope)fail('Ligne '+row.line+' : le type du dossier existant diffère du type choisi.',409);
+   const issue=client&&portfolioPeriodError(plans.get(client.id)?.vat?.period,row.period);
+   if(issue)fail('Ligne '+row.line+' : '+issue,409);
    return {row,client};
   });
   const added=matched.filter(({client})=>!client||!campaign||!campaign.clientIds.includes(client.id));
@@ -232,7 +265,6 @@ export class HandoverService{
   for(const {client} of matched)if(!clientIds.includes(client!.id))clientIds.push(client!.id);
   if(newCampaign)campaign=await this.store.put('campaigns',tenant,null,{...newCampaign,clientIds});
   else if(added.length)campaign=await this.store.update(campaign!,campaign!.version,{...data(campaign!),clientIds,teamPending:true});
-  const plans=new Map((await this.store.list('handover-plans',tenant)).filter(plan=>plan.campaignId===campaign!.id).map(plan=>[plan.client,plan]));
   for(const {row,client} of matched){
    const id=client!.id, previous=plans.get(id);
    const matches=row.responsible?members.filter(member=>[member.name,member.email].some(value=>
@@ -342,6 +374,38 @@ export class HandoverService{
   return result;
  }
 
+ async createVatFollowUp(coverId:string,entryId:string,body:Row){
+  this.write();
+  if(body?.confirmed!==true)fail('Confirmez la création de la tâche de suivi.');
+  const title=text(body.title,300),tenant=this.user.tenant;
+  const cover=await this.store.get(coverId,'vat-covers',tenant);
+  if(!cover?.client)fail('Remplacement introuvable.',404);
+  const client=await this.client(cover.client);
+  if(!returnedVatCover(cover))fail('Confirmez le retour du titulaire avant de créer un suivi.',409);
+  const entry=Array.isArray(cover.entries)&&cover.entries.find((item:Row)=>item.id===entryId);
+  if(!entry)fail('Point du journal introuvable.',404);
+  if(entry.done!==false)fail('Ce point est déjà terminé.',409);
+  const plan=await this.store.get(cover.planId,'handover-plans',tenant);
+  const campaign=await this.store.get(cover.campaignId,'campaigns',tenant);
+  if(!plan?.vat||plan.client!==client.id||plan.campaignId!==cover.campaignId||!campaign?.clientIds?.includes(client.id)||
+    !['collecte','revue','prête'].includes(campaign.status)||['archived','archivée','Archivé','Archivée'].includes(client.status))
+   fail('Ce dossier n’a plus de reprise TVA active dans cette passation.',409);
+  if(this.user.role==='contributor'&&this.user.id!==plan.ownerId)fail('Seul le titulaire actuel ou un responsable peut créer le suivi.',403);
+  const owner=plan.ownerId&&await this.store.member?.(plan.ownerId,tenant);
+  if(!canActForClient(owner,client.id))fail('Attribuez la reprise à un membre actif ayant accès au dossier.',409);
+  const vatFollowUp={coverId:cover.id,entryId:entry.id,planId:plan.id};
+  const id=await followUpId(tenant,vatFollowUp);
+  const existing=await this.store.get(id,'tasks',tenant);
+  if(existing){
+   const link=existing.vatFollowUp as VatFollowUpLink|undefined;
+   if(!link||link.entryId!==vatFollowUp.entryId||!linkedUnfinishedEntry(cover,existing,link))fail('Ce suivi ne peut pas être retrouvé.',409);
+   return {task:existing,created:false};
+  }
+  const task=await this.store.put('tasks',tenant,client.id,{title,done:false,ownerId:plan.ownerId,campaignId:campaign.id,vatFollowUp,authorId:this.user.id},id);
+  await this.store.audit(this.user,'Suivi de remplacement créé',client.id);
+  return {task,created:true};
+ }
+
  async savePlan(clientId:string,body:Row){
   this.manager();await this.client(clientId);
   const campaign=await this.store.get(text(body.campaignId,100),'campaigns',this.user.tenant);
@@ -387,5 +451,5 @@ export class HandoverService{
   for(const participantId of [campaign.contributorId,campaign.readerId,campaign.validatorId]){const m=await this.store.member?.(participantId,this.user.tenant);if(!m?.active||campaign.clientIds.some((id:string)=>m.role!=='admin'&&!m.access?.includes(id)))fail('Les participants doivent être actifs et avoir accès aux dossiers.',409);if(participantId===campaign.validatorId&&!['admin','manager'].includes(m.role))fail('Le validateur doit être responsable.',409);}
   for(const id of campaign.clientIds){const b=await this.bundle(id);if(!b.cards.some(c=>c.status==='published'&&!c.invalidated))fail('Chaque dossier doit comporter au moins une fiche validée.',409);if(b.cards.some(c=>c.status!=='archived'&&(c.status!=='published'||c.invalidated)))fail('Des fiches restent à valider.',409);const plan=(await this.rows('handover-plans',id)).find(p=>p.campaignId===campaign.id);if(!plan?.ownerId||!plan?.nextAction)fail('Attribuez la prochaine action de chaque dossier.',409);if(plan.blocker)fail('Un blocage doit être résolu avant la transmission.',409);const owner=await this.store.member?.(plan.ownerId,this.user.tenant);if(!owner?.active||(owner.role!=='admin'&&!owner.access?.includes(id)))fail('Le responsable du dossier n’a plus les accès nécessaires.',409);}
  }
- async canCloseCampaign(campaign:Row){for(const id of campaign.clientIds){const b=await this.bundle(id),hash=await this.snapshot(b);if(b.questions.some(q=>q.status!=='closed'))fail('Des questions de reprise restent ouvertes.',409);if(!b.receipts.some(r=>r.authorId===campaign.readerId&&r.snapshot===hash))fail('Le repreneur doit confirmer la réception de chaque dossier dans sa version actuelle.',409)}}
+ async canCloseCampaign(campaign:Row){for(const id of campaign.clientIds){const b=await this.bundle(id),hash=await this.snapshot({...b,tasks:await this.receiptTasks(id,b.tasks)});if(b.questions.some(q=>q.status!=='closed'))fail('Des questions de reprise restent ouvertes.',409);if(!b.receipts.some(r=>r.authorId===campaign.readerId&&r.snapshot===hash))fail('Le repreneur doit confirmer la réception de chaque dossier dans sa version actuelle.',409)}}
 }

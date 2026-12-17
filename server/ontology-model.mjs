@@ -66,8 +66,8 @@ function checkDemoDates(result,snapshot,input){
 function checkedPlan(output,snapshot,input,demo){
  const result=validateOntologyResult(output,snapshot,input);
  for(const a of result.actions.filter(a=>a.type==='prepare_handover')){
-  if(snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&o.readerId===a.ownerId&&o.contributorId===a.contributorId&&a.clientIds.some(id=>o.clientIds.includes(id)))){
-   throw Error('Passation déjà ouverte pour ces participants et ce dossier. Les tâches et la prochaine action doivent rester ensemble. Utilise son campaignId sans prepare_handover ou demande une précision si plusieurs choix sont possibles.');
+  if(demo&&snapshot.objects.some(o=>o.kind==='handover'&&['collecte','revue'].includes(o.status)&&o.readerId===a.ownerId&&o.contributorId===a.contributorId&&a.clientIds.some(id=>o.clientIds.includes(id)))){
+   throw Error('Passation déjà ouverte pour ces participants et ce dossier. Utilise son campaignId sans prepare_handover ou demande une précision si plusieurs choix sont possibles.');
   }
   if(result.actions.some(b=>['create_task','update_handover_plan'].includes(b.type)&&a.clientIds.includes(b.clientId)&&b.campaignId!=='@new')){
    throw Error('Une nouvelle passation et ses tâches doivent rester ensemble. Utilise campaignId="@new" pour ses tâches et sa prochaine action, ou traite la passation existante séparément.');
@@ -128,13 +128,7 @@ export async function interpretOntology({snapshot,input,modelId,demo=false},gene
  if(documents.reduce((n,d)=>n+d.text.length,0)>100000)throw Object.assign(Error('Ces documents sont trop longs. Sélectionnez un document ou un extrait plus court.'),{status:413});
  const context={today:new Date().toISOString().slice(0,10),ontology,input,graph:metadata,documents};
  const planSchema=compact?relayPlanSchema(metadata):schema;
- const flags=handoverPriorities(snapshot,context.today);
- if(flags.length){
-  const summary={items:flags.slice(0,24),total:flags.length};
-  if(JSON.stringify({...context,priorities:summary}).length<=47000)context.priorities=summary;
- }
- const guide=" Si la demande concerne la reprise, vérifie les passations ouvertes du graphe avant toute création. Réutilise la passation des mêmes participants pour ce dossier ou demande de préciser si plusieurs correspondent. Les indices priorities sont partiels. Vérifie les objets référencés avant de citer un retard, un blocage, un point à clarifier ou une prochaine action manquante. Distingue faits et propositions. Ne modifie rien sans demande explicite.";
- const instructions=demo?system+guide+" En démonstration, vérifie d’abord graph.openHandovers. Si une passation ouverte couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan, sans prepare_handover. S’il en existe plusieurs correspondantes, demande une précision. Sinon prépare la nouvelle passation avec ses actions liées par @new. Pour une prochaine action demandée utilise update_handover_plan avec content. Deux tâches prioritaires si demandées sauf nombre explicite. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system+guide;
+ const instructions=demo?system+" En démonstration, vérifie d’abord graph.openHandovers. Si une passation ouverte couvre le dossier avec le même sortant et le même repreneur, réutilise son campaignId pour create_task et update_handover_plan, sans prepare_handover. S’il en existe plusieurs correspondantes, demande une précision. Sinon prépare la nouvelle passation avec ses actions liées par @new. Pour une prochaine action demandée utilise update_handover_plan avec content. Deux tâches prioritaires si demandées sauf nombre explicite. Omettre due sauf date explicite de la demande ou échéance connue de cette passation. Réponse de 50 mots maximum, sans répéter la liste.":system;
  const generated=await generate({modelId,schema:planSchema,maxOutputTokens:3500,system:instructions,prompt:prompt(context)});
  const readSnapshot={...snapshot,texts:Object.fromEntries(documents.map(d=>[d.id,d.text]))};
  try{return checkedPlan(generated.output,readSnapshot,input,demo)}catch(error){
