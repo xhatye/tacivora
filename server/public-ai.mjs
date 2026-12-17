@@ -138,7 +138,10 @@ export function registerPublicAi(app,{limited,reserveQuota,siteModel=answerPubli
   const snapshot=await ontologySnapshot(store,user,{scope:input.scope});
   await reserve(req,'dossier');
   try{res.json(await interpretOntology({snapshot,input,demo:true}))}
-  catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)}
+  catch(e){console.error('demo-ontology-inference-failed',e.name,e.status??0);
+   if(e.name==='TimeoutError')fail('L’IA de démo a mis trop de temps à répondre. Aucune modification n’a été enregistrée. Réessayez avec une demande plus courte.',503);
+   if(e.status)throw e;fail('L’IA n’a pas pu préparer une réponse fiable. Réessayez.',503)
+  }
  });
  app.post('/api/public/demo-context-chat',async(req,res)=>{
   requireAvailable();

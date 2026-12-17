@@ -53,9 +53,9 @@ jobs:
           sha256sum --strict -c ops/release/brief/off.sha256
           TACIVORA_RESUMPTION_AI_PROFILE=opt-in npm run build:supabase
           sha256sum --strict -c ops/release/brief/opt-in.sha256
-          node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs
-      - name: Rebuild the chat-centered workspace and verify its pinned baseline
-        run: bash ops/release/chat-center/rebuild.sh "$RUNNER_TEMP/tacivora-chat-center-workspace"
+          node --test tests/resumption-brief.test.mjs tests/ontology-handover-plan.test.mjs tests/vat-portfolio.test.mjs tests/ontology-task-preserve.test.mjs tests/ontology-demo-timeout.test.mjs
+      - name: Rebuild the polished workspace and verify its pinned baseline
+        run: bash ops/release/polish/rebuild.sh "$RUNNER_TEMP/tacivora-polish-workspace"
       - name: Rebuild active pricing and information pages from source
         run: |
           node --test ops/release/pricing/pricing.test.mjs
