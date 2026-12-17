@@ -1,0 +1,434 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 3dc8d65..5d8616c 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -14,6 +14,7 @@ import VatDesk, {initialVatView, type VatViewState} from './VatDesk';
+ import {hasPersonalVat} from './workbench-model';
+ import {INTERVIEW_TEMPLATES,type TemplateId} from './workflow-model';
+ import DossierAssistant from './DossierAssistant';
++import {prepareSourceChatDraft,type SourceChatDraft} from './source-chat-draft';
+ import {WorkspaceGlyphs,moveWorkspaceGlow} from './WorkspaceGlyphs';
+ import {WorkspaceIcon,WorkspaceIconProvider} from './WorkspaceIcons';
+ import type {HomeQuestion} from './home-search';
+@@ -137,6 +138,7 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
+   const [fromVat,setFromVat]=useState(false);
+   const [openVatImport,setOpenVatImport]=useState(false);
+   const [homeQuestion,setHomeQuestion]=useState<HomeQuestion|null>(null);
++  const [sourceChatDraft,setSourceChatDraft]=useState<SourceChatDraft|null>(null);
+   const [noteDraft,setNoteDraft]=useState<{text:string;clientId:string}|null>(null);
+   const [exercise,setExercise]=useState(Boolean(exerciseState));
+   const appearance=useWorkspaceAppearance();
+@@ -268,11 +270,11 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
+     }
+     setFromVat(destination==='clients'&&!!c&&view==='vat');
+     setOpenVatImport(destination==='vat'&&tab==='import-tableur');
+-    setHomeQuestion(null);
++    setHomeQuestion(null);setSourceChatDraft(null);
+     if(destination!=='vat')setExercise(false);
+     setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);main.current?.scrollTo(0,0);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+-  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setDockState('closed');setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
++  async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setSourceChatDraft(null);setNoteDraft(null);setDockState('closed');setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+   const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{
+     workspaceWrites.current++;
+     workspaceReadRevision.current++;
+@@ -299,6 +301,13 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
+       row.version===verifiedCard.version&&row.status==='published'&&!row.invalidated) : undefined;
+   const pending=state.cards.filter(c=>c.status==='review'||c.status==='draft'||c.invalidated).length;
+   const selectedClient=view==='clients'?state.clients.find(c=>c.id===clientId):undefined;
++  function openSourceChat(row:Source){
++    if(!state)return;
++    const draft=prepareSourceChatDraft(state,row);
++    if(!draft){notify('Ce document a changé ou n’est plus disponible. Actualisez le dossier.',true);return;}
++    navigate('assistant',draft.clientId);
++    setSourceChatDraft(draft);
++  }
+   function openCapturedCard(card:Card){navigate('clients',card.client||undefined,'cards');setSelectedCard(card)}
+   function openVerifiedCard(card:Card){
+     if(card.client)setVerifiedCard({id:card.id,client:card.client,tenant:card.tenant,version:card.version});
+@@ -390,7 +399,7 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+       <main id="main-content" ref={main} tabIndex={-1}>{!state.demo&&<WorkspaceAlerts events={notices.events} onDismiss={()=>{notices.clear();main.current?.focus({preventScroll:true});}}/>}<TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+-        {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onVerifiedCard={openVerifiedCard} onSource={source} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
++        {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onVerifiedCard={openVerifiedCard} onSource={source} onSourceChat={openSourceChat} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
+           {view==='dashboard'&&<Dashboard key={state.user.id+':'+clientTab} initialTab={clientTab} data={state}
+             onAsk={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} onSource={source}
+             onNewClient={()=>canValidate(state.user)?setModal('client'):navigate('clients')} navigate={navigate} onCreate={()=>setModal('campaign')} onCard={setSelectedCard} onInterview={client=>{setInterviewCategory('context');setInterviewClient(client)}} mutate={mutate}/>}
+@@ -424,7 +433,7 @@ export default function App({initialState,exerciseState,onExit}:{initialState?:S
+           }}}>
+           <DossierAssistant key={JSON.stringify([state.tenant.id??state.tenant.name,state.user.id,state.user.role,state.demo,chatEntrance.key])}
+             initialClientId={chatEntrance.client||(!chatVisited&&dockedChat?clientId||undefined:undefined)}
+-            homeQuestion={homeQuestion} data={state} docked={renderDock} visible={!mobileNav&&(fullChat||dockedChat)}
++            homeQuestion={homeQuestion} sourceChatDraft={sourceChatDraft} data={state} docked={renderDock} visible={!mobileNav&&(fullChat||dockedChat)}
+             onExpandDock={()=>navigate('assistant')} onCloseDock={()=>closeDock(true)}
+             onCard={setSelectedCard} onSource={source} navigate={navigate} mutate={mutate} notify={notify}
+             onDraft={canWrite(state.user)?(text,id)=>{setNoteDraft({text,clientId:id??''});openNote()}:undefined}/>
+diff --git a/src/ClientDossier.tsx b/src/ClientDossier.tsx
+index 25916df..f362c22 100644
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -12,7 +12,7 @@ import ValidatedHandoverNotes from './ValidatedHandoverNotes';
+ import SourceWorkspace from './SourceWorkspace';
+ import {Badge, Button, Progress, dateFr, moveBetweenTabs} from './ui';
+ import {WorkspaceIconPicker} from './WorkspaceIcons';
+-import {BLOCKS, type Card, type Client, type State} from './types';
++import {BLOCKS, type Card, type Client, Source, type State} from './types';
+ import type {HomeQuestion} from './home-search';
+ import './client-dossier.css';
+ const DossierRelations=lazy(()=>import('./DossierRelations'));
+@@ -29,6 +29,7 @@ type Props = {
+   onCard: (card: Card) => void;
+   onVerifiedCard?: (card: Card) => void;
+   onSource: (id: string, passageId?: string, expected?:{version:number;client:string;tenant:string}) => void;
++  onSourceChat?: (source:Source) => void;
+   onInterview: (category?: string) => void;
+   mutate: (path: string, method: string, body?: unknown, message?: string) => Promise<unknown>;
+   notify: (text: string, error?: boolean) => void;
+@@ -45,7 +46,7 @@ const tabs = [
+ const formats = [['pdf', 'PDF'], ['md', 'Markdown'], ['json', 'JSON']] as const;
+ type Tab = (typeof tabs)[number][0];
+ 
+-export default function ClientDossier({data, client, initialTab, backLabel, onBack,onConfigureAi, onAsk, onBrief, onCard, onVerifiedCard, onSource, onInterview, mutate, notify}: Props) {
++export default function ClientDossier({data, client, initialTab, backLabel, onBack,onConfigureAi, onAsk, onBrief, onCard, onVerifiedCard, onSource, onSourceChat, onInterview, mutate, notify}: Props) {
+   const id = useId();
+   const [tab, setTab] = useState<Tab>(() => tabs.find(([key]) => key === initialTab)?.[0] ?? 'summary');
+   const [task, setTask] = useState('');
+@@ -229,7 +230,7 @@ export default function ClientDossier({data, client, initialTab, backLabel, onBa
+           : <div className="dossier-empty"><p>Aucune consigne dans ce dossier.</p></div>}
+       </section>}
+ 
+-      {tab==='sources'&&<SourceWorkspace data={data} client={client} onSource={onSource} mutate={mutate} notify={notify}/>}
++      {tab==='sources'&&<SourceWorkspace data={data} client={client} onSource={onSource} onAskSource={onSourceChat} mutate={mutate} notify={notify}/>}
+       {tab==='handover'&&<>
+         <ValidatedHandoverNotes data={data} client={client} mutate={mutate} onOpen={onVerifiedCard??onCard}/>
+         <ConversationHandoverDraft data={data} client={client} mutate={mutate} onCard={onVerifiedCard??onCard} onSource={onSource} onViewDraft={() => openTab('cards')}/>
+diff --git a/src/DossierAssistant.tsx b/src/DossierAssistant.tsx
+index b42e2e7..6746d55 100644
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,4 +1,5 @@
+ import {canUseDossierAi} from './feature-access';
++import {sourceChatDraftIsCurrent,type SourceChatDraft} from './source-chat-draft';
+ import {verifiedVatShortcut} from './vat-handoff-context';
+ import {useEffect,useRef,useState} from 'react';
+ import {ArrowUpRight,ChevronDown,ChevronRight,FileText,Globe,History,Pencil,Plus,X} from 'lucide-react';
+@@ -38,6 +39,7 @@ type Props={
+   onCloseDock?:()=>void;
+   visible?:boolean;
+   homeQuestion?:HomeQuestion|null;
++  sourceChatDraft?:SourceChatDraft|null;
+   onCard:(card:Card)=>void;
+   onSource?:(id:string)=>void;
+   navigate:(view:View,client?:string,tab?:string,planId?:string)=>void;
+@@ -55,14 +57,14 @@ function CitedText({card,citation}:{card:Card;citation:Citation}){
+   return <p>{card.content.slice(0,start)}<mark>{quote}</mark>{card.content.slice(start+quote.length)}</p>;
+ }
+ 
+-export default function DossierAssistant({data,initialClientId,homeQuestion,onCard,onSource,navigate,mutate,notify,onDraft,docked=false,visible=true,onExpandDock,onCloseDock}:Props){
++export default function DossierAssistant({data,initialClientId,homeQuestion,sourceChatDraft,onCard,onSource,navigate,mutate,notify,onDraft,docked=false,visible=true,onExpandDock,onCloseDock}:Props){
+   const storageKey=chatHistoryKey(data);
+   const [threads,setThreads]=useState(()=>readChatThreads(storageKey));
+   const history=visibleChatThreads(threads,data);
+   const recentHistory=history.filter(thread=>!thread.archived);
+   const [selection,setSelection]=useState(()=>{
+     const last=recentHistory.find(thread=>!initialClientId||thread.scope===initialClientId);
+-    return {scope:homeQuestion?.clientId??initialClientId??last?.scope??CABINET_SCOPE,id:homeQuestion?null:last?.id??null};
++    return {scope:sourceChatDraft?.clientId??homeQuestion?.clientId??initialClientId??last?.scope??CABINET_SCOPE,id:homeQuestion||sourceChatDraft?null:last?.id??null};
+   });
+   const [showHistory,setShowHistory]=useState(false);
+   const [historyQuery,setHistoryQuery]=useState('');
+@@ -91,6 +93,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
+   const citationTrigger=useRef<HTMLButtonElement>(null);
+   const previewTitle=useRef<HTMLHeadingElement>(null);
+   const received=useRef<HomeQuestion|null>(null);
++  const focusedSourceDraft=useRef<SourceChatDraft|null>(null);
+   const client=data.clients.find(item=>item.id===selection.scope);
+   const cabinet=selection.scope===CABINET_SCOPE||!client;
+   const vatShortcut=cabinet?null:verifiedVatShortcut(data,client);
+@@ -126,10 +129,20 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
+   },[docked,visible]);
+ 
+   useEffect(()=>{
+-    if(!homeQuestion||homeQuestion.clientId!==clientId||homeQuestion===received.current)return;
++    if(sourceChatDraft||!homeQuestion||homeQuestion.clientId!==clientId||homeQuestion===received.current)return;
+     received.current=homeQuestion;
+     void ask(homeQuestion);
+-  },[homeQuestion,clientId]);
++  },[homeQuestion,sourceChatDraft,clientId]);
++
++  useEffect(()=>{
++    if(!sourceChatDraft||!visible||focusedSourceDraft.current===sourceChatDraft)return;
++    const frame=requestAnimationFrame(()=>{
++      if(!composer.current)return;
++      focusedSourceDraft.current=sourceChatDraft;
++      composer.current.focusDraft(false);
++    });
++    return ()=>cancelAnimationFrame(frame);
++  },[sourceChatDraft,visible]);
+ 
+   useEffect(()=>()=>{
+     fileRequest.current?.abort();fileRequest.current=null;
+@@ -208,6 +221,9 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
+     const value=request.text.trim();
+     if(request.clientId!==clientId||!value||value.length>1000||pending)return;
+     if(request.localExcerpt)return askFile(request,value);
++    if(request.documents.some(doc=>doc.sourceDraftTenant&&!sourceChatDraftIsCurrent(data,doc,clientId))){
++      setAssistantError('Ce document a changé. Retirez-le ou ouvrez sa version actuelle.');return;
++    }
+     setFilePreview(null);
+     const threadId=selection.id??crypto.randomUUID();
+     setAssistantError('');
+@@ -558,7 +574,7 @@ export default function DossierAssistant({data,initialClientId,homeQuestion,onCa
+         <SearchComposer key={composerRevision} ref={composer} layout="overview" footer data={data} clientId={clientId} onClientChange={id=>selectThread(id,null,false)}
+           question={question} setQuestion={text=>{setQuestion(text);setAssistantError('')}} label={cabinet?'Votre question au cabinet':'Votre question sur le dossier'}
+           pending={!!pending} chatFileMode={{visible}}
+-          initialContext={composerRevision===0?homeQuestion?.documents:undefined}
++          initialContext={composerRevision===0?(sourceChatDraft?[sourceChatDraft]:homeQuestion?.documents):undefined}
+           voiceEnabled={visible&&(useAi||(cabinet&&data.demo))} onVoiceChange={setDictating} navigate={navigate} onAsk={ask}/>
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+         <p className="sourced-search-note">
+diff --git a/src/SearchComposer.tsx b/src/SearchComposer.tsx
+index e6696df..7ad4526 100644
+--- a/src/SearchComposer.tsx
++++ b/src/SearchComposer.tsx
+@@ -12,6 +12,7 @@ import type {Source,State,View} from './types';
+ import VoiceInput,{canDictate,type VoiceInputHandle} from './VoiceInput';
+ import RollbackModelSelector from './RollbackModelSelector';
+ import ChatFileExcerptDialog from './ChatFileExcerptDialog';
++import {sourceChatDraftIsCurrent} from './source-chat-draft';
+ import {chatFileScopeKey,localChatFileAllowed,type ChatFileExcerpt,type ScopedChatExcerpt} from './chat-file-excerpt';
+ import './search-composer.css';
+ 
+@@ -53,6 +54,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   const [localFile,setLocalFile]=useState<{file:File;key:string}|null>(null);
+   const [localExcerpt,setLocalExcerpt]=useState<ScopedChatExcerpt|null>(null);
+   const [attachmentConsent,setAttachmentConsent]=useState(false);
++  const [showSourceDraftNotice,setShowSourceDraftNotice]=useState(true);
+   const [mention,setMention]=useState<Mention|null>(null);
+   const [mentionIndex,setMentionIndex]=useState(0);
+   const [busy,setBusy]=useState(false),[error,setError]=useState('');
+@@ -70,7 +72,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   const inScope=(id?:string|null)=>cabinet?data.clients.some(dossier=>dossier.id===id):id===client?.id;
+   const sources=data.sources.filter(item=>!item.deleted&&inScope(item.client));
+   const cards=data.cards.filter(item=>item.status==='published'&&!item.invalidated&&inScope(item.client));
+-  const documents=attachments.filter(item=>!item.id||(item.kind==='card'?cards:sources).some(row=>row.id===item.id&&row.version===item.version));
++  const documents=attachments.filter(item=>item.sourceDraftTenant?sourceChatDraftIsCurrent(data,item,clientId):
++    !item.id||(item.kind==='card'?cards:sources).some(row=>row.id===item.id&&row.version===item.version));
++  const staleSourceDraft=attachments.find(item=>item.sourceDraftTenant&&!documents.includes(item));
+   const fileKey=chatFileScopeKey(data,clientId);
+   const allowFile=!!chatFileMode&&localChatFileAllowed(data,clientId);
+   const scopedFile=allowFile&&localExcerpt?.key===fileKey?localExcerpt:null;
+@@ -146,7 +150,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+ 
+   function submit(text:string){
+     const value=text.trim();
+-    if(!value||value.length>1000||busy||dictating||pending||scopedOpen||scopedFile&&!data.demo&&!attachmentConsent)return;
++    if(!value||value.length>1000||busy||dictating||pending||staleSourceDraft||scopedOpen||scopedFile&&!data.demo&&!attachmentConsent)return;
+     if(!client&&!cabinet){setError(data.clients.length?'Choisissez le dossier de votre question.':'Ajoutez un dossier pour lancer la recherche.');scope.current?.focus();return}
+     setMenu(null);
+     setShow(false);
+@@ -160,6 +164,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+       });
+       return;
+     }
++    if(documents.some(item=>item.sourceDraftTenant))setShowSourceDraftNotice(false);
+     onAsk({clientId,text:value,documents});
+   }
+ 
+@@ -184,6 +189,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   }
+ 
+   function attachFile(id?:ConnectorId){
++    if(staleSourceDraft){setMenu(null);setError('Retirez le document indisponible avant d’ajouter une autre source.');return;}
+     if(!file.current)return;
+     if(scopedFile){setMenu(null);setError('Retirez l’extrait actuel avant de joindre un autre fichier.');return;}
+     uploadProvider.current=id;
+@@ -284,6 +290,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+   },[menu]);
+ 
+   async function loadDocument(read:()=>Promise<SearchDocument>,selection?:Mention){
++    if(staleSourceDraft){setMenu(null);setError('Retirez le document indisponible avant d’ajouter une autre source.');return;}
+     if(documents.length>=contextLimit){
+       setError('Vous pouvez ajouter jusqu’à quatre éléments de contexte.');
+       return;
+@@ -378,11 +385,17 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+           </div>
+           {!!documents.length&&<div className="composer-context" aria-label="Contexte sélectionné">
+             {documents.map(document=><span key={document.kind+':'+(document.id??document.name)} className="home-search-file">
+-              <FileText size={14}/><span>{document.name}</span>
++              <FileText size={14}/><span>{document.name}{document.sourceDraftTenant?' · version '+document.version:''}</span>
+               <button type="button" aria-label={'Retirer '+document.name} disabled={busy||pending}
+-                onClick={()=>setAttachments(current=>current.filter(item=>item!==document))}><X size={14}/></button>
++                onClick={()=>{setAttachments(current=>current.filter(item=>item!==document));input.current?.focus({preventScroll:true});}}><X size={14}/></button>
+             </span>)}
+           </div>}
++          {staleSourceDraft&&<div className="composer-context" aria-label="Document du brouillon indisponible">
++            <span className="home-search-file"><FileText size={14} aria-hidden="true"/><span>Document indisponible</span>
++              <button type="button" aria-label="Retirer le document indisponible" disabled={busy||pending}
++                onClick={()=>{setAttachments(current=>current.filter(item=>item!==staleSourceDraft));input.current?.focus({preventScroll:true});}}><X size={14}/></button>
++            </span>
++          </div>}
+           {scopedFile&&<div className="composer-context" aria-label="Extrait de fichier sélectionné">
+             <span className="home-search-file" title={scopedFile.fileName}>
+               <FileText size={14} aria-hidden="true"/><span>{scopedFile.fileName} · {scopedFile.location}</span>
+@@ -429,7 +442,7 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+               {allowedVoice&&<button ref={mic} className="search-dictate" type="button" title="Dicter une question" aria-label="Dicter une question" disabled={busy||pending}
+                 onClick={startVoice}><Mic size={18}/>{!overview&&<span>Dicter</span>}</button>}
+               {(!overview||!!question.trim())&&<button type="submit" className="home-search-send" aria-label="Envoyer la question"
+-                disabled={busy||pending||!question.trim()||tooLong||Boolean(scopedFile&&!data.demo&&!attachmentConsent)}><ArrowUp size={19}/></button>}
++                disabled={busy||pending||!!staleSourceDraft||!question.trim()||tooLong||Boolean(scopedFile&&!data.demo&&!attachmentConsent)}><ArrowUp size={19}/></button>}
+             </div>
+           </div>
+         </>}
+@@ -450,6 +463,9 @@ export default function SearchComposer({ref,data,clientId,onClientChange,questio
+           })}
+         </ul>}
+       </div>
++      {staleSourceDraft&&<p className="home-search-status" role="status">Le document a changé ou n’est plus accessible. Retirez-le ou ouvrez sa version actuelle.</p>}
++      {!staleSourceDraft&&showSourceDraftNotice&&documents.some(item=>item.sourceDraftTenant)&&
++        <p className="home-search-status" role="status">Document ajouté au brouillon. Rien n’a été envoyé.</p>}
+       {selectVoiceDossier&&<p className="home-search-status">Pour dicter, <button type="button" className="text-button"
+         aria-haspopup="dialog" aria-expanded={menu==='scope'} aria-controls={menu==='scope'?popupId:undefined}
+         disabled={busy||pending} onClick={()=>open('scope')}>choisissez un dossier</button>.</p>}
+diff --git a/src/SourceWorkspace.tsx b/src/SourceWorkspace.tsx
+index de9e95e..89528ef 100644
+--- a/src/SourceWorkspace.tsx
++++ b/src/SourceWorkspace.tsx
+@@ -1,6 +1,7 @@
+ import DossierConnections from './DossierConnections';
++import {prepareSourceChatDraft} from './source-chat-draft';
+ import {useEffect,useState} from 'react';
+-import {Clock3,FileText,FolderSync,LoaderCircle,Pencil,Trash2,Upload} from 'lucide-react';
++import {Clock3,FileText,FolderSync,LoaderCircle,MessageSquare,Pencil,Trash2,Upload} from 'lucide-react';
+ import {api} from './api';
+ import {Button,Empty,Modal} from './ui';
+ import DictationField from './DictationField';
+@@ -9,14 +10,21 @@ import ImportDocuments from './ImportDocuments';
+ import QuickNote from './QuickNote';
+ import {extractDocument} from './document-input';
+ import {DossierPassages} from './SourcePassages';
++import './source-chat-action.css';
+ import type {State,Client,Source} from './types';
+-type Props={data:State;client:Client;onSource:(id:string,passageId?:string)=>void;mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<any>;notify:(text:string,error?:boolean)=>void};
+-export default function SourceWorkspace({data,client,onSource,mutate,notify}:Props){const[noting,setNoting]=useState(false),[importing,setImporting]=useState(false),[editing,setEditing]=useState<any>(null),[content,setContent]=useState(''),[history,setHistory]=useState<any>(null),[connection,setConnection]=useState<any>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const writable=data.user.role!=='reader',manager=['admin','manager'].includes(data.user.role),sources=data.sources.filter(s=>s.client===client.id);
++type Props={data:State;client:Client;onSource:(id:string,passageId?:string)=>void;onAskSource?:(source:Source)=>void;mutate:(path:string,method:string,body?:unknown,message?:string)=>Promise<any>;notify:(text:string,error?:boolean)=>void};
++export default function SourceWorkspace({data,client,onSource,onAskSource,mutate,notify}:Props){const[noting,setNoting]=useState(false),[importing,setImporting]=useState(false),[editing,setEditing]=useState<any>(null),[content,setContent]=useState(''),[history,setHistory]=useState<any>(null),[connection,setConnection]=useState<any>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const writable=data.user.role!=='reader',manager=['admin','manager'].includes(data.user.role),sources=data.sources.filter(s=>s.client===client.id);
++ function canAskSource(s:Source){return !!onAskSource&&s.client===client.id&&!!prepareSourceChatDraft(data,s)}
++ function askSource(s:Source){
++  if(!canAskSource(s))return;
++  const {id,tenant,client,version,created,updated,name,type,status}=s;
++  onAskSource?.({id,tenant,client,version,created,updated,name,type,status});
++ }
+  async function edit(s:Source){setError('');setBusy(true);try{const row=await api('/sources/'+s.id);setEditing(row);setContent(row.text||'')}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+  async function save(){setBusy(true);setError('');try{const result=await mutate('/sources/'+editing.id+'/content','PATCH',{version:editing.version,content});notify(result.unchanged?'Le texte est inchangé.':`Nouvelle version enregistrée : ${result.affected} fiche(s) à relire.`);setEditing(null)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+  async function versions(s:Source){setBusy(true);try{const rows=await api('/sources/'+s.id+'/history');setHistory({name:s.name,rows})}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+  async function sync(){setBusy(true);try{const r=await mutate('/clients/'+client.id+'/connector/sync','POST',{});notify(`${r.documents.length} document(s) vérifié(s), ${r.withdrawn||0} retiré(s). Les fiches concernées sont signalées à la relecture.`)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+- return <div className="hw-sources"><div className="toolbar"><div><h2 className="small-heading">Documents de référence</h2><p className="muted">Procédures, notes et entretiens à consulter pour vérifier les consignes de ce dossier.</p></div>{writable&&<div className="qn-source-actions"><Button variant="secondary" onClick={()=>setNoting(true)}><Pencil size={16}/>Ajouter une consigne</Button><Button onClick={()=>setImporting(true)}><Upload size={16}/>Importer des documents</Button></div>}</div>{manager&&<DossierConnections data={data} client={client} mutate={mutate}/>} <div className="source-list">{sources.map(s=><div className="source-row hw-source-row" key={s.id}><button onClick={()=>onSource(s.id)}><span className="file-icon"><FileText size={20}/></span><span><strong>{s.name}</strong><small>{s.type.toUpperCase()} · version {s.version}</small></span></button>{writable&&<>{(manager||s.authorId===data.user.id)&&<button className="icon-button" disabled={busy} aria-label={'Nouvelle version de '+s.name} onClick={()=>{void edit(s)}}><Pencil size={16}/></button>}<button className="icon-button" disabled={busy} aria-label={'Historique de '+s.name} onClick={()=>{void versions(s)}}><Clock3 size={16}/></button></>}{manager&&<button className="icon-button" aria-label={'Supprimer '+s.name} onClick={()=>{if(window.confirm('Retirer cette source ? Les fiches qui la citent devront être revues.'))void mutate('/sources/'+s.id,'DELETE',undefined,'Source retirée, fiches à relire.').catch(()=>{})}}><Trash2 size={16}/></button>}</div>)}</div>{!sources.length&&<Empty icon={<FileText/>} title="Aucun document de référence" description="Ajoutez une procédure ou une note à consulter lors de la reprise du dossier."/>}
++ return <div className="hw-sources"><div className="toolbar"><div><h2 className="small-heading">Documents de référence</h2><p className="muted">Procédures, notes et entretiens à consulter pour vérifier les consignes de ce dossier.</p></div>{writable&&<div className="qn-source-actions"><Button variant="secondary" onClick={()=>setNoting(true)}><Pencil size={16}/>Ajouter une consigne</Button><Button onClick={()=>setImporting(true)}><Upload size={16}/>Importer des documents</Button></div>}</div>{manager&&<DossierConnections data={data} client={client} mutate={mutate}/>} <div className="source-list">{sources.map(s=><div className="source-row hw-source-row" key={s.id}><button onClick={()=>onSource(s.id)}><span className="file-icon"><FileText size={20}/></span><span><strong>{s.name}</strong><small>{s.type.toUpperCase()} · version {s.version}</small></span></button>{canAskSource(s)&&<button type="button" className="hw-source-ask" aria-label={'Utiliser dans le chat : '+s.name} onClick={()=>askSource(s)}><MessageSquare size={15} aria-hidden="true"/>Utiliser dans le chat</button>}{writable&&<>{(manager||s.authorId===data.user.id)&&<button className="icon-button" disabled={busy} aria-label={'Nouvelle version de '+s.name} onClick={()=>{void edit(s)}}><Pencil size={16}/></button>}<button className="icon-button" disabled={busy} aria-label={'Historique de '+s.name} onClick={()=>{void versions(s)}}><Clock3 size={16}/></button></>}{manager&&<button className="icon-button" aria-label={'Supprimer '+s.name} onClick={()=>{if(window.confirm('Retirer cette source ? Les fiches qui la citent devront être revues.'))void mutate('/sources/'+s.id,'DELETE',undefined,'Source retirée, fiches à relire.').catch(()=>{})}}><Trash2 size={16}/></button>}</div>)}</div>{!sources.length&&<Empty icon={<FileText/>} title="Aucun document de référence" description="Ajoutez une procédure ou une note à consulter lors de la reprise du dossier."/>}
+  {writable&&sources.length>0&&<DossierPassages key={client.id} data={data} clientId={client.id} onSource={onSource} mutate={mutate}/>}
+  {noting&&<QuickNote data={data} clientId={client.id} mutate={mutate} onClose={()=>setNoting(false)} onSaved={()=>{}} onSourceSaved={()=>{}}/>}
+  {importing&&<Modal title="Importer des documents" subtitle={client.name} onClose={()=>setImporting(false)} wide><ImportDocuments data={data} clientId={client.id} compact mutate={mutate} onDone={()=>setImporting(false)}/></Modal>}
+diff --git a/src/home-search.ts b/src/home-search.ts
+index 7e88286..1d776ca 100644
+--- a/src/home-search.ts
++++ b/src/home-search.ts
+@@ -2,7 +2,7 @@ import type {Card} from './types';
+ import {normalizeSearch} from './workspace-search';
+ import type {ScopedChatExcerpt} from './chat-file-excerpt';
+ 
+-export type SearchDocument={name:string;text:string;id?:string;version?:number;kind?:'source'|'card';clientId?:string};
++export type SearchDocument={name:string;text:string;id?:string;version?:number;kind?:'source'|'card';clientId?:string;sourceDraftTenant?:string;sourceDraftActor?:string};
+ export type HomeQuestion={clientId:string;text:string;documents:SearchDocument[];publicTax?:boolean;web?:boolean;localExcerpt?:ScopedChatExcerpt;attachmentConsent?:boolean};
+ export const CABINET_SCOPE='@cabinet';
+ 
+diff --git a/src/source-chat-action.css b/src/source-chat-action.css
+new file mode 100644
+index 0000000..d0de5c3
+--- /dev/null
++++ b/src/source-chat-action.css
+@@ -0,0 +1,18 @@
++.hw-source-row .hw-source-ask {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  gap: 6px;
++  min-height: 44px;
++  padding: 0 8px;
++  border-radius: 8px;
++  background: transparent;
++  color: var(--action);
++  font-size: 12px;
++  font-weight: 600;
++  line-height: 16px;
++  flex: 0 0 auto;
++}
++.hw-source-row .hw-source-ask:hover {
++  background: color-mix(in srgb, var(--sky) 32%, transparent);
++}
+diff --git a/src/source-chat-draft.ts b/src/source-chat-draft.ts
+new file mode 100644
+index 0000000..fc43b58
+--- /dev/null
++++ b/src/source-chat-draft.ts
+@@ -0,0 +1,25 @@
++import type {SearchDocument} from './home-search';
++import type {Source,State} from './types';
++
++export type SourceChatDraft=SearchDocument&{id:string;version:number;kind:'source';clientId:string;sourceDraftTenant:string;sourceDraftActor:string};
++
++/** Reduces a currently visible source to one exact reference, never its body. */
++export function prepareSourceChatDraft(data:State,source:Pick<Source,'id'|'client'|'tenant'|'version'>):SourceChatDraft|null{
++ if(!data.user.id||!source.id||!source.client||!source.tenant||!Number.isSafeInteger(source.version)||source.version<1||
++   (data.tenant.id&&data.tenant.id!==source.tenant)||data.user.tenant!==source.tenant||
++   (Array.isArray(data.user.access)&&!data.user.access.includes(source.client)))return null;
++ const matches=data.clients.filter(client=>client.id===source.client&&client.tenant===source.tenant&&
++  !['archived','archivé','archivée'].includes(client.status.toLowerCase()));
++ if(matches.length!==1)return null;
++ const rows=data.sources.filter(row=>row.id===source.id&&row.client===source.client&&row.tenant===source.tenant);
++ const [row]=rows;
++ if(rows.length!==1||row.deleted||row.status!=='ready'||row.version!==source.version||!row.name.trim())return null;
++ if(data.user.role==='reader'&&!data.cards.some(card=>card.client===source.client&&card.tenant===source.tenant&&
++  card.status==='published'&&!card.invalidated&&card.sourceIds.includes(row.id)&&card.sourceVersions?.[row.id]===row.version))return null;
++ return {id:row.id,version:row.version,kind:'source',name:row.name,text:'',clientId:source.client,sourceDraftTenant:source.tenant,sourceDraftActor:data.user.id};
++}
++
++export function sourceChatDraftIsCurrent(data:State,document:SearchDocument,clientId:string){
++ if(document.sourceDraftActor!==data.user.id||document.kind!=='source'||!document.id||!document.sourceDraftTenant||!document.version||document.clientId!==clientId)return false;
++ return !!prepareSourceChatDraft(data,{id:document.id,client:clientId,tenant:document.sourceDraftTenant,version:document.version});
++}
+diff --git a/tests/source-chat-draft.test.mjs b/tests/source-chat-draft.test.mjs
+new file mode 100644
+index 0000000..ab28199
+--- /dev/null
++++ b/tests/source-chat-draft.test.mjs
+@@ -0,0 +1,29 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {prepareSourceChatDraft,sourceChatDraftIsCurrent} from '../src/source-chat-draft.ts';
++const scope={id:'dossier-a',tenant:'team-a',status:'actif'};
++const source={id:'one-drive-source',client:scope.id,tenant:scope.tenant,name:'Collecte des justificatifs',status:'ready',version:3,text:'No body in draft'};
++const state={tenant:{id:scope.tenant},user:{id:'manager-a',tenant:scope.tenant,role:'manager',access:[scope.id]},clients:[scope],sources:[source],cards:[]};
++test('draft captures the dossier and exact version as display metadata, with no source body',()=>{
++ const draft=prepareSourceChatDraft(state,source);
++ assert.deepEqual(draft,{name:source.name,text:'',kind:'source',id:source.id,clientId:scope.id,version:3,sourceDraftTenant:scope.tenant,sourceDraftActor:'manager-a'});
++ assert(sourceChatDraftIsCurrent(state,draft,scope.id));
++});
++test('withdrawal, loss of access, version changes or scope changes never substitute a different source',()=>{
++ const draft=prepareSourceChatDraft(state,source);
++ for(const unavailable of [
++  {...state,clients:[]},{...state,clients:[{...scope,status:'archivé'}]},
++  {...state,sources:[{...source,deleted:true}]},{...state,sources:[{...source,status:'withdrawn'}]},
++  {...state,sources:[{...source,version:4}]},{...state,sources:[source,{...source}]},
++  {...state,user:{...state.user,id:'different'}},{...state,user:{...state.user,access:[]}},
++  {...state,tenant:{id:'team-b'}},
++ ])assert.equal(sourceChatDraftIsCurrent(unavailable,draft,scope.id),false);
++ assert.equal(sourceChatDraftIsCurrent(state,draft,'@cabinet'),false);
++});
++test('reader needs a current validated source version in the exact dossier',()=>{
++ const reader={...state,user:{...state.user,role:'reader'}};
++ const approval={client:scope.id,tenant:scope.tenant,status:'published',sourceIds:[source.id],sourceVersions:{[source.id]:source.version}};
++ for(const card of [{...approval,sourceVersions:{}},{...approval,status:'draft'},{...approval,client:'dossier-b'},{...approval,invalidated:true}])
++  assert.equal(prepareSourceChatDraft({...reader,cards:[card]},source),null);
++ assert(prepareSourceChatDraft({...reader,cards:[approval]},source));
++});
