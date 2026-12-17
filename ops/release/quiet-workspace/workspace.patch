@@ -1,0 +1,789 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -58,6 +58,8 @@
+ import Landing from './Landing';
+ import CloudSettings from './CloudSettings';
+ import {CabinetIdentity,PersonalSettings,getStartView} from './WorkspaceSettings';
++import {WorkspaceAlerts} from './WorkspaceAlerts';
++import {useWorkspaceNotifications} from './workspace-notifications';
+ import {Brand,Avatar,Badge,Button,Empty,Modal,Heading,Progress,Loading,SectionTitle,dateFr,moveBetweenTabs} from './ui';
+ import {BLOCKS,ROLE_LABELS,type State,type View,type Client,type Campaign,type Card,type Source,type Interview,type User} from './types';
+ 
+@@ -162,7 +164,16 @@
+   const[dictationEntry,setDictationEntry]=useState(()=>Boolean(initialState?.demo&&new URLSearchParams(window.location.search).get('dictee')==='1'));
+   const[noteOpen,setNoteOpen]=useState(dictationEntry),[syncing,setSyncing]=useState(false);
+   const notify=useCallback((text:string,error=false)=>setToast({text,error}),[]);
+-  const refresh=useCallback(async()=>{const next=await loadState();setState(next);return next},[]);
++  const notices=useWorkspaceNotifications(state);
++  const observeNotices=notices.observe;
++  const workspaceReadRevision=useRef(0);
++  const workspaceWrites=useRef(0);
++  const refresh=useCallback(async()=>{
++    const revision=++workspaceReadRevision.current;
++    const next=await loadState();
++    if(revision===workspaceReadRevision.current){observeNotices(next,false);setState(next);}
++    return next;
++  },[observeNotices]);
+   const connectionReturn=useRef(false);
+   useEffect(()=>{
+     if(!state||state.demo||connectionReturn.current)return;
+@@ -214,7 +225,33 @@
+   },[mobileNav]);
+   useEffect(()=>{if(initialState)return;let active=true;api('/session').then(async r=>{if(r.user){const next=await loadState();if(active)setState(next)}}).catch(e=>{if(active)notify(e.message,true)}).finally(()=>{if(active)setBoot(false)});return()=>{active=false}},[notify]);
+   useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(null),5000);return()=>clearTimeout(t)},[toast]);
+-  useEffect(()=>{if(!initialState||initialState.demo)return;const update=()=>{if(document.visibilityState==='visible')loadState().then(setState).catch(e=>{if([401,403].includes(e.status))onExit?.();else notify('Le partage n’a pas pu être actualisé. Réessayez.',true)})};const timer=setInterval(update,30000);window.addEventListener('focus',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update)}},[initialState,onExit,notify]);
++  useEffect(()=>{
++    if(!initialState||initialState.demo)return;
++    let active=true;
++    async function update(mayNotify:boolean){
++      if(document.visibilityState!=='visible')return;
++      // Own writes already have the existing toast. Focus recovery refreshes the
++      // baseline silently; only the regular foreground refresh can announce.
++      const wasWriting=workspaceWrites.current>0;
++      const revision=++workspaceReadRevision.current;
++      try{
++        const next=await loadState();
++        if(!active||revision!==workspaceReadRevision.current)return;
++        observeNotices(next,mayNotify&&!wasWriting&&workspaceWrites.current===0&&
++          document.visibilityState==='visible'&&document.hasFocus());
++        setState(next);
++      }catch(e){
++        if(!active||revision!==workspaceReadRevision.current)return;
++        const failure=e as Error&{status?:number};
++        if(failure.status===401||failure.status===403)onExit?.();
++        else notify('Le partage n’a pas pu être actualisé. Réessayez.',true);
++      }
++    }
++    const timer=setInterval(()=>void update(true),30000);
++    const onFocus=()=>void update(false);
++    window.addEventListener('focus',onFocus);
++    return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',onFocus);};
++  },[initialState,notify,onExit,observeNotices]);
+   const navigate:Nav=useCallback((v,c,tab,planId)=>{
+     const destination=v==='campaigns'&&tab==='vat'?'vat':v;
+     if(destination==='assistant'){
+@@ -236,7 +273,13 @@
+     setView(destination);setClientId(c||null);setClientTab(tab||'summary');setMobileNav(false);main.current?.scrollTo(0,0);workspaceFrame.current?.scrollTo(0,0);window.scrollTo(0,0);
+   },[state?.handoverPlans,view]);
+   async function persona(id='user-lea'){setBusy(true);try{await api('/demo','POST',{persona:id});const next=await refresh();setModal(null);setMobileNav(false);setClientId(null);setHomeQuestion(null);setNoteDraft(null);setDockState('closed');setChatVisited(false);setChatEntrance({key:0});setOpenVatImport(false);setVatView(initialVatView);setExercise(false);setView(next.user.role==='reader'&&hasPersonalVat(next)&&getStartView()==='dashboard'?'vat':getStartView());window.scrollTo(0,0)}catch(e){notify((e as Error).message,true)}finally{setBusy(false)}}
+-  const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result}catch(e){notify((e as Error).message,true);throw e}},[refresh,notify]);
++  const mutate=useCallback(async(path:string,method:string,body?:unknown,message?:string)=>{
++    workspaceWrites.current++;
++    workspaceReadRevision.current++;
++    try{const result=await api(path,method,body);await refresh();if(message)notify(message);return result;}
++    catch(e){notify((e as Error).message,true);throw e;}
++    finally{workspaceWrites.current--;}
++  },[refresh,notify]);
+   async function source(id:string,passageId?:string,expected?:{version:number;client:string;tenant:string}){
+     try{
+       const current=await api<Source>('/sources/'+encodeURIComponent(id));
+@@ -346,7 +389,7 @@
+       </div></div>
+       <WorkspaceGlyphs className="workspace-glyph-gutter start"/>
+       <WorkspaceGlyphs className="workspace-glyph-gutter end"/>
+-      <main id="main-content" ref={main}><TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
++      <main id="main-content" ref={main} tabIndex={-1}>{!state.demo&&<WorkspaceAlerts events={notices.events} onDismiss={()=>{notices.clear();main.current?.focus({preventScroll:true});}}/>}<TrialAiActivation data={state} onEnabled={refresh}/>{!state.demo&&<div className="ac-workspace-notice"><ShieldCheck size={16}/><span>{state.realDataAllowed?'Dossiers clients autorisés pour votre cabinet.':state.realDataAccess==='agreement-required'?'Acceptez l’accord du cabinet pour créer des dossiers réels.':state.realDataAccess==='subscription-required'?'Choisissez un abonnement pour utiliser les dossiers de vos clients.':'Créez uniquement des dossiers fictifs pendant la préparation du pilote.'}</span>{state.user.role==='admin'&&state.realDataAccess==='agreement-required'?<a href="/espace?agreement=1">Accord du cabinet</a>:state.user.role==='admin'&&state.realDataAccess==='subscription-required'?<a href="/espace?billing=offers">Voir les offres</a>:<a href="/confidentialite">Confidentialité</a>}</div>}
+         {selectedClient?<ClientDossier onConfigureAi={()=>navigate('settings',undefined,'ai')} key={selectedClient.id+':'+clientTab} initialTab={clientTab} data={state} client={selectedClient} backLabel={fromVat?'Retour à la reprise TVA':'Dossiers clients'} onBack={()=>fromVat?navigate('vat'):setClientId(null)} onAsk={()=>navigate('assistant',selectedClient.id)} onBrief={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} mutate={mutate} notify={notify} onCard={setSelectedCard} onVerifiedCard={openVerifiedCard} onSource={source} onInterview={category=>{setInterviewCategory(category||'context');setInterviewClient(selectedClient)}}/>:<>
+           {view==='dashboard'&&<Dashboard key={state.user.id+':'+clientTab} initialTab={clientTab} data={state}
+             onAsk={question=>{navigate('assistant',question.clientId);setHomeQuestion(question)}} onSource={source}
+@@ -366,7 +409,7 @@
+           {view==='matrix'&&<MatrixWorkspace data={state} onSource={source} onCard={setSelectedCard} onImport={()=>navigate('imports')}/>}
+           {view==='clients'&&<Clients data={state} navigate={navigate} onCreate={()=>setModal('client')}/>}
+           {(view==='knowledge'||view==='review')&&<Knowledge key={view} data={state} review={view==='review'} onCard={setSelectedCard} onSource={source} navigate={navigate}/>}
+-          {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)}/>}
++          {view==='profile'&&<PersonalSettings key={state.user.id} data={state} mutate={mutate} mode={appearance.mode} chooseMode={appearance.chooseMode} onCabinet={()=>navigate('settings')} sidebarHidden={sidebarHidden} onSidebar={toggleSidebar} onTour={()=>setTourRequest(value=>value+1)} soundSettings={notices}/>}
+           {view==='settings'&&(state.demo?<SettingsView key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>:<CloudSettings key={clientTab} initialTab={clientTab} data={state} mutate={mutate} notify={notify}/>)}
+         </>}
+         {(chatVisited||fullChat||renderDock)&&<div id="workspace-chat-dock"
+--- a/src/PortfolioHandover.tsx
++++ b/src/PortfolioHandover.tsx
+@@ -1,7 +1,7 @@
+ import {useState} from 'react';
+-import {CheckCheck,FileText,FolderOpen,MessageSquare,ShieldCheck} from 'lucide-react';
++import {ArrowRight,CheckCheck,FileText,FolderOpen,MessageSquare,ShieldCheck} from 'lucide-react';
+ import type {State} from './types';
+ import {BLOCKS} from './types';
+ export default function PortfolioHandover({data,onOpen,onVat}:{data:State;onVat:()=>void;onOpen:(client:string,tab:string)=>void}){const[campaign,setCampaign]=useState('all'),[filter,setFilter]=useState('all');const rows=data.clients.filter(c=>campaign==='all'||data.campaigns.find(p=>p.id===campaign)?.clientIds.includes(c.id)).map(client=>{const cards=data.cards.filter(c=>c.client===client.id),valid=cards.filter(c=>c.status==='published'&&!c.invalidated),review=cards.filter(c=>c.status==='draft'||c.status==='review'||c.invalidated).length,covered=new Set(valid.map(c=>c.category)).size,questions=data.handoverQuestions?.filter(q=>q.client===client.id&&q.status!=='closed').length||0;return {client,review,covered,questions}}).filter(r=>filter==='all'||(filter==='review'?r.review>0:filter==='questions'?r.questions>0:r.covered<BLOCKS.length));
+- return <section className="ph-panel" aria-labelledby="ph-title"><header><div><span className="eyebrow">PRÉPARATION DU PORTEFEUILLE</span><h2 id="ph-title">Quels dossiers faut-il compléter ?</h2><p>Comparez les consignes validées, les relectures et les questions des dossiers accessibles.</p></div><label>Passation<select value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="all">Tous les dossiers accessibles</option>{data.campaigns.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label></header><button className="tw-vat-shortcut" onClick={onVat}>Voir les priorités TVA</button><div className="ph-filters" role="group" aria-label="Filtrer la préparation des dossiers">{[['all','Tous'],['missing','À documenter'],['review','À relire'],['questions','Questions ouvertes']].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div><div className="ph-rows">{rows.map(r=><article key={r.client.id}><span className="ph-file"><FolderOpen size={20}/></span><div className="ph-name"><strong>{r.client.name}</strong><small>{r.covered} / {BLOCKS.length} rubriques avec une fiche validée</small><div className="ph-blocks" aria-label={`${r.covered} rubrique${r.covered===1?'':'s'} sur ${BLOCKS.length} documentée${r.covered===1?'':'s'}`}>{BLOCKS.map(b=><i key={b.key} className={data.cards.some(c=>c.client===r.client.id&&c.category===b.key&&c.status==='published'&&!c.invalidated)?'covered':''}/>)}</div></div><span className="ph-metric"><ShieldCheck size={15}/>{r.review} à relire</span><span className="ph-metric"><MessageSquare size={15}/>{r.questions} question{r.questions===1?'':'s'}</span><button onClick={()=>onOpen(r.client.id,r.questions?'handover':r.review?'cards':'summary')}>{r.questions?'Voir les questions':r.review?'Relire les fiches':r.covered<BLOCKS.length?'Compléter le dossier':'Ouvrir le dossier'}</button></article>)}{!rows.length&&<p className="ph-empty"><CheckCheck size={20}/>Aucun dossier dans ce filtre.</p>}</div><small className="ph-footnote"><FileText size={13}/>Le suivi porte sur six rubriques documentées. Le repreneur confirme la réception dans chaque dossier.</small></section>
++ return <section className="ph-panel" aria-labelledby="ph-title"><header><div><span className="eyebrow">PRÉPARATION DU PORTEFEUILLE</span><h2 id="ph-title">Quels dossiers faut-il compléter ?</h2></div><label>Passation<select value={campaign} onChange={e=>setCampaign(e.target.value)}><option value="all">Tous les dossiers accessibles</option>{data.campaigns.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label></header><div className="ph-tools"><div className="ph-filters" role="group" aria-label="Filtrer la préparation des dossiers">{[['all','Tous'],['missing','À documenter'],['review','À relire'],['questions','Questions ouvertes']].map(([id,label])=><button key={id} aria-pressed={filter===id} onClick={()=>setFilter(id)}>{label}</button>)}</div><button type="button" className="ph-vat-link" onClick={onVat}>Voir les priorités TVA <ArrowRight size={14} aria-hidden="true"/></button></div><div className="ph-rows">{rows.map(r=><article key={r.client.id}><span className="ph-file"><FolderOpen size={20}/></span><div className="ph-name"><strong>{r.client.name}</strong><small>{r.covered} / {BLOCKS.length} rubriques avec une fiche validée</small><div className="ph-blocks" aria-label={`${r.covered} rubrique${r.covered===1?'':'s'} sur ${BLOCKS.length} documentée${r.covered===1?'':'s'}`}>{BLOCKS.map(b=><i key={b.key} className={data.cards.some(c=>c.client===r.client.id&&c.category===b.key&&c.status==='published'&&!c.invalidated)?'covered':''}/>)}</div></div><span className="ph-metric"><ShieldCheck size={15}/>{r.review} à relire</span><span className="ph-metric"><MessageSquare size={15}/>{r.questions} question{r.questions===1?'':'s'}</span><button onClick={()=>onOpen(r.client.id,r.questions?'handover':r.review?'cards':'summary')}>{r.questions?'Voir les questions':r.review?'Relire les fiches':r.covered<BLOCKS.length?'Compléter le dossier':'Ouvrir le dossier'}</button></article>)}{!rows.length&&<p className="ph-empty"><CheckCheck size={20}/>Aucun dossier dans ce filtre.</p>}</div><small className="ph-footnote"><FileText size={13}/>Le suivi porte sur six rubriques documentées. Le repreneur confirme la réception dans chaque dossier.</small></section>
+ }
+--- a/src/VatDesk.tsx
++++ b/src/VatDesk.tsx
+@@ -341,7 +341,7 @@
+             <div className="vd-detail-inner">
+               <section className="vd-next">
+                 <h3>Prochaine action</h3>
+-                <p>{chosen.nextAction || 'Prochaine action à définir'}</p>
++                <p>{chosen.nextAction || 'À définir'}</p>
+                 <dl className="vd-next-meta">
+                   <div><dt>{replacement ? 'En remplacement' : 'Responsable'}</dt>
+                     <dd>{nameOf(replacement ? replacement.replacementId : chosen.ownerId)}
+@@ -353,30 +353,38 @@
+                   </dd></div>
+                 </dl>
+                 {chosen.blocker && <div className="vd-blocker"><CircleAlert size={16} aria-hidden="true"/><span><strong>Blocage : </strong>{chosen.blocker}</span></div>}
+-                {linkedCard && !proofOpen && <div className="vd-proof-label">Fiche validée · {linkedCard.title}</div>}
+-                {linkedCard && <button className="vd-proof-trigger" type="button" aria-expanded={proofOpen} aria-controls="vat-inline-source" onClick={() => {
+-                  setProofOpen(!proofOpen);
+-                  if (!proofOpen) setExerciseProof(linkedCard.id);
+-                }}><FileCheck2 size={16}/>{proofOpen ? 'Masquer la source' : 'Voir la source'}<ChevronRight size={15}/></button>}
+-                {proofOpen && linkedCard && <div id="vat-inline-source" className="vd-proof">
+-                  <span>Fiche validée · version {linkedCard.version}{linkedCard.validator ? ' · '+linkedCard.validator : ''}</span>
+-                  <strong>{linkedCard.title}</strong>
+-                  <blockquote>{vatCardExcerpt(linkedCard.content, [chosen.nextAction,chosen.vat.missingDocuments])}</blockquote>
+-                  {!exercise && <div className="vd-source-links"><button type="button" onClick={() => onCard(linkedCard)}>Ouvrir la fiche <ArrowRight size={14}/></button>
+-                    {data.sources.filter(source => !source.deleted && source.client === active.client.id && linkedCard.sourceIds.includes(source.id)).map(source =>
+-                      <button type="button" key={source.id} onClick={() => onSource(source.id)}>{source.name} <ArrowRight size={14}/></button>)}
+-                    <button type="button" onClick={async () => {
+-                      const link=new URL(data.demo?'/demo/':'/espace',window.location.origin);
+-                      link.searchParams.set('vue','tva');
+-                      link.searchParams.set('reprise',chosen.id);
+-                      link.searchParams.set('preuve','1');
+-                      try {await navigator.clipboard.writeText(link.href);setLinkStatus('Lien copié. Il reste soumis aux accès au dossier.');}
+-                      catch {setLinkStatus('Le lien n’a pas pu être copié.');}
+-                    }}>Copier le lien de cette consigne</button>
+-                    {linkStatus && <small role="status">{linkStatus}</small>}
+-                  </div>}
+-                </div>}
+-                {!linkedCard && <p className="vd-proof-missing">Une fiche validée doit être associée à cette reprise.</p>}
++                {linkedCard && <>
++                  <button className="vd-proof-trigger" type="button" aria-expanded={proofOpen} aria-controls="vat-inline-source"
++                    aria-label={exercise ? undefined : 'Source : '+linkedCard.title} onClick={() => {
++                      setProofOpen(!proofOpen);
++                      if (!proofOpen) setExerciseProof(linkedCard.id);
++                    }}>
++                    <FileCheck2 size={16} aria-hidden="true"/>
++                    <span>{exercise ? (proofOpen ? 'Masquer la source' : 'Voir la source') : linkedCard.title}</span>
++                    <ChevronRight size={15} aria-hidden="true"/>
++                  </button>
++                  <div id="vat-inline-source" className="vd-proof" hidden={!proofOpen}>
++                    {proofOpen && <>
++                      <span>Fiche validée · version {linkedCard.version}{linkedCard.validator ? ' · '+linkedCard.validator : ''}</span>
++                      {exercise && <strong>{linkedCard.title}</strong>}
++                      <blockquote>{vatCardExcerpt(linkedCard.content, [chosen.nextAction,chosen.vat.missingDocuments])}</blockquote>
++                      {!exercise && <div className="vd-source-links"><button type="button" onClick={() => onCard(linkedCard)}>Ouvrir la fiche <ArrowRight size={14}/></button>
++                        {data.sources.filter(source => !source.deleted && source.client === active.client.id && linkedCard.sourceIds.includes(source.id)).map(source =>
++                          <button type="button" key={source.id} onClick={() => onSource(source.id)}>{source.name} <ArrowRight size={14}/></button>)}
++                        <button type="button" aria-label="Copier le lien de cette consigne" onClick={async () => {
++                          const link=new URL(data.demo?'/demo/':'/espace',window.location.origin);
++                          link.searchParams.set('vue','tva');
++                          link.searchParams.set('reprise',chosen.id);
++                          link.searchParams.set('preuve','1');
++                          try {await navigator.clipboard.writeText(link.href);setLinkStatus('Lien copié. Accès au dossier requis.');}
++                          catch {setLinkStatus('Le lien n’a pas pu être copié.');}
++                        }}>Copier le lien</button>
++                        {linkStatus && <small role="status">{linkStatus}</small>}
++                      </div>}
++                    </>}
++                  </div>
++                </>}
++                {!linkedCard && <p className="vd-proof-missing">Fiche validée manquante.</p>}
+               </section>
+ 
+               <dl className="vd-facts">
+@@ -399,7 +407,7 @@
+                   }}/>}/>
+               {(!exercise || exerciseFixture === true) && <RepriseBriefAi data={data} client={active.client} plan={chosen} simulationOnly={exercise}/>}
+ 
+-              {incomplete(active) && <div className="vd-missing"><strong>À vérifier avant la reprise</strong>
++              {incomplete(active) && <div className="vd-missing"><strong>À compléter</strong>
+                 <ul>{vatMissingDetails(chosen,linkedCard).map(item => <li key={item}>{item}</li>)}</ul></div>}
+ 
+               {exercise ? <>
+@@ -435,12 +443,12 @@
+                     user={data.user} members={data.members} mutate={mutate} client={active.client} voiceEnabled={canDictate(data,active.client)}/>
+                   <div className="vd-detail-actions">
+                     {chosen.vat.missingDocuments && chosen.vat.documentStatus!=='received' && <Button variant="secondary" onClick={() => setDraft(true)}><Mail size={16}/> Préparer la relance</Button>}
+-                    <Button variant="secondary" onClick={() => onOpen(active.client.id,'handover')}><ArrowRight size={16}/> Vérifier la reprise</Button>
++                    <Button variant="secondary" onClick={() => onOpen(active.client.id,'handover')}><ArrowRight size={16}/> Ouvrir la passation</Button>
+                     {data.user.role !== 'reader' && <Button variant="secondary" onClick={() => onInterview(active.client.id)}><ClipboardList size={16}/> Préparer une fiche</Button>}
+                   </div>
+                 </>}
+             </div>
+-          </> : <div className="vd-empty vd-empty-detail"><div className="vd-icon"><ClipboardList size={23}/></div><h2>Ouvrez un dossier</h2><p>Retrouvez la prochaine action, les pièces et la source qui accompagne la reprise.</p></div>}
++          </> : <div className="vd-empty vd-empty-detail"><div className="vd-icon"><ClipboardList size={23}/></div><h2>Ouvrez un dossier</h2>{exercise && <p>Retrouvez la prochaine action, les pièces et la source qui accompagne la reprise.</p>}</div>}
+         </section>
+       </div>
+     </> : <div className="vd-list vd-empty"><FolderOpen size={24}/><h2>Aucune passation à afficher</h2><p>Les dossiers TVA apparaissent ici après l’organisation de leur reprise.</p><Button variant="secondary" onClick={onOverview}>Ouvrir les passations</Button></div>}
+--- /dev/null
++++ b/src/WorkspaceAlerts.tsx
+@@ -0,0 +1,63 @@
++import {useId,useState} from 'react';
++import {Bell,X} from 'lucide-react';
++import type {useWorkspaceNotifications} from './workspace-notifications';
++import './workspace-alerts.css';
++
++type Notifications=ReturnType<typeof useWorkspaceNotifications>;
++export type SoundSettings=Pick<Notifications,'soundEnabled'|'soundReady'|'soundSupported'|'enableSound'|'disableSound'|'previewSound'>;
++
++export function WorkspaceAlerts({events,onDismiss}:{events:Notifications['events'];onDismiss:()=>void}){
++ const latest=events[0];
++ const announcement=latest?(events.length>1?latest.label+' '+events.length+' alertes dans cet onglet.':latest.label):'';
++ return <>
++  <span className="workspace-alerts-live" role="status" aria-atomic="true">{announcement}</span>
++  {latest&&<aside className="workspace-alerts" aria-label="Alertes du cabinet">
++   <Bell size={16} aria-hidden="true"/>
++   <div className="workspace-alerts-copy"><strong>{latest.label}</strong>
++    {events.length>1&&<span>{events.length} alertes dans cet onglet</span>}
++   </div>
++   <button type="button" className="icon-button workspace-alerts-dismiss" aria-label="Effacer les alertes du cabinet" onClick={onDismiss}>
++    <X size={16} aria-hidden="true"/>
++   </button>
++  </aside>}
++ </>;
++}
++
++export function WorkspaceAlertSound({settings}:{settings:SoundSettings}){
++ const description=useId();
++ const [busy,setBusy]=useState(false);
++ const [message,setMessage]=useState('');
++ const {soundEnabled,soundReady,soundSupported,enableSound,disableSound,previewSound}=settings;
++ async function change(checked:boolean){
++  if(!checked){
++   disableSound();setMessage('Son désactivé. Les alertes restent visibles.');return;
++  }
++  setBusy(true);setMessage('');
++  try{
++   const ready=await enableSound();
++   setMessage(ready?'Son activé dans cet onglet.':'Le son n’a pas pu être activé dans cet onglet. Les alertes restent visibles.');
++  }catch{setMessage('Son indisponible. Les alertes restent visibles.');}
++  finally{setBusy(false);}
++ }
++ async function preview(){
++  setBusy(true);setMessage('');
++  try{
++   const heard=await previewSound();
++   setMessage(heard?'Signal de test joué.':'Le son n’a pas pu démarrer. Les alertes restent visibles.');
++  }catch{setMessage('Son indisponible. Les alertes restent visibles.');}
++  finally{setBusy(false);}
++ }
++ return <div className="workspace-alert-sound">
++  <label className="ws-preference-check">
++   <input type="checkbox" checked={soundEnabled} aria-describedby={description}
++    disabled={busy||(!soundSupported&&!soundEnabled)} onChange={event=>void change(event.currentTarget.checked)}/>
++   Son discret pour les alertes
++  </label>
++  <p id={description}>Seulement quand Tacivora est actif dans cet onglet. Aucun son lorsque l’onglet est en arrière-plan.
++   {!soundSupported?' Le son est indisponible dans ce navigateur.':
++    soundEnabled&&!soundReady?' Utilisez « Tester le son » pour l’activer dans cet onglet.':''}
++  </p>
++  {soundEnabled&&soundSupported&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void preview()}>Tester le son</button>}
++  <span className="workspace-alert-sound-status" role="status" aria-atomic="true">{message}</span>
++ </div>;
++}
+--- a/src/WorkspaceSettings.tsx
++++ b/src/WorkspaceSettings.tsx
+@@ -6,6 +6,7 @@
+ import {PUBLIC_CONTACT} from './public-information';
+ import {WorkspaceIconPicker} from './WorkspaceIcons';
+ import {resetLegacyWorkspaceStart} from './workspace-rollback-preferences';
++import {WorkspaceAlertSound,type SoundSettings} from './WorkspaceAlerts';
+ import './workspace-settings.css';
+ 
+ type Mutation=(path:string,method:string,body:unknown,message:string)=>Promise<unknown>;
+@@ -43,8 +44,8 @@
+   </section><SupportCard/></div>;
+ }
+ 
+-export function PersonalSettings({data,mutate,mode,chooseMode,onCabinet,sidebarHidden,onSidebar,onTour}:{data:State;mutate:Mutation;mode:AppearanceMode;
+-  chooseMode:(mode:AppearanceMode)=>void;onCabinet:()=>void;sidebarHidden:boolean;onSidebar:()=>void;onTour:()=>void}){
++export function PersonalSettings({data,mutate,mode,chooseMode,onCabinet,sidebarHidden,onSidebar,onTour,soundSettings}:{data:State;mutate:Mutation;mode:AppearanceMode;
++  chooseMode:(mode:AppearanceMode)=>void;onCabinet:()=>void;sidebarHidden:boolean;onSidebar:()=>void;onTour:()=>void;soundSettings?:SoundSettings}){
+   const [name,setName]=useState(data.user.name);
+   const [busy,setBusy]=useState(false);
+   const [start,setStart]=useState(getStartView);
+@@ -64,6 +65,7 @@
+       <div className="form-stack"><label>Apparence<select aria-label="Apparence" value={mode} onChange={event=>chooseMode(event.target.value as AppearanceMode)}><option value="system">Suivre le système</option><option value="light">Clair</option><option value="dark">Sombre</option></select></label>
+       <label>Page à l’ouverture<select aria-label="Page à l’ouverture" value={start} onChange={event=>{const value=event.target.value as StartView;try{localStorage.setItem(startKey,value);setStart(value);setStatus('Page d’ouverture enregistrée.')}catch{setStatus('Les préférences ne peuvent pas être enregistrées dans ce navigateur.')}}}>{Object.entries(startViews).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+       <label className="ws-preference-check"><input type="checkbox" checked={sidebarHidden} onChange={onSidebar}/>Masquer le menu sur ordinateur</label>
++      {!data.demo&&soundSettings&&<WorkspaceAlertSound settings={soundSettings}/>}
+       <Button variant="secondary" onClick={onTour}>Relancer la visite guidée</Button></div><span className="ws-pref-status" role="status">{status}</span>
+     </section><SupportCard/><section className="panel ws-settings-card"><h2><Building2 size={20}/> Votre espace de travail</h2><p>Pour l’équipe, les accès et les informations partagées, ouvrez les paramètres du cabinet.</p><Button variant="secondary" onClick={onCabinet}>Paramètres du cabinet</Button></section></div>
+   </div>;
+--- a/src/cabinet-pilotage.css
++++ b/src/cabinet-pilotage.css
+@@ -22,6 +22,29 @@
+ .tc-workbench .cabinet-pilotage .op-summary {gap:18px;}
+ .tc-workbench .cabinet-pilotage .op-panel h2 {margin:0;display:flex;align-items:center;gap:8px;}
+ .tc-workbench .cabinet-pilotage .op-panel header p {margin:4px 0 0;}
++/* Portfolio filters and the secondary VAT navigation share one toolbar. */
++.tc-workbench .ph-panel > .ph-tools {
++  display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;
++  gap:4px 16px;padding:12px 32px 16px;
++}
++.tc-workbench .ph-panel > .ph-tools > .ph-filters {min-width:0;flex:1 1 370px;padding:0;}
++.tc-workbench .ph-panel .ph-vat-link {
++  display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;flex:none;
++  width:auto;min-height:44px;padding:0;margin-inline-start:auto;border:0;border-radius:4px;
++  color:var(--ui-accent);background:transparent;font-size:13px;font-weight:550;
++  line-height:1.35;white-space:nowrap;cursor:pointer;
++}
++.tc-workbench .ph-panel .ph-vat-link:hover {
++  text-decoration:underline;text-underline-offset:.2em;
++}
++.tc-workbench .ph-panel .ph-vat-link:focus-visible {
++  outline:2px solid var(--ui-accent);outline-offset:3px;
++}
++@media(max-width:820px) {
++  .tc-workbench .ph-panel > .ph-tools {padding-inline:24px;}
++  .tc-workbench .ph-panel .ph-vat-link {margin-inline-start:0;}
++}
++
+ .cabinet-calendar-body {padding:12px 16px 16px;}
+ .tc-workbench .cabinet-calendar-expand {
+   display:grid;place-items:center;flex:none;width:34px;height:34px;
+--- a/src/vat-desk.css
++++ b/src/vat-desk.css
+@@ -77,8 +77,8 @@
+ .vd-detail-header {justify-content:flex-start;}
+ .vd-detail-header>div:nth-child(2) {flex:1; min-width:min(100%,100px);}
+ .vd-icon {display:grid; place-items:center; width:44px; height:44px; border-radius:11px; color:var(--vd-blue); background:var(--vd-blue-bg);}
+-.vd-detail-inner {display:grid; gap:20px; padding:20px;}
+-.vd-next {display:grid; gap:10px; min-width:0; padding:16px; border:1px solid var(--vd-border); border-radius:12px; background:var(--vd-quiet);}
++.vd-detail-inner {display:grid; gap:16px; padding:18px;}
++.vd-next {display:grid; gap:8px; min-width:0; padding:14px; border:1px solid var(--vd-border); border-radius:12px; background:var(--vd-quiet);}
+ .vd-next h3,.vd-checklist h3 {font-size:13px; font-weight:700;}
+ .vd-next>p {font-size:16px; font-weight:620; line-height:1.5;}
+ .vd-next>p,.vd-facts dd,.vd-proof,.vd-source-links button,.vd-checklist label {overflow-wrap:anywhere;}
+@@ -87,18 +87,21 @@
+ .vd-row-proof svg,.vd-row-blocker svg,.vd-blocker svg {margin-top:2px;}
+ .vd-row-blocker {color:var(--ui-warning,#784313);}
+ .vd-row-blocker span {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;}
+-.vd-next-meta {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; padding-block:12px; border-block:1px solid var(--vd-border);}
++.vd-next-meta {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; padding-block:10px; border-block:1px solid var(--vd-border);}
+ .app-shell.sw-workspace.tc-workbench .vat-desk .vd-next .vd-next-meta > div {padding:0; border:0; display:grid; align-content:start; gap:4px; min-width:0; overflow-wrap:anywhere;}
+-.vd-next .vd-next-meta :is(dt,small),.vd-proof-label {color:var(--vd-subtle); font-size:12px; line-height:1.45; overflow-wrap:anywhere;}
++.vd-next .vd-next-meta :is(dt,small) {color:var(--vd-subtle); font-size:12px; line-height:1.45; overflow-wrap:anywhere;}
+ .vd-next .vd-next-meta dd,.vd-next>p:not(.vd-proof-missing) {color:var(--vd-ink);}
+ .vd-next .vd-next-meta dd {font-size:14px; font-weight:650; line-height:1.45; text-align:left;}
+ .vd-next .vd-next-meta small {display:block; font-weight:450; margin-top:3px;}
+ .vd-blocker {padding:10px; border-radius:8px; background:var(--ui-warning-bg,#fff0db); color:var(--ui-warning,#784313); font-size:13px;}
+ .vd-row-state strong {overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
+ .vd-proof-trigger,.vd-source-links button {background:none; border:0; padding:4px 0; color:var(--vd-blue); display:inline-flex; align-items:center; gap:7px; justify-self:start; font:inherit; font-size:13px; font-weight:650; cursor:pointer; text-align:left;}
+-.vd-proof-trigger {min-height:36px;}
++.vd-proof-trigger {min-height:44px; max-width:100%;}
++.vd-proof-trigger span {min-width:0; overflow-wrap:anywhere;}
++.vd-proof-trigger:focus-visible {outline:2px solid var(--vd-blue); outline-offset:2px; border-radius:4px;}
+ .vd-proof-trigger[aria-expanded=true] svg:last-child {transform:rotate(90deg);}
+ .vd-proof {display:grid; gap:8px; padding:12px; background:var(--vd-surface); border:1px solid var(--vd-blue-border); border-radius:9px;}
++.vd-proof[hidden] {display:none;}
+ .vd-proof>span,.vd-next .vd-proof-missing {color:var(--vd-subtle); font-size:12px; font-weight:500;}
+ .vd-proof blockquote {border-inline-start:2px solid var(--vd-blue); padding-inline-start:10px; font-size:13px; line-height:1.65; white-space:pre-line;}
+ .vd-source-links {display:grid; gap:4px;}
+@@ -134,7 +137,8 @@
+   .vat-desk {gap:16px;}
+   .vd-controls-top {grid-template-columns:repeat(2,minmax(0,1fr));}
+   .vd-search {grid-column:1/-1;}
+-  .vd-list>header,.vd-detail-header,.vd-detail-inner {padding:16px;}
++  .vd-list>header,.vd-detail-header {padding:16px;}
++  .vd-detail-inner {gap:12px; padding:12px;}
+   .vd-row {padding:16px 12px;}
+ }
+ @media(max-width:430px) {
+--- /dev/null
++++ b/src/workspace-alerts.css
+@@ -0,0 +1,12 @@
++/* A foreground-only status, not a notification tray or a blocking overlay. */
++.workspace-alerts-live{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
++.app-shell .workspace-alerts{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;margin:0 0 14px;padding:3px 4px 3px 12px;border:1px solid var(--ui-border);border-radius:11px;background:var(--ui-surface);color:var(--ui-text);box-shadow:none}
++.app-shell .workspace-alerts>svg{flex:none;color:var(--ui-accent)}
++.app-shell .workspace-alerts-copy{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere;line-height:1.35}
++.app-shell .workspace-alerts-copy strong{font-weight:620;font-size:.86rem}
++.app-shell .workspace-alerts-copy span{color:var(--ui-secondary);font-size:.77rem}
++.app-shell .workspace-alerts-dismiss{flex:0 0 44px;min-width:44px;min-height:44px;color:var(--ui-secondary)}
++.app-shell .workspace-alerts-dismiss:focus-visible{outline:2px solid var(--ui-accent);outline-offset:1px}
++.app-shell .workspace-alert-sound{display:grid;justify-items:start;gap:7px;min-width:0}
++.app-shell .workspace-alert-sound p,.app-shell .workspace-alert-sound-status{margin:0;font-size:.83rem;color:var(--ui-secondary)}
++@media(max-width:520px){.app-shell .workspace-alerts{margin-bottom:10px}}
+--- /dev/null
++++ b/src/workspace-notification-sound.ts
+@@ -0,0 +1,56 @@
++export function workspaceAudioFactory():typeof AudioContext|undefined{
++  if(typeof window==='undefined')return;
++  return window.AudioContext??(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
++}
++
++// Only arm(), called directly by a settings click, can create/resume audio.
++export function createWorkspaceSound(factory=()=>{const Audio=workspaceAudioFactory();return Audio?new Audio():null}){
++  let context:AudioContext|null=null,oscillator:OscillatorNode|null=null;
++  const ready=()=>context?.state==='running';
++  const stop=()=>{
++    const running=oscillator;oscillator=null;
++    if(running)try{running.stop()}catch{}
++  };
++  const close=()=>{
++    stop();
++    const closing=context;context=null;
++    if(closing)try{void closing.close().catch(()=>{})}catch{}
++  };
++  return {
++    ready,stop,close,
++    async arm(){
++      let active:AudioContext|null=null;
++      try{
++        active=context??=factory();
++        if(!active)return false;
++        if(active.state!=='running')await active.resume();
++        return context===active&&ready();
++      }catch{if(context===active)close();return false}
++    },
++    play(){
++      if(!context||!ready()||oscillator)return false;
++      const active=context;
++      let note:OscillatorNode|undefined,gain:GainNode|undefined;
++      try{
++        const at=active.currentTime;
++        note=active.createOscillator();gain=active.createGain();
++        const playing=note,volume=gain;
++        note.type='sine';note.frequency.setValueAtTime(520,at);note.frequency.setValueAtTime(660,at+.085);
++        gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.034,at+.02);
++        gain.gain.exponentialRampToValueAtTime(.001,at+.19);
++        note.connect(gain);gain.connect(active.destination);
++        note.onended=()=>{
++          if(oscillator===playing)oscillator=null;
++          playing.disconnect();volume.disconnect();
++        };
++        oscillator=note;note.start(at);note.stop(at+.20);
++        return true;
++      }catch{
++        oscillator=null;
++        try{note?.stop()}catch{}
++        try{note?.disconnect();gain?.disconnect()}catch{}
++        return false;
++      }
++    },
++  };
++}
+--- /dev/null
++++ b/src/workspace-notifications-model.ts
+@@ -0,0 +1,90 @@
++import type {State} from './types';
++
++type UserSnapshot=Pick<State,'user'|'tenant'|'clients'|'tasks'|'handoverQuestions'|'demo'>&{syncedAt?:string};
++export type WorkspaceNotice={key:string;kind:'task-assigned'|'handover-answer';label:string;at:string};
++type TaskSnapshot={id:string;client:string;version:number;at:string;updated:number;created:number;ownerId:string;open:boolean};
++type QuestionSnapshot={id:string;client:string;version:number;at:string;updated:number;authorId:string;status:string};
++type Snapshot={
++  scope:string;serverAt:number;actorId:string;tasks:Map<string,TaskSnapshot>;questions:Map<string,QuestionSnapshot>;completeTasks:boolean;
++};
++const roles=new Set(['admin','manager','contributor','reader']);
++const archived=new Set(['archived','archivé','archivée']);
++const maxTracked=2000;
++const maxRefreshGap=120_000;
++export const MAX_WORKSPACE_NOTICES=8;
++export const WORKSPACE_SOUND_INTERVAL_MS=15_000;
++const id=(value:unknown):value is string=>typeof value==='string'&&/^[a-zA-Z0-9._:-]{1,120}$/.test(value);
++const version=(value:number)=>Number.isSafeInteger(value)&&value>=1;
++function timestamp(value:unknown){
++  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value))return NaN;
++  const parsed=Date.parse(value);
++  return Number.isFinite(parsed)&&new Date(parsed).toISOString()===value?parsed:NaN;
++}
++
++export function workspaceNoticeScope(data:UserSnapshot|null){
++  if(!data||data.demo!==false||!id(data.user.id)||!id(data.tenant.id)||data.user.tenant!==data.tenant.id||
++    !roles.has(data.user.role)||(data.user as {active?:boolean}).active===false)return null;
++  const {id:actorId,role}=data.user,tenant=data.tenant.id;
++  const access=new Set(Array.isArray(data.user.access)?data.user.access.filter(id):[]);
++  const clients=new Set<string>(),duplicates=new Set<string>();
++  for(const client of data.clients){
++    if(client.tenant!==tenant||!id(client.id)||archived.has(String(client.status).toLowerCase())||
++      (role!=='admin'&&!access.has(client.id))||duplicates.has(client.id))continue;
++    if(clients.has(client.id)){clients.delete(client.id);duplicates.add(client.id)}else clients.add(client.id);
++  }
++  return {actorId,tenant,role,clients,key:JSON.stringify([tenant,actorId,role,[...clients].sort()]),
++    soundStorageKey:'tacivora:workspace-notification-sound:v1:'+encodeURIComponent(tenant)+':'+encodeURIComponent(actorId)};
++}
++
++function collect<T extends {id:string}>(rows:Map<string,T>,duplicates:Set<string>,record:T){
++  if(duplicates.has(record.id))return;
++  if(rows.has(record.id)){rows.delete(record.id);duplicates.add(record.id)}else rows.set(record.id,record);
++}
++
++export function workspaceNoticeSnapshot(data:UserSnapshot|null):Snapshot|null{
++  const identity=workspaceNoticeScope(data),serverAt=timestamp(data?.syncedAt);
++  if(!data||!identity||!Number.isFinite(serverAt))return null;
++  const tasks=new Map<string,TaskSnapshot>(),questions=new Map<string,QuestionSnapshot>(),duplicateTasks=new Set<string>(),duplicateQuestions=new Set<string>();
++  const scoped=(row:{id:string;tenant:string;client:string|null;version:number}):row is typeof row&{client:string}=>
++    id(row.id)&&row.tenant===identity.tenant&&id(row.client)&&identity.clients.has(row.client)&&version(row.version);
++  for(const row of data.tasks.slice(0,maxTracked)){
++    if(!scoped(row))continue;
++    const updated=timestamp(row.updated),created=timestamp(row.created);
++    if(!Number.isFinite(updated)||!Number.isFinite(created)||created>updated||updated>serverAt||typeof row.done!=='boolean')continue;
++    collect(tasks,duplicateTasks,{id:row.id,client:row.client,version:row.version,at:row.updated,updated,created,ownerId:row.ownerId,open:!row.done});
++  }
++  for(const row of (data.handoverQuestions??[]).slice(0,maxTracked)){
++    if(!scoped(row)||row.authorId!==identity.actorId||!['open','answered','closed'].includes(row.status))continue;
++    const updated=timestamp(row.updated);
++    if(!Number.isFinite(updated)||updated>serverAt)continue;
++    collect(questions,duplicateQuestions,{id:row.id,client:row.client,version:row.version,at:row.updated,updated,authorId:row.authorId,status:row.status});
++  }
++  return {scope:identity.key,serverAt,actorId:identity.actorId,tasks,questions,completeTasks:data.tasks.length<=maxTracked&&duplicateTasks.size===0};
++}
++
++export function decideWorkspaceNotices(previous:Snapshot|null,current:Snapshot):WorkspaceNotice[]{
++  if(!previous||previous.scope!==current.scope||previous.actorId!==current.actorId||
++    current.serverAt<=previous.serverAt||current.serverAt-previous.serverAt>maxRefreshGap)return [];
++  const {actorId}=current;
++  const notices:WorkspaceNotice[]=[];
++  for(const task of current.tasks.values()){
++    if(!task.open||task.ownerId!==actorId||task.updated<=previous.serverAt)continue;
++    const old=previous.tasks.get(task.id);
++    if(old?(old.client!==task.client||old.ownerId===actorId||old.version>=task.version):
++      (!previous.completeTasks||!current.completeTasks||task.created<=previous.serverAt))continue;
++    notices.push({key:'task:'+task.id+':'+task.version,kind:'task-assigned',label:'Une tâche vous a été attribuée.',at:task.at});
++  }
++  for(const question of current.questions.values()){
++    if(question.authorId!==actorId||question.status!=='answered'||question.updated<=previous.serverAt)continue;
++    const old=previous.questions.get(question.id);
++    if(!old||old.client!==question.client||old.authorId!==actorId||old.status!=='open'||old.version>=question.version)continue;
++    notices.push({key:'question:'+question.id+':'+question.version,kind:'handover-answer',label:'Votre question de reprise a reçu une réponse.',at:question.at});
++  }
++  return notices.sort((a,b)=>b.at.localeCompare(a.at)||a.key.localeCompare(b.key)).slice(0,MAX_WORKSPACE_NOTICES);
++}
++
++export function appendWorkspaceNotices(previous:WorkspaceNotice[],next:WorkspaceNotice[]){
++  const byKey=new Map<string,WorkspaceNotice>();
++  for(const row of [...next,...previous])if(!byKey.has(row.key))byKey.set(row.key,row);
++  return [...byKey.values()].slice(0,MAX_WORKSPACE_NOTICES);
++}
+--- /dev/null
++++ b/src/workspace-notifications.ts
+@@ -0,0 +1,118 @@
++import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
++import type {State} from './types';
++import {appendWorkspaceNotices,decideWorkspaceNotices,workspaceNoticeScope,workspaceNoticeSnapshot,WORKSPACE_SOUND_INTERVAL_MS,type WorkspaceNotice} from './workspace-notifications-model.ts';
++import {createWorkspaceSound,workspaceAudioFactory} from './workspace-notification-sound.ts';
++
++const foreground=()=>typeof document!=='undefined'&&document.visibilityState==='visible'&&document.hasFocus();
++const empty:WorkspaceNotice[]=[];
++type Snapshot=ReturnType<typeof workspaceNoticeSnapshot>;
++
++export function useWorkspaceNotifications(state:State|null){
++  const identity=workspaceNoticeScope(state),scope=identity?.key??null,memoKey=identity?.soundStorageKey??null;
++  const [feed,setFeed]=useState<{scope:string|null;events:WorkspaceNotice[]}>({scope:null,events:empty});
++  const [preference,setPreference]=useState<{scope:string|null;enabled:boolean;ready:boolean}>({scope:null,enabled:false,ready:false});
++  const identityRef=useRef<{scope:string|null;memoKey:string|null;enabled:boolean}>({scope:null,memoKey:null,enabled:false});
++  const cursor=useRef<Snapshot>(null),sound=useRef<ReturnType<typeof createWorkspaceSound>|null>(null);
++  const highWater=useRef(-Infinity),seen=useRef(new Set<string>());
++  const lastSound=useRef(-Infinity),operation=useRef(0);
++
++  useLayoutEffect(()=>{
++    let enabled=false;
++    if(memoKey)try{enabled=window.localStorage.getItem(memoKey)==='on'}catch{}
++    identityRef.current={scope,memoKey,enabled};
++    setPreference({scope,enabled,ready:false});
++    setFeed({scope,events:empty});
++    cursor.current=null;
++    highWater.current=-Infinity;seen.current.clear();lastSound.current=-Infinity;
++    return ()=>{
++      operation.current++;
++      identityRef.current={scope:null,memoKey:null,enabled:false};
++      sound.current?.close();cursor.current=null;
++    };
++  },[scope,memoKey]);
++
++  useEffect(()=>{
++    const reset=()=>{cursor.current=null;sound.current?.stop()};
++    const hide=()=>{
++      reset();operation.current++;sound.current?.close();
++      setPreference(previous=>({...previous,ready:false}));
++    };
++    const fromAnotherTab=(event:StorageEvent)=>{
++      const current=identityRef.current;
++      if(!current.memoKey||(event.key!==null&&event.key!==current.memoKey))return;
++      const enabled=event.key!==null&&event.newValue==='on';
++      if(!enabled){operation.current++;sound.current?.close()}
++      current.enabled=enabled;
++      setPreference({scope:current.scope,enabled,ready:enabled&&!!sound.current?.ready()});
++    };
++    window.addEventListener('blur',reset);
++    document.addEventListener('visibilitychange',reset);
++    window.addEventListener('pagehide',hide);
++    window.addEventListener('storage',fromAnotherTab);
++    return ()=>{
++      window.removeEventListener('blur',reset);
++      document.removeEventListener('visibilitychange',reset);
++      window.removeEventListener('pagehide',hide);
++      window.removeEventListener('storage',fromAnotherTab);
++    };
++  },[]);
++
++  const observe=useCallback((next:State,mayNotify:boolean)=>{
++    const current=workspaceNoticeSnapshot(next),active=identityRef.current;
++    if(!current||current.scope!==active.scope){cursor.current=null;return}
++    if(highWater.current>=current.serverAt)return; // Keep it even after blur or a local reset.
++    const previous=cursor.current;
++    highWater.current=current.serverAt;cursor.current=foreground()?current:null;
++    if(!mayNotify||!cursor.current)return;
++    const additions=decideWorkspaceNotices(previous,current).filter(notice=>!seen.current.has(notice.key));
++    if(!additions.length)return;
++    for(const notice of additions)seen.current.add(notice.key);
++    while(seen.current.size>64)seen.current.delete(seen.current.values().next().value!);
++    setFeed(existing=>({scope:current.scope,events:appendWorkspaceNotices(existing.scope===current.scope?existing.events:empty,additions)}));
++    const now=performance.now();
++    if(active.enabled&&now-lastSound.current>=WORKSPACE_SOUND_INTERVAL_MS&&sound.current?.play())lastSound.current=now;
++  },[]);
++
++  // App commits from boot, focus restoration or the user's own changes are silent
++  // baselines; only an explicitly tagged periodic refresh may submit new events.
++  useEffect(()=>{if(state)observe(state,false);else cursor.current=null},[observe,state]);
++
++  const clear=useCallback(()=>setFeed({scope:identityRef.current.scope,events:empty}),[]);
++  const enableSound=useCallback(async()=>{
++    const current=identityRef.current;
++    if(!current.memoKey||!workspaceAudioFactory()||!foreground())return false;
++    const pending=++operation.current;
++    current.enabled=true;
++    try{window.localStorage.setItem(current.memoKey,'on')}catch{}
++    const ready=await (sound.current??=createWorkspaceSound()).arm();
++    if(operation.current!==pending||identityRef.current!==current)return false;
++    setPreference({scope:current.scope,enabled:true,ready});
++    return ready;
++  },[]);
++  const disableSound=useCallback(()=>{
++    operation.current++;
++    const current=identityRef.current;
++    current.enabled=false;
++    if(current.memoKey)try{window.localStorage.removeItem(current.memoKey)}catch{}
++    sound.current?.close();
++    setPreference({scope:current.scope,enabled:false,ready:false});
++  },[]);
++  const previewSound=useCallback(async()=>{
++    const current=identityRef.current;
++    if(!current.enabled||!workspaceAudioFactory()||!foreground())return false;
++    const pending=++operation.current;
++    const ready=await (sound.current??=createWorkspaceSound()).arm();
++    if(operation.current!==pending||identityRef.current!==current)return false;
++    setPreference({scope:current.scope,enabled:true,ready});
++    if(!ready||!foreground()||!sound.current?.play())return false;
++    lastSound.current=performance.now();
++    return true;
++  },[]);
++  return {
++    events:feed.scope===scope?feed.events:empty,
++    soundEnabled:preference.scope===scope&&preference.enabled,
++    soundReady:preference.scope===scope&&preference.ready,
++    soundSupported:!!memoKey&&!!workspaceAudioFactory(),
++    enableSound,disableSound,previewSound,clear,observe,
++  };
++}
+--- /dev/null
++++ b/tests/workspace-notifications.test.mjs
+@@ -0,0 +1,116 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {appendWorkspaceNotices,decideWorkspaceNotices,workspaceNoticeScope,workspaceNoticeSnapshot,MAX_WORKSPACE_NOTICES} from '../src/workspace-notifications-model.ts';
++import {createWorkspaceSound} from '../src/workspace-notification-sound.ts';
++
++const actor='actor-1',tenant='tenant-1',client='dossier-1',other='actor-2';
++const at=seconds=>new Date(Date.UTC(2026,11,17,12,0,seconds)).toISOString();
++const task=(id,fields={})=>({id,tenant,client,version:1,ownerId:other,done:false,created:at(0),updated:at(0),title:'CONFIDENTIAL TASK CONTENT',...fields});
++const question=(id,fields={})=>({id,tenant,client,version:1,authorId:actor,status:'open',updated:at(0),question:'CONFIDENTIAL QUESTION',answer:'CONFIDENTIAL ANSWER',...fields});
++const state=fields=>({demo:false,user:{id:actor,tenant,role:'reader',access:[client],active:true},tenant:{id:tenant},
++  clients:[{id:client,tenant,status:'Actif'}],tasks:[],handoverQuestions:[],syncedAt:at(30),...fields});
++const compare=(before,after)=>decideWorkspaceNotices(workspaceNoticeSnapshot(before),workspaceNoticeSnapshot(after));
++const after=fields=>state({syncedAt:at(60),...fields});
++
++test('new open assignments and actual answers to own questions are emitted only after a live observation',()=>{
++  const initial=state({tasks:[task('assigned-later'),task('already-mine',{ownerId:actor})],handoverQuestions:[question('my-question')]});
++  const incoming=after({tasks:[
++    task('assigned-later',{ownerId:actor,updated:at(40),version:2}),
++    task('new-for-me',{ownerId:actor,created:at(42),updated:at(42)}),
++    task('already-mine',{ownerId:actor,version:2,updated:at(44),title:'Edited title'}),
++    task('done',{ownerId:actor,created:at(45),updated:at(45),done:true}),
++  ],handoverQuestions:[question('my-question',{status:'answered',updated:at(55),version:2})]});
++  assert.deepEqual(decideWorkspaceNotices(null,workspaceNoticeSnapshot(incoming)),[]);
++  assert.deepEqual(compare(initial,incoming),[
++    {key:'question:my-question:2',kind:'handover-answer',at:at(55),label:'Votre question de reprise a reçu une réponse.'},
++    {key:'task:new-for-me:1',kind:'task-assigned',at:at(42),label:'Une tâche vous a été attribuée.'},
++    {key:'task:assigned-later:2',kind:'task-assigned',at:at(40),label:'Une tâche vous a été attribuée.'},
++  ]);
++  assert.deepEqual(compare(incoming,incoming),[]);assert.deepEqual(compare(incoming,initial),[]);
++});
++
++test('old paginated rows, wrong or expired accounts, foreign clients and untrusted times cannot notify',()=>{
++  assert.equal(workspaceNoticeSnapshot(state({demo:true})),null);
++  assert.equal(workspaceNoticeSnapshot(state({syncedAt:undefined})),null);
++  assert.equal(workspaceNoticeSnapshot(state({user:{...state().user,active:false}})),null);
++  assert.equal(workspaceNoticeScope(state({user:{...state().user,tenant:'elsewhere'}})),null);
++  const original=state({handoverQuestions:[question('foreign-question',{authorId:other})]});
++  const current=after({tasks:[
++    task('old-unseen',{ownerId:actor,updated:at(55)}),
++    task('foreign-tenant',{tenant:'elsewhere',ownerId:actor,created:at(45),updated:at(45)}),
++    task('foreign-dossier',{client:'other-dossier',ownerId:actor,created:at(45),updated:at(45)}),
++    task('from-the-future',{ownerId:actor,created:at(45),updated:at(90)}),
++    task('timestamp-missing',{ownerId:actor,created:at(45),updated:undefined}),
++  ],handoverQuestions:[
++    question('old-answered',{version:2,status:'answered',updated:at(51)}),
++    question('foreign-question',{authorId:other,version:2,status:'answered',updated:at(51)}),
++  ]});
++  assert.deepEqual(compare(original,current),[]);
++  const valid=after({tasks:[task('new-for-me',{ownerId:actor,created:at(50),updated:at(50)})]});
++  assert.deepEqual(compare(state({user:{...state().user,role:'contributor'}}),valid),[]);
++  assert.deepEqual(compare(state({user:{...state().user,id:other}}),valid),[]);
++  assert.deepEqual(compare(state(),{...valid,syncedAt:at(500)}),[]);
++});
++
++test('record mutations without greater version, reused client, or duplicate IDs are not new events',()=>{
++  const original=state({tasks:[task('same-version'),task('id-duplicated')],handoverQuestions:[question('same-version')]});
++  const current=after({tasks:[
++    task('same-version',{updated:at(53),ownerId:actor}),
++    task('id-duplicated',{updated:at(53),ownerId:actor,version:2}),
++    task('id-duplicated',{updated:at(53),ownerId:actor,version:3}),
++  ],handoverQuestions:[question('same-version',{updated:at(55),status:'answered'})]});
++  assert.deepEqual(compare(original,current),[]);
++  const accessible=[{id:client,tenant,status:'active'},{id:'other-dossier',tenant,status:'active'}];
++  const user={...state().user,access:[client,'other-dossier']};
++  assert.deepEqual(compare({...original,clients:accessible,user},after({clients:accessible,user,tasks:[
++    task('same-version',{client:'other-dossier',updated:at(55),ownerId:actor,version:2})]})),[]);
++});
++
++test('bounded feed retains newest events without exposing any work content or repeating keys',()=>{
++  const notices=compare(state(),after({tasks:Array.from({length:20},(_,i)=>
++    task('synthetic-'+i,{ownerId:actor,created:at(31+i),updated:at(31+i)}))}));
++  assert.equal(notices.length,MAX_WORKSPACE_NOTICES);
++  assert.equal(notices[0].at,at(50));assert.equal(notices.at(-1).at,at(43));
++  assert.equal(JSON.stringify(notices).includes('CONFIDENTIAL'),false);
++  assert.deepEqual(appendWorkspaceNotices(notices,notices),notices);
++});
++
++function fakeAudio(){
++ const events=[];
++ const set=()=>{},param={setValueAtTime:set,linearRampToValueAtTime:set,exponentialRampToValueAtTime:set};
++ const fake={state:'suspended',currentTime:42,destination:{},async resume(){fake.state='running';events.push('resume')},
++   async close(){fake.state='closed';events.push('close')},
++   createGain(){return {gain:param,connect:set,disconnect:set}},
++   createOscillator(){
++    const node={onended:null,frequency:param,connect:set,disconnect:set,start(t){events.push(['start',t])},
++      stop(t){events.push(['stop',t]);if(t===undefined)node.onended?.()}};
++    fake.last=node;return node;
++   }};
++ return {fake,events};
++}
++
++test('no audio creation on load, one short pulse per play, no overlap, stops on blur or disposal',async()=>{
++  const {fake,events}=fakeAudio();
++  let factoryCalls=0;
++  const sound=createWorkspaceSound(()=>{factoryCalls++;return fake});
++  assert.equal(sound.play(),false);assert.equal(factoryCalls,0);
++  assert.equal(await sound.arm(),true);assert.equal(factoryCalls,1);
++  assert.equal(sound.play(),true);assert.equal(sound.play(),false);
++  assert.deepEqual(events,['resume',['start',42],['stop',42.20]]);
++  sound.stop();assert.deepEqual(events.at(-1),['stop',undefined]);
++  assert.equal(sound.play(),true);
++  sound.close();assert.equal(events.at(-1),'close');assert.equal(sound.play(),false);
++});
++
++test('a later user gesture can retry when audio unlock fails; expired context cannot play',async()=>{
++  const initial=fakeAudio(),retry=fakeAudio();
++  let rejectResume;
++  initial.fake.resume=()=>new Promise((_resolve,reject)=>{rejectResume=reject});
++  const sound=createWorkspaceSound(()=>initial.fake.state==='closed'?retry.fake:initial.fake);
++  const pending=sound.arm();sound.close();
++  assert.equal(await sound.arm(),true);
++  rejectResume(new Error('old blocked gesture'));
++  assert.equal(await pending,false);
++  assert.equal(sound.play(),true);
++  sound.close();
++});
