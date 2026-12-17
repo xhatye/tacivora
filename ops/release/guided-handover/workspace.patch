@@ -1,0 +1,1434 @@
+--- /dev/null
++++ b/shared/guided-handover.d.mts
+@@ -0,0 +1,23 @@
++export type GuidedHandoverTopic='workflow'|'owner'|'deadline'|'blocker'|'evidence';
++export type GuidedHandoverAnswerTopic=Exclude<GuidedHandoverTopic,'evidence'>;
++export type GuidedHandoverSelection={clientId:string;campaignId:string;planId:string;today?:string};
++export type GuidedHandoverScope={
++  tenantId:string;clientId:string;campaignId:string;planId:string;planVersion:number;
++};
++export type GuidedHandoverFact={
++  topic:GuidedHandoverAnswerTopic;label:string;value:string;
++  ref:{kind:'handover-plan'|'vat-cover';id:string;version:number};
++};
++export type GuidedHandoverEvidence={kind:'card'|'source';id:string;version:number;title:string};
++export type GuidedHandoverAnswer={topic:GuidedHandoverAnswerTopic;answer:string;confirmed:boolean};
++export type GuidedConversationItem={kind:'conversation';topic:GuidedHandoverAnswerTopic;quote:string};
++export type GuidedHandoverQuestion={topic:GuidedHandoverTopic;question:string};
++export type GuidedHandoverResult={
++  status:'open'|'unavailable';scope:GuidedHandoverScope|null;canDraft:boolean;
++  knownFacts:GuidedHandoverFact[];missingQuestions:GuidedHandoverQuestion[];evidence:GuidedHandoverEvidence[];
++  draft:{items:GuidedConversationItem[];missingFields:GuidedHandoverTopic[]};
++};
++export const guidedHandoverTopics:Readonly<Record<GuidedHandoverTopic,Readonly<{label:string;question:string}>>>;
++/** Derive context from an already-authorized current workspace snapshot. Never writes. */
++export function buildGuidedHandover(state:unknown,selection:GuidedHandoverSelection,
++  confirmedAnswers?:readonly GuidedHandoverAnswer[]):GuidedHandoverResult;
+--- /dev/null
++++ b/shared/guided-handover.mjs
+@@ -0,0 +1,172 @@
++/**
++ * Pure context projection for an explicitly selected handover. The caller must
++ * pass the current authenticated State projection; this is not an ACL, and does
++ * not fetch, classify, write, or turn campaign facts into somebody's words.
++ */
++export const guidedHandoverTopics=Object.freeze({
++  workflow:Object.freeze({label:'Prochaine action enregistrée',question:'Quelles étapes reprendre, et dans quel ordre ?'}),
++  owner:Object.freeze({label:'Responsable de la reprise',question:'Qui en a la responsabilité et qui prend le relais ?'}),
++  deadline:Object.freeze({label:'Échéance enregistrée',question:'À quelle date faut-il intervenir ou vérifier ?'}),
++  blocker:Object.freeze({label:'Blocage enregistré',question:'Y a-t-il une exception ou un blocage à signaler ?'}),
++  evidence:Object.freeze({label:'Justificatifs disponibles',question:'Quel justificatif ou quelle fiche validée faut-il consulter ?'}),
++});
++
++const roles=new Set(['admin','manager','contributor','reader']);
++const authors=new Set(['admin','manager','contributor']);
++const openCampaigns=new Set(['collecte','revue','prête']);
++const archived=new Set(['archived','archivé','archivée']);
++const done=new Set(['archived','archivé','archivée','closed','completed','done','clos','close','clôturé','clôturée']);
++const answerTopics=['workflow','owner','deadline','blocker'];
++const fields=[...answerTopics,'evidence'];
++const id=value=>typeof value==='string'&&/^[a-zA-Z0-9._:-]{1,120}$/.test(value);
++const versioned=value=>Number.isSafeInteger(value)&&value>=1;
++const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
++const rows=value=>Array.isArray(value)&&value.length<=5000?value:[];
++const has=(list,value)=>Array.isArray(list)&&list.includes(value);
++const status=value=>typeof value==='string'?value.trim().toLowerCase():'';
++const asText=(value,max=400)=>{
++  if(typeof value!=='string'||value.includes('\0')||value.length>max)return null;
++  return value.trim()||null;
++};
++const one=(items,predicate)=>{
++  let match=null;
++  for(const item of items)if(object(item)&&predicate(item)){
++    if(match)return null;
++    match=item;
++  }
++  return match;
++};
++
++function day(value){
++  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
++  const parsed=Date.parse(value+'T00:00:00.000Z');
++  return Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===value?value:null;
++}
++
++function unavailable(){
++  return {status:'unavailable',scope:null,canDraft:false,knownFacts:[],missingQuestions:[],
++    evidence:[],draft:{items:[],missingFields:[]}};
++}
++
++function ownerContext(state,plan,covers,at,tenant,client,isVat){
++  let ownerId=plan.ownerId,source=plan,kind='handover-plan';
++  if(isVat){
++    if(!Array.isArray(state.vatCovers)||state.vatCovers.length>5000||!at)return null;
++    const active=[];
++    for(const cover of covers){
++      if(cover.returnedAt)continue;
++      const start=day(cover.start),end=day(cover.end);
++      if(!start||!end||start>end)return null;
++      if(start<=at&&at<=end)active.push(cover);
++    }
++    if(active.length>1)return null;
++    if(active.length===1){
++      [source]=active;
++      if(!id(source.id)||!versioned(source.version)||source.ownerId!==ownerId||
++        source.replacementId===ownerId)return null;
++      ownerId=source.replacementId;kind='vat-cover';
++    }
++  }
++  if(!id(ownerId))return null;
++  // Non-admin projections sometimes omit the other member's tenant and dossier
++  // grants. In that case leave a question instead of treating visibility as ACL.
++  const member=ownerId===state.user.id?state.user:
++    one(rows(state.members),row=>row.id===ownerId&&row.tenant===tenant);
++  if(!member||member.tenant!==tenant||member.active===false||!roles.has(member.role)||
++      (member.role!=='admin'&&!has(member.access,client)))return null;
++  const value=asText(member.name,120);
++  return value?{value,ref:{kind,id:source.id,version:source.version}}:null;
++}
++
++function evidenceFor(state,plan,covers,tenant,client,campaign){
++  const cards=rows(state.cards),sources=rows(state.sources);
++  const scoped=row=>row.tenant===tenant&&row.client===client;
++  const published=row=>scoped(row)&&id(row.id)&&versioned(row.version)&&row.status==='published'&&!row.invalidated;
++  const output=[],known=new Set();
++  function add(kind,row){
++    const title=asText(kind==='card'?row.title:row.name,180),key=JSON.stringify([kind,row.id]);
++    if(title&&!known.has(key)&&output.length<8){known.add(key);output.push({kind,id:row.id,version:row.version,title});}
++  }
++  function attach(kind,referenceId,expectedVersion){
++    if(!id(referenceId))return;
++    const row=one(kind==='card'?cards:sources,item=>scoped(item)&&item.id===referenceId);
++    if(!row||!versioned(row.version)||(expectedVersion!==undefined&&row.version!==expectedVersion))return;
++    if(kind==='card'){
++      if(published(row))add(kind,row);
++      return;
++    }
++    if(row.deleted||row.status!=='ready')return;
++    if(state.user.role==='reader'&&!cards.some(card=>object(card)&&published(card)&&has(card.sourceIds,row.id)&&
++      object(card.sourceVersions)&&Object.hasOwn(card.sourceVersions,row.id)&&card.sourceVersions[row.id]===row.version))return;
++    add(kind,row);
++  }
++  // A plan stores a card ID. Link only its current published revision, not an
++  // inferred historical revision or text from a now-revoked document.
++  attach('card',plan.vat?.cardId);
++  const reviewed=new Set();
++  for(const task of rows(state.tasks)){
++    if(!object(task)||!scoped(task)||task.campaignId!==campaign||task.done!==false)continue;
++    const link=task.vatFollowUp;
++    if(!object(link)||link.planId!==plan.id||!id(link.coverId)||!id(link.entryId))continue;
++    const cover=one(covers,item=>item.id===link.coverId);
++    if(!cover||!one(rows(cover.entries),entry=>entry.id===link.entryId))continue;
++    for(const proof of [task.evidence,...rows(task.evidenceList).slice(0,8)]){
++      if(!object(proof)||!['card','source'].includes(proof.kind)||!id(proof.id)||!versioned(proof.version))continue;
++      const key=JSON.stringify([proof.kind,proof.id,proof.version]);
++      if(reviewed.has(key)||reviewed.size>=32)continue;
++      reviewed.add(key);attach(proof.kind,proof.id,proof.version);
++    }
++    if(output.length>=8)break;
++  }
++  return output;
++}
++
++function explicitAnswers(answers){
++  const result=[];
++  for(const topic of answerTopics){
++    const item=one(rows(answers),row=>row.topic===topic&&row.confirmed===true);
++    const quote=asText(item?.answer);
++    if(quote)result.push({kind:'conversation',topic,quote});
++  }
++  return result;
++}
++
++export function buildGuidedHandover(state,selection,confirmedAnswers=[]){
++  if(!object(state)||!object(selection)||!object(state.user)||!object(state.tenant))return unavailable();
++  const {clientId,campaignId,planId,today}=selection,tenant=state.tenant.id,user=state.user;
++  if(![clientId,campaignId,planId,tenant,user.id].every(id)||user.tenant!==tenant||
++    user.active===false||!roles.has(user.role)||(user.role!=='admin'&&!has(user.access,clientId)))return unavailable();
++  const client=one(rows(state.clients),row=>row.id===clientId&&row.tenant===tenant);
++  if(!client||archived.has(status(client.status)))return unavailable();
++  const campaign=one(rows(state.campaigns),row=>row.id===campaignId&&row.tenant===tenant);
++  if(!campaign||!has(campaign.clientIds,clientId)||!openCampaigns.has(status(campaign.status)))return unavailable();
++  const plan=one(rows(state.handoverPlans),row=>row.id===planId&&row.tenant===tenant);
++  if(!plan||plan.client!==clientId||plan.campaignId!==campaignId||!versioned(plan.version)||
++    done.has(status(plan.status))||(plan.vat!=null&&!object(plan.vat))||plan.vat?.completed===true)return unavailable();
++
++  const scope={tenantId:tenant,clientId,campaignId,planId,planVersion:plan.version};
++  const at=day(today),isVat=object(plan.vat);
++  const covers=isVat?rows(state.vatCovers).filter(row=>object(row)&&
++    row.tenant===tenant&&row.client===clientId&&row.campaignId===campaignId&&row.planId===planId):[];
++  const knownFacts=[],planRef={kind:'handover-plan',id:plan.id,version:plan.version};
++  function add(topic,value,ref=planRef){
++    if(value)knownFacts.push({topic,label:guidedHandoverTopics[topic].label,value,ref:{...ref}});
++  }
++  add('workflow',asText(plan.nextAction,600));
++  const owner=ownerContext(state,plan,covers,at,tenant,clientId,isVat);
++  if(owner)add('owner',owner.value,owner.ref);
++  // A general plan's due date or a prior TVA campaign must not fill a missing
++  // VAT deadline. Use a valid value from the exact selected plan only.
++  add('deadline',day(isVat?plan.vat.deadline:plan.due));
++  add('blocker',asText(plan.blocker,1000));
++  const evidence=evidenceFor(state,plan,covers,tenant,clientId,campaignId);
++  const canDraft=state.conversationHandoverDraftsEnabled===true&&authors.has(user.role);
++  const items=canDraft?explicitAnswers(confirmedAnswers):[];
++  const missingQuestions=fields.filter(topic=>topic==='evidence'?!evidence.length:
++    !knownFacts.some(fact=>fact.topic===topic)&&!items.some(item=>item.topic===topic))
++    .map(topic=>({topic,question:guidedHandoverTopics[topic].question}));
++  // Existing context settles what we need to ask next, but not what a colleague
++  // has explicitly said. No evidence is selected into a draft automatically.
++  const missingFields=fields.filter(topic=>!items.some(item=>item.topic===topic));
++  return {status:'open',scope,canDraft,knownFacts,missingQuestions,evidence,draft:{items,missingFields}};
++}
+--- a/src/ClientDossier.tsx
++++ b/src/ClientDossier.tsx
+@@ -8,6 +8,7 @@
+ import HandoverPanel from './HandoverPanel';
+ import ConversationHandoverDraft from './ConversationHandoverDraft';
+ import RepriseBriefCard from './RepriseBriefCard';
++import ValidatedHandoverNotes from './ValidatedHandoverNotes';
+ import SourceWorkspace from './SourceWorkspace';
+ import {Badge, Button, Progress, dateFr, moveBetweenTabs} from './ui';
+ import {WorkspaceIconPicker} from './WorkspaceIcons';
+@@ -230,6 +231,7 @@
+ 
+       {tab==='sources'&&<SourceWorkspace data={data} client={client} onSource={onSource} mutate={mutate} notify={notify}/>}
+       {tab==='handover'&&<>
++        <ValidatedHandoverNotes data={data} client={client} onOpen={onVerifiedCard??onCard}/>
+         <ConversationHandoverDraft data={data} client={client} mutate={mutate} onCard={onVerifiedCard??onCard} onSource={onSource} onViewDraft={() => openTab('cards')}/>
+         <HandoverPanel data={data} client={client} mutate={mutate} onInterview={onInterview} onChecklist={() => openTab('checklist')} onCard={onCard}/>
+       </>}
+--- a/src/ConversationHandoverDraft.tsx
++++ b/src/ConversationHandoverDraft.tsx
+@@ -1,10 +1,17 @@
+ import {useCallback,useEffect,useId,useRef,useState} from 'react';
+ import {ArrowRight,ClipboardList,Copy} from 'lucide-react';
+-import type {Card,Client,State} from './types';
++import type {Card,Client,Source,State} from './types';
+ import {Button,Modal} from './ui';
++import GuidedHandoverInterview from './GuidedHandoverInterview';
++import GuidedHandoverFile from './GuidedHandoverFile';
++import {api} from './api';
++import {buildGuidedHandover} from '../shared/guided-handover.mjs';
++import {guidedDossierPlans} from './guided-handover-dossier';
++import {readGuidedSource} from './guided-handover-source';
+ import {buildHandoverDraftPreview,conversationLimit,evidenceKey,excerptLimit,handoverEvidence,handoverPrompts,handoverTopicLabel,mayUseConversationHandover,selectedExcerpt,
+  type EvidenceSelection,type Excerpts,type HandoverDraftPreview,type HandoverTopic} from './conversation-handover-draft';
+ import './conversation-handover-draft.css';
++import './handover-readiness.css';
+ 
+ type Props={
+  data:State;client:Client;
+@@ -21,15 +28,29 @@
+  useEffect(()=>{if(!enabled)setOpen(false)},[enabled]);
+  if(!enabled)return null;
+  return <section className="dossier-surface conversation-draft-entry" aria-labelledby={title}>
+-  <div><h2 id={title}><ClipboardList size={17} aria-hidden="true"/>Retour d’entretien</h2><p>Retenez les passages utiles d’un échange avec un collègue et préparez une note à relire.</p></div>
++  <div><h2 id={title}><ClipboardList size={17} aria-hidden="true"/>Préparer la transmission</h2><p>Répondez aux questions utiles, joignez un justificatif et relisez le brouillon.</p></div>
+   <Button variant="secondary" onClick={()=>setOpen(true)}>Préparer une passation <ArrowRight size={15} aria-hidden="true"/></Button>
+-  {open&&<Intake key={JSON.stringify([data.user.id,client.tenant,client.id])} {...props} onClose={()=>setOpen(false)}/>}
++  {open&&<Intake key={JSON.stringify([data.demo,data.user.id,data.user.role,client.tenant,client.id])} {...props} onClose={()=>setOpen(false)}/>}
+  </section>;
+ }
+ 
+ function Intake({data,client,mutate,onClose,onViewDraft,onCard,onSource}:Props&{onClose:()=>void}){
+  const raw=useRef<HTMLTextAreaElement>(null),previewTitle=useRef<HTMLHeadingElement>(null),savingLock=useRef(false);
+  const id=useId();
++ const [mode,setMode]=useState<'guided'|'paste'>('guided');
++ const [guided,setGuided]=useState<Excerpts>({}),[guiding,setGuiding]=useState(false);
++ const [planChoice,setPlanChoice]=useState(''),[addingEvidence,setAddingEvidence]=useState(false);
++ const importingLock=useRef(false);
++ const [passages,setPassages]=useState<string[]>([]),[reading,setReading]=useState(false);
++ const readRequest=useRef<AbortController|null>(null);
++ const captureActivity=useCallback((active:boolean)=>setGuiding(active),[]);
++ useEffect(()=>()=>readRequest.current?.abort(),[]);
++ const plans=guidedDossierPlans(data,client), currentPlan=plans.length===1?plans[0]:plans.find(item=>item.plan.id===planChoice);
++ const context=currentPlan?buildGuidedHandover(data,{
++  clientId:client.id,campaignId:currentPlan.campaign.id,planId:currentPlan.plan.id,
++  today:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),
++ }):null;
++ const contextHints=Object.fromEntries((context?.knownFacts??[]).map(fact=>[fact.topic,fact.value])) as Excerpts;
+  const [notes,setNotes]=useState(''),[selection,setSelection]=useState(''),[excerpts,setExcerpts]=useState<Excerpts>({});
+  const [picked,setPicked]=useState<EvidenceSelection|null>(null),[preview,setPreview]=useState<Preview|null>(null);
+  const [reviewed,setReviewed]=useState(false),[saving,setSaving]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
+@@ -45,11 +66,14 @@
+   }
+  };
+  useEffect(()=>{
+-  if(preview||done)previewTitle.current?.focus({preventScroll:true});
+-  else raw.current?.focus({preventScroll:true});
+- },[preview,done]);
++  if(preview||done){
++   const heading=previewTitle.current,body=heading?.closest<HTMLElement>('.workspace-dialog-body');
++   if(body)body.scrollTop=0;
++   heading?.focus({preventScroll:true});
++  }else if(mode==='paste')raw.current?.focus({preventScroll:true});
++ },[preview,done,mode]);
+  const cardText=(key:string,version:number)=>data.cards.find(row=>row.id===key&&row.version===version&&row.client===client.id&&row.tenant===client.tenant)?.content;
+- const close=()=>{if(!savingLock.current)onClose()};
++ const close=()=>{if(!savingLock.current&&!importingLock.current)onClose()};
+  const captureSelection=useCallback(()=>{
+   const field=raw.current;
+   if(field&&field.selectionStart!==field.selectionEnd)
+@@ -68,14 +92,55 @@
+    field.removeEventListener('selectionchange',captureSelection);
+    document.removeEventListener('selectionchange',captureSelection);
+   };
+- },[captureSelection,preview,done]);
++ },[captureSelection,preview,done,mode]);
+  function copySelection(topic:HandoverTopic){
+   if(!selection||selection.length>excerptLimit||!notes.includes(selection))return;
+   setExcerpts(values=>({...values,[topic]:selection}));setError('');
+  }
++ function buildCurrentPreview(){
++  const retained=mode==='guided'?guided:excerpts;
++  const text=mode==='guided'?Object.values(guided).join('\n\n'):notes;
++  return buildHandoverDraftPreview({notes:text,excerpts:retained,evidence,picked,cardText,proofOnly:mode==='guided'});
++ }
++ async function suggestProof(){
++  if(!proof||reading)return;
++  readRequest.current?.abort();
++  const controller=new AbortController();readRequest.current=controller;
++  setReading(true);setError('');setPassages([]);
++  try{
++   const next=await readGuidedSource(proof,client,cardText,controller.signal);
++   if(!controller.signal.aborted){
++    setPassages(next);
++    if(!next.length)setError('Aucun passage lisible à proposer. Ouvrez le justificatif pour vérifier son contenu.');
++   }
++  }catch(error){if(!controller.signal.aborted)setError((error as Error).message);}
++  finally{if(readRequest.current===controller){readRequest.current=null;setReading(false);}}
++ }
++ function changeProof(key:string){
++  readRequest.current?.abort();readRequest.current=null;setReading(false);setPassages([]);
++  setPicked(key?{key,quote:''}:null);setError('');
++ }
++ async function importQuote({name,location,text}:{name:string;location:string;text:string}){
++  if(importingLock.current||!mayUseConversationHandover(data,client))throw Error('Ce dossier n’est plus disponible.');
++  const quote=text.trim();
++  if(quote.length<12||quote.length>excerptLimit||quote.includes('\0'))throw Error('Choisissez un passage lisible.');
++  importingLock.current=true;
++  const title=name.slice(0,125)+' · extrait';
++  const content='Extrait choisi · '+location.slice(0,140)+'\n\n'+quote;
++  try{
++   const result=await mutate('/imports','POST',{documents:[{clientId:client.id,name:title,type:'txt',content}]}) as {documents?:{id?:string;status?:string}[]};
++   const imported=result.documents?.length===1?result.documents[0]:undefined;
++   if(!imported?.id||!['imported','unchanged'].includes(imported.status??''))throw Error('L’ajout de l’extrait n’a pas pu être vérifié.');
++   const row=await api<Source>('/sources/'+encodeURIComponent(imported.id));
++   if(row.id!==imported.id||row.tenant!==client.tenant||row.client!==client.id||row.status!=='ready'||row.deleted||
++      !Number.isSafeInteger(row.version)||row.version<1||row.text!==content)throw Error('L’extrait a été envoyé, mais sa version ne peut pas être citée. Vérifiez les documents du dossier.');
++   readRequest.current?.abort();readRequest.current=null;setReading(false);setPassages([]);
++   setPicked({key:evidenceKey({kind:'source',id:row.id,version:row.version,title:row.name}),quote});setError('');
++  }finally{importingLock.current=false;}
++ }
+  function generatePreview(){
+   try{
+-   const content=buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText});
++   const content=buildCurrentPreview();
+    setPreview({captureId:crypto.randomUUID(),content});setReviewed(false);setError('');
+   }catch(error){setError((error as Error).message);}
+  }
+@@ -84,25 +149,33 @@
+   if(!preview||!reviewed||savingLock.current||!mayUseConversationHandover(data,client))return;
+   savingLock.current=true;setSaving(true);setError('');
+   try{
+-   const checked=buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText});
++   const checked=buildCurrentPreview();
+    if(JSON.stringify(checked)!==JSON.stringify(preview.content))throw Error('Le dossier a changé. Relisez un nouvel aperçu.');
+    const result=await mutate('/clients/'+encodeURIComponent(client.id)+'/conversation-handover-drafts','POST',
+     {confirmed:true,captureId:preview.captureId,items:checked.items,missingFields:checked.missingFields}) as {draft?:{id?:string;status?:string}};
+    if(!result?.draft?.id||result.draft.status!=='draft')throw Error('Impossible de confirmer la création du brouillon.');
+-   setNotes('');setSelection('');setExcerpts({});setPicked(null);setPreview(null);setReviewed(false);setDone(true);
++   setNotes('');setSelection('');setExcerpts({});setGuided({});setPassages([]);setPicked(null);setPreview(null);setReviewed(false);setDone(true);
+   }catch(error){setError((error as Error).message);}
+   finally{savingLock.current=false;setSaving(false);}
+  }
+- const proof=picked&&evidence.find(item=>evidenceKey(item)===picked.key);
++ const proofMatches=picked?evidence.filter(item=>evidenceKey(item)===picked.key):[];
++ const proof=proofMatches.length===1?proofMatches[0]:null;
++ const staleProof=!!preview?.content.items.some(item=>item.kind!=='conversation'&&
++  (!proof||proof.kind!==item.kind||proof.id!==item.id||proof.version!==item.version));
++ useEffect(()=>{
++  if(!picked||proof)return;
++  readRequest.current?.abort();readRequest.current=null;setReading(false);setPassages([]);
++ },[picked,proof?.id,proof?.version]);
++
+  const footer=done?<>
+   <Button variant="secondary" onClick={close}>Fermer</Button>
+   <Button onClick={()=>{onClose();onViewDraft()}}>Voir les consignes du dossier</Button>
+  </>:preview?<>
+-  <Button variant="secondary" disabled={saving} onClick={back}>Modifier les extraits</Button>
+-  <Button disabled={!reviewed||saving} onClick={()=>void save()}>{saving?'Enregistrement…':'Enregistrer le brouillon'}</Button>
++  <Button variant="secondary" disabled={saving} onClick={back}>{mode==='guided'?'Modifier mes réponses':'Modifier les extraits'}</Button>
++  <Button disabled={!reviewed||saving||staleProof} onClick={()=>void save()}>{saving?'Enregistrement…':'Enregistrer le brouillon'}</Button>
+  </>:<>
+   <Button variant="secondary" onClick={close}>Annuler</Button>
+-  <Button disabled={!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())} onClick={generatePreview}>Aperçu du brouillon</Button>
++  <Button disabled={addingEvidence||reading||(mode==='guided'?(guiding||(!picked?.quote.trim()&&!handoverPrompts.some(field=>guided[field.key]?.trim()))):(!notes.trim()||!handoverPrompts.some(field=>excerpts[field.key]?.trim())))} onClick={generatePreview}>Aperçu du brouillon</Button>
+  </>;
+  return <Modal title="Préparer une passation" subtitle={client.name} onClose={close} className="conversation-draft-dialog" footer={footer}>
+   <div className="conversation-draft-body">
+@@ -113,8 +186,8 @@
+      <p>Seuls les extraits et les points ci-dessous seront conservés. Une parole rapportée n’est pas un fait vérifié.</p>
+      <ul className="conversation-draft-quotes">{preview.content.items.map((item,index)=><li key={item.topic+':'+index}>
+       <strong>{handoverTopicLabel(item.topic)}</strong>
+-      <blockquote>{item.quote}</blockquote>
+-      {item.kind==='conversation'?<small>Extrait de la conversation · à relire</small>:<>
++      {(item.kind==='conversation'||!staleProof)?<blockquote>{item.quote}</blockquote>:<p role="alert">Ce justificatif a changé ou n’est plus disponible. Revenez en arrière pour le vérifier.</p>}
++      {item.kind==='conversation'?<small>{mode==='guided'?'Déclaration du collègue · à relire':'Extrait de la conversation · à relire'}</small>:<>
+        {proof&&<button type="button" className="dossier-link" onClick={()=>openEvidence(evidenceKey(proof))}>{proof.title} · v{proof.version}</button>}
+        <small>Le passage et la version seront vérifiés avant l’enregistrement.</small>
+       </>}
+@@ -122,11 +195,29 @@
+      <h4>À préciser</h4>
+      {preview.content.missingFields.length?<ul>{preview.content.missingFields.map(field=><li key={field}>{handoverTopicLabel(field)}</li>)}</ul>:<p>Aucun champ de ce guide n’est resté vide.</p>}
+     </section>
+-    <label className="conversation-draft-confirm"><input type="checkbox" checked={reviewed} disabled={saving} onChange={event=>setReviewed(event.target.checked)}/><span>J’ai relu les extraits et les points à préciser.</span></label>
++    <label className="conversation-draft-confirm"><input type="checkbox" checked={reviewed} disabled={saving||staleProof} onChange={event=>setReviewed(event.target.checked)}/><span>J’ai relu les extraits et les points à préciser.</span></label>
+    </>:<>
++    {data.demo&&<p className="conversation-draft-note">Démo : utilisez uniquement des données fictives.</p>}
++    <div role="group" aria-label="Mode de préparation" className="conversation-draft-mode">
++     <button type="button" className="button secondary" aria-pressed={mode==='guided'} disabled={guiding||addingEvidence} onClick={()=>{setMode('guided');setError('')}}>Entretien guidé</button>
++     <button type="button" className="button secondary" aria-pressed={mode==='paste'} disabled={guiding||addingEvidence} onClick={()=>{setMode('paste');setError('')}}>Coller un échange</button>
++    </div>
++    {mode==='guided'?<>
++     {plans.length>1&&<label>Passation de référence <select value={planChoice} onChange={event=>setPlanChoice(event.target.value)} disabled={guiding||addingEvidence||Object.values(guided).some(Boolean)}>
++      <option value="">Choisir une passation</option>
++      {plans.map(({plan,campaign})=><option key={plan.id} value={plan.id}>{campaign.name}{plan.vat?.period?' · '+plan.vat.period:''}</option>)}
++     </select></label>}
++     {plans.length>1&&!currentPlan&&<p className="conversation-draft-note">Choisissez une passation pour reprendre ses informations, sans mélanger les périodes.</p>}
++     {context?.status==='open'&&!!context.knownFacts.length&&<section aria-label="Déjà dans le dossier" className="guided-handover-context">
++      <strong>Déjà dans le dossier</strong>
++      <dl>{context.knownFacts.map(fact=><div key={fact.topic}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
++      <small>Ces éléments restent dans le dossier. Ils ne sont pas ajoutés au brouillon sans votre choix.</small>
++     </section>}
++     <GuidedHandoverInterview contextHints={contextHints} data={data} client={client} answers={guided} onAnswersChange={setGuided} onActivityChange={captureActivity}/>
++     <GuidedHandoverFile demo={data.demo} disabled={reading} onImport={importQuote} onActivityChange={setAddingEvidence}/>
++     </>:<>
+     <label className="conversation-draft-notes" htmlFor={id+'-notes'}>Conversation avec le collègue</label>
+     <p id={id+'-local'} className="conversation-draft-note">Collez l’échange une fois, puis sélectionnez les passages à reprendre. Le texte complet reste dans cet écran et n’est pas envoyé.</p>
+-    {data.demo&&<p className="conversation-draft-note">Démo : utilisez uniquement des données fictives.</p>}
+     <textarea id={id+'-notes'} ref={raw} data-modal-focus aria-describedby={id+'-local'} rows={6} maxLength={conversationLimit} value={notes}
+       placeholder="Collez les notes de l’échange, sans mot de passe ni donnée inutile…" onSelect={captureSelection} onPointerUp={captureSelection} onKeyUp={captureSelection}
+       onChange={event=>{setNotes(event.target.value);setSelection('');setError('')}}/>
+@@ -139,14 +230,25 @@
+      <button type="button" className="dossier-link" disabled={!selection||selection.length>excerptLimit}
+        onClick={()=>copySelection(field.key)} aria-label={'Utiliser la sélection pour '+field.label}><Copy size={14} aria-hidden="true"/>Utiliser la sélection</button>
+     </div>)}</div>
++    </>}
+     {evidence.length>0&&<details className="conversation-draft-evidence"><summary>Ajouter un justificatif</summary>
++     {mode==='guided'&&!!context?.evidence.length&&<div>
++      <strong>Lié à cette passation</strong>
++      <ul className="conversation-draft-quotes">{context.evidence.map(ref=><li key={evidenceKey(ref)}>
++       <button type="button" className="dossier-link" onClick={()=>changeProof(evidenceKey(ref))}>{ref.title} · v{ref.version}</button>
++      </li>)}</ul>
++     </div>}
+      <label htmlFor={id+'-evidence'}>Justificatif du dossier</label>
+-     <select id={id+'-evidence'} value={picked?.key??''} onChange={event=>{setPicked(event.target.value?{key:event.target.value,quote:''}:null);setError('')}}>
++     <select id={id+'-evidence'} value={picked?.key??''} onChange={event=>changeProof(event.target.value)}>
+       <option value="">Aucun justificatif</option>{evidence.map(ref=><option key={evidenceKey(ref)} value={evidenceKey(ref)}>{ref.title} · v{ref.version}</option>)}
+      </select>
+      {picked&&<><label htmlFor={id+'-quote'}>Passage exact du justificatif</label>
+       <textarea id={id+'-quote'} rows={2} maxLength={excerptLimit} value={picked.quote} onChange={event=>{setPicked({...picked,quote:event.target.value});setError('')}}/>
+-      {proof&&<button type="button" className="dossier-link" onClick={()=>openEvidence(picked.key)}>Ouvrir le justificatif</button>}</>}
++      {proof&&<button type="button" className="dossier-link" onClick={()=>openEvidence(picked.key)}>Ouvrir le justificatif</button>}
++      {mode==='guided'&&proof&&<>
++       <button type="button" className="dossier-link" disabled={reading} onClick={()=>void suggestProof()}>{reading?'Lecture…':'Proposer des passages'}</button>
++       {passages.length>0&&<ul className="conversation-draft-quotes">{passages.map(quote=><li key={quote}><button type="button" className="dossier-link" onClick={()=>setPicked({...picked,quote})}>{quote}</button></li>)}</ul>}
++      </>}</>}
+     </details>}
+    </>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+--- /dev/null
++++ b/src/GuidedHandoverFile.tsx
+@@ -0,0 +1,69 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {Button} from './ui';
++import {inspectHandoverEvidenceFile,readHandoverEvidenceSelection} from './handover-document-evidence';
++
++type Preview=Awaited<ReturnType<typeof readHandoverEvidenceSelection>>;
++type Info=Awaited<ReturnType<typeof inspectHandoverEvidenceFile>>;
++type Selection={name:string;location:string;text:string};
++
++export default function GuidedHandoverFile({demo,disabled,onImport,onActivityChange}:{demo:boolean;disabled:boolean;onImport:(selection:Selection)=>Promise<void>;onActivityChange:(busy:boolean)=>void}){
++ const base=useId();
++ const request=useRef<AbortController|null>(null);
++ const [file,setFile]=useState<File|null>(null),[info,setInfo]=useState<Info|null>(null);
++ const [page,setPage]=useState('1'),[sheet,setSheet]=useState(''),[range,setRange]=useState('A1:D6');
++ const [preview,setPreview]=useState<Preview|null>(null),[index,setIndex]=useState(-1);
++ const [busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
++ useEffect(()=>()=>request.current?.abort(),[]);
++ useEffect(()=>{onActivityChange(saving);return ()=>onActivityChange(false);},[saving,onActivityChange]);
++ function resetSelection(){setPreview(null);setIndex(-1);setError('');setNotice('');}
++ async function read<T>(run:(signal:AbortSignal)=>Promise<T>,finished:(value:T)=>void){
++  request.current?.abort();const next=new AbortController();request.current=next;
++  setBusy(true);setError('');
++  try{const value=await run(next.signal);if(!next.signal.aborted)finished(value);}
++  catch(error){if(!next.signal.aborted)setError((error as Error).message);}
++  finally{if(request.current===next){request.current=null;setBusy(false);}}
++ }
++ function choose(picked:File|null){
++  resetSelection();setFile(picked);setInfo(null);setPage('1');setSheet('');setRange('A1:D6');
++  if(!picked){request.current?.abort();request.current=null;setBusy(false);return;}
++  void read(signal=>inspectHandoverEvidenceFile(picked,signal),next=>{setInfo(next);if(next.kind==='xlsx')setSheet(next.sheets[0]??'');});
++ }
++ function load(){
++  if(!file||!info)return;
++  resetSelection();
++  const selection=info.kind==='pdf'?{kind:'pdf' as const,page:Number(page)}:{kind:'xlsx' as const,sheet,range};
++  void read(signal=>readHandoverEvidenceSelection(file,selection,signal),setPreview);
++ }
++ async function save(){
++  const result=preview?.passages[index];
++  if(!preview||!result||disabled||saving)return;
++  setSaving(true);setError('');setNotice('');
++  try{
++   await onImport({name:preview.fileName,location:result.location,text:result.text});
++   setNotice('Extrait ajouté au dossier et retenu comme justificatif.');setPreview(null);setIndex(-1);
++  }catch(error){setError((error as Error).message);}
++  finally{setSaving(false);}
++ }
++ return <details className="conversation-draft-evidence">
++  <summary>Lire un PDF ou un fichier Excel</summary>
++  <p className="conversation-draft-note">{demo?'Utilisez uniquement des fichiers fictifs. ':''}La lecture se fait sur cet appareil. Si vous ajoutez un extrait, seul le passage choisi est enregistré dans ce dossier, pas le fichier entier. Cet extrait reste dans le dossier même si vous annulez le brouillon.</p>
++  <label htmlFor={base+'-file'}>Fichier à consulter</label>
++  <input id={base+'-file'} type="file" accept=".pdf,.xlsx" disabled={disabled||saving} onChange={event=>choose(event.target.files?.[0]??null)}/>
++  {info?.kind==='pdf'&&<label>Page (1 à {info.pages}) <input type="number" min={1} max={info.pages} value={page} disabled={disabled||busy||saving} onChange={event=>{setPage(event.currentTarget.value);resetSelection()}}/></label>}
++  {info?.kind==='xlsx'&&<>
++   <label>Feuille <select value={sheet} disabled={disabled||busy||saving} onChange={event=>{setSheet(event.currentTarget.value);resetSelection()}}>{info.sheets.map(name=><option key={name}>{name}</option>)}</select></label>
++   <label>Cellules (24 maximum) <input value={range} maxLength={24} disabled={disabled||busy||saving} onChange={event=>{setRange(event.currentTarget.value);resetSelection()}}/></label>
++  </>}
++  {info&&<Button variant="secondary" disabled={disabled||busy||saving} onClick={load}>{busy?'Lecture…':'Lire la sélection'}</Button>}
++  {preview&&(preview.passages.length?<fieldset><legend>Extrait à conserver</legend>
++   {preview.passages.map((passage,i)=><label className="conversation-draft-confirm" key={passage.location+':'+i}>
++    <input type="radio" name={base+'-passage'} checked={index===i} disabled={saving} onChange={()=>setIndex(i)}/>
++    <span><strong>{passage.location}</strong> · {passage.text}</span>
++   </label>)}
++   {preview.truncated&&<p className="conversation-draft-note">Seule une partie de la sélection est affichée.</p>}
++   <Button variant="secondary" disabled={disabled||saving||index<0||preview.passages[index].text.trim().length<12} onClick={()=>void save()}>{saving?'Ajout…':'Ajouter cet extrait au dossier'}</Button>
++  </fieldset>:<p role="status">Aucun texte lisible dans cette sélection.</p>)}
++  {notice&&<p role="status">{notice}</p>}
++  {error&&<p className="form-error" role="alert">{error}</p>}
++ </details>;
++}
+--- /dev/null
++++ b/src/GuidedHandoverInterview.tsx
+@@ -0,0 +1,143 @@
++import {useEffect,useId,useRef,useState} from 'react';
++import {Mic} from 'lucide-react';
++import VoiceInput,{canDictate} from './VoiceInput';
++import {canUseDossierAi} from './feature-access';
++import {excerptLimit,handoverPrompts,mayUseConversationHandover,type Excerpts,type HandoverTopic} from './conversation-handover-draft';
++import {Button} from './ui';
++import type {Client,State} from './types';
++
++export type GuidedHandoverInterviewProps={
++ data:State;client:Client;answers:Excerpts;
++ onAnswersChange:(answers:Excerpts)=>void;
++ /** True when a response still needs explicit retention, or dictation is open. */
++ onActivityChange?:(pending:boolean)=>void;
++ disabled?:boolean;
++ /** Display only. These are never copied into a colleague's statement. */
++ contextHints?:Partial<Record<HandoverTopic,string>>;
++};
++
++const hints:Record<HandoverTopic,string>={
++ workflow:'Décrivez la prochaine action et l’ordre des étapes. Précisez l’outil si c’est utile.',
++ owner:'Indiquez le titulaire et, si vous le connaissez, son remplaçant.',
++ deadline:'Précisez une date ou une fréquence seulement si elle est connue.',
++ blocker:'Mentionnez ce qui empêche d’avancer, ce qu’il faut surveiller ou qu’il n’y a pas de blocage connu.',
++};
++const unsure=new Set(['je ne sais pas','je ne sais pas encore','je sais pas','pas encore','non renseigné',
++ 'inconnu','inconnue','à confirmer','à préciser','a confirmer','a preciser','je ne connais pas la réponse','aucune idée']);
++function cleanAnswer(value:string|undefined){
++ const text=(value??'').trim();
++ if(!text||text.length>excerptLimit||text.includes('\0')||!/[\p{L}\p{N}]/u.test(text))return '';
++ return unsure.has(text.toLocaleLowerCase('fr-FR').replace(/[.!?…]+$/u,'').trim())?'':text;
++}
++function contextValue(contextHints:GuidedHandoverInterviewProps['contextHints'],topic:HandoverTopic){
++ const value=contextHints?.[topic];
++ return typeof value==='string'?value.trim():'';
++}
++function nextMissing(
++ known:Excerpts,passed:ReadonlySet<HandoverTopic>,contextHints:GuidedHandoverInterviewProps['contextHints'],
++):HandoverTopic|null{
++ return handoverPrompts.find(({key})=>!cleanAnswer(known[key])&&!passed.has(key)&&!contextValue(contextHints,key))?.key??null;
++}
++export default function GuidedHandoverInterview(props:GuidedHandoverInterviewProps){
++ if(!mayUseConversationHandover(props.data,props.client))return null;
++ const {data,client}=props;
++ return <InterviewQuestions key={JSON.stringify([data.demo,data.user.id,data.user.role,client.tenant,client.id])} {...props}/>;
++}
++
++function InterviewQuestions({data,client,answers,onAnswersChange,onActivityChange,disabled=false,contextHints}:GuidedHandoverInterviewProps){
++ const base=useId();
++ // Later context updates never move the user's cursor or take keyboard focus.
++ const [topic,setTopic]=useState<HandoverTopic|null>(()=>nextMissing(answers,new Set(),contextHints));
++ const [edits,setEdits]=useState<Excerpts>({});
++ const [passed,setPassed]=useState<ReadonlySet<HandoverTopic>>(()=>new Set());
++ const [voiceOpen,setVoiceOpen]=useState(false);
++ const heading=useRef<HTMLHeadingElement>(null),response=useRef<HTMLTextAreaElement>(null),voiceHeading=useRef<HTMLParagraphElement>(null);
++ const voiceLauncher=useRef<HTMLButtonElement>(null);
++ const voiceAvailable=data.demo===false&&canDictate(data,client)&&data.ai?.available===true&&
++  canUseDossierAi(data,client)&&(client.dataScope==='fictional'||data.realDataAllowed===true);
++ const voiceActive=voiceOpen&&voiceAvailable&&!disabled;
++ const pending=voiceActive||handoverPrompts.some(({key})=>Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answers[key]??'').trim());
++ const total=handoverPrompts.length;
++ const retained=handoverPrompts.filter(({key})=>cleanAnswer(answers[key])).length;
++ const documented=handoverPrompts.filter(({key})=>!cleanAnswer(answers[key])&&!passed.has(key)&&contextValue(contextHints,key)).length;
++ const current=handoverPrompts.find(item=>item.key===topic);
++ const value=topic?(edits[topic]??answers[topic]??''):'';
++ const permissible=cleanAnswer(value);
++
++ useEffect(()=>{onActivityChange?.(pending);},[onActivityChange,pending]);
++ useEffect(()=>()=>onActivityChange?.(false),[onActivityChange]);
++ useEffect(()=>{heading.current?.focus({preventScroll:true});},[topic]);
++ useEffect(()=>{if(voiceActive)voiceHeading.current?.focus({preventScroll:true});},[voiceActive]);
++ useEffect(()=>{if(!voiceAvailable||disabled)setVoiceOpen(false);},[voiceAvailable,disabled]);
++
++ function openTopic(key:HandoverTopic){
++  if(disabled||voiceActive)return;
++  setTopic(key);
++ }
++ function edit(key:HandoverTopic,text:string){
++  setEdits(current=>({...current,[key]:text}));
++ }
++ function finish(key:HandoverTopic,text?:string){
++  if(disabled||voiceActive)return;
++  const next={...answers};
++  const moved=new Set(passed);
++  if(text){next[key]=text;moved.delete(key);}
++  else{delete next[key];moved.add(key);}
++  setEdits(previous=>{const later={...previous};delete later[key];return later;});
++  setPassed(moved);
++  onAnswersChange(next);
++  setTopic(nextMissing(next,moved,contextHints));
++ }
++ function closeVoice(useField=false){
++  setVoiceOpen(false);
++  requestAnimationFrame(()=>{(useField?response.current:voiceLauncher.current)?.focus({preventScroll:true});});
++ }
++
++ return <section className="guided-handover" aria-labelledby={base+'-heading'}>
++  <header className="guided-handover-heading">
++   <h3 id={base+'-heading'}>Entretien guidé</h3>
++   <p className="guided-handover-summary">Une question par rubrique. Vous pouvez passer ce qui reste à confirmer.</p>
++  </header>
++  <p className="guided-handover-progress" role="status">{retained} réponse{retained===1?'':'s'} retenue{retained===1?'':'s'} sur {total} rubriques
++   {documented>0&&(' · '+documented+' déjà dans le dossier')}</p>
++  <ol className="guided-handover-topics" aria-label="Rubriques de l’entretien">
++   {handoverPrompts.map(({key,label})=>{
++    const same=topic===key,hasAnswer=!!cleanAnswer(answers[key]),edited=Object.hasOwn(edits,key)&&(edits[key]??'').trim()!==(answers[key]??'').trim();
++    const documented=!hasAnswer&&!passed.has(key)&&!!contextValue(contextHints,key);
++    const status=edited?'À retenir':hasAnswer?'Renseignée':passed.has(key)?'À préciser':documented?'Dans le dossier':null;
++    return <li key={key} className="guided-handover-topic" data-state={same?'active':hasAnswer?'retained':passed.has(key)?'missing':documented?'known':'todo'}>
++     <button type="button" disabled={disabled||voiceActive} aria-current={same?'step':undefined} onClick={()=>openTopic(key)}>
++      {label}{status&&<small> · {status}</small>}
++     </button>
++    </li>;
++   })}
++  </ol>
++  {current&&topic?<section className="guided-handover-question" aria-labelledby={base+'-prompt'}>
++   <h4 id={base+'-prompt'} tabIndex={-1} ref={heading}>{current.question}</h4>
++   <p id={base+'-hint'} className="guided-handover-tip">{hints[topic]}</p>
++   {contextValue(contextHints,topic)&&<p className="guided-handover-context"><strong>Déjà dans le dossier, à confirmer : </strong>{contextValue(contextHints,topic)}</p>}
++   <label htmlFor={base+'-answer'}>Votre réponse</label>
++   <textarea id={base+'-answer'} ref={response} rows={4} maxLength={excerptLimit}
++    aria-describedby={base+'-hint'} disabled={disabled||voiceActive} value={value}
++    onChange={event=>edit(topic,event.currentTarget.value)}/>
++   {value.trim()&&!permissible&&<p className="guided-handover-tip">Si l’information n’est pas connue, passez cette question.</p>}
++   {voiceAvailable&&!voiceActive&&<button type="button" className="dossier-link" ref={voiceLauncher}
++    disabled={disabled} onClick={()=>setVoiceOpen(true)}><Mic size={15} aria-hidden="true"/> Dicter la réponse</button>}
++   {voiceActive&&<div className="guided-handover-dictation">
++    <p ref={voiceHeading} tabIndex={-1}>Seul l’extrait que vous autorisez part en transcription. Relisez le texte avant de l’ajouter à votre réponse.</p>
++    <VoiceInput key={topic} clientId={client.id} value={value} maxLength={excerptLimit} mode="note" initiallyOpen
++     onAppend={next=>edit(topic,next)} onClose={()=>closeVoice(true)}/>
++    <Button variant="ghost" onClick={()=>closeVoice()}>Fermer la dictée</Button>
++   </div>}
++   <div className="guided-handover-actions">
++    <Button variant="secondary" disabled={disabled||voiceActive} onClick={()=>finish(topic)}>
++     {cleanAnswer(answers[topic])?'Effacer cette réponse':'Passer cette question'}
++    </Button>
++    <Button disabled={disabled||voiceActive||!permissible} onClick={()=>finish(topic,permissible)}>Retenir la réponse</Button>
++   </div>
++  </section>:<div className="guided-handover-complete">
++   <h4 tabIndex={-1} ref={heading}>Questions parcourues</h4>
++   <p>{retained?'Relisez vos réponses dans l’aperçu ou rouvrez une rubrique.':documented>0?'Les éléments du dossier restent distincts des réponses de l’entretien. Vous pouvez ouvrir une rubrique pour les compléter.':'Aucune réponse à conserver. Vous pouvez revenir à une rubrique.'}</p>
++  </div>}
++ </section>;
++}
+--- /dev/null
++++ b/src/ValidatedHandoverNotes.tsx
+@@ -0,0 +1,16 @@
++import {useId} from 'react';
++import {ArrowRight} from 'lucide-react';
++import type {Card,Client,State} from './types';
++
++export default function ValidatedHandoverNotes({data,client,onOpen}:{data:State;client:Client;onOpen:(card:Card)=>void}){
++ const title=useId();
++ const notes=data.cards.filter(card=>card.client===client.id&&card.tenant===client.tenant
++  &&card.conversationHandoverDraft===true&&card.status==='published'&&!card.invalidated&&!card.handoverEvidenceStale);
++ if(!notes.length)return null;
++ return <section className="dossier-surface handover-readiness" aria-labelledby={title}>
++  <h2 id={title}>Notes de passation validées</h2>
++  <ul>{notes.map(card=><li key={card.id}><button className="dossier-link" type="button" onClick={()=>onOpen(card)}>
++   <span>{card.title}</span><ArrowRight size={14} aria-hidden="true"/>
++  </button></li>)}</ul>
++ </section>;
++}
+--- a/src/conversation-handover-draft.ts
++++ b/src/conversation-handover-draft.ts
+@@ -36,8 +36,8 @@
+ export function selectedExcerpt(notes:string,start:number,end:number){
+  return notes.slice(start,end).trim();
+ }
+-export function buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText}:{notes:string;excerpts:Excerpts;evidence:Evidence[];picked:EvidenceSelection|null;cardText:(id:string,version:number)=>string|undefined}):HandoverDraftPreview{
+- if(!notes.trim()||notes.length>conversationLimit)throw Error('Ajoutez la conversation dans la zone de travail.');
++export function buildHandoverDraftPreview({notes,excerpts,evidence,picked,cardText,proofOnly=false}:{notes:string;excerpts:Excerpts;evidence:Evidence[];picked:EvidenceSelection|null;cardText:(id:string,version:number)=>string|undefined;proofOnly?:boolean}):HandoverDraftPreview{
++ if((!notes.trim()&&!(proofOnly&&picked))||notes.length>conversationLimit)throw Error('Ajoutez la conversation dans la zone de travail.');
+  const items:HandoverDraftPreview['items']=[],missingFields:MissingField[]=[];
+  for(const field of handoverPrompts){
+   const quote=excerpts[field.key]?.trim();
+@@ -45,7 +45,7 @@
+   if(quote.length>excerptLimit||!notes.includes(quote))throw Error(`L’extrait « ${field.label} » doit être repris à l’identique dans la conversation.`);
+   items.push({kind:'conversation',topic:field.key,quote});
+  }
+- if(!items.length)throw Error('Retenez au moins un court extrait de la conversation.');
++ if(!items.length&&!(proofOnly&&picked))throw Error('Retenez au moins un court extrait de la conversation.');
+  if(picked){
+   const matches=evidence.filter(ref=>evidenceKey(ref)===picked.key),quote=picked.quote.trim();
+   if(matches.length!==1)throw Error('Le justificatif a changé ou n’est plus disponible. Choisissez une version actuelle.');
+--- a/src/document-input.ts
++++ b/src/document-input.ts
+@@ -1,7 +1,14 @@
+ import {MAX_FILE_BYTES,validateDocxArchive,plainText,checkedText} from './document-limits';
++import {withTextPdf} from './document-pdf';
+ export async function extractDocument(file:File){if(!file.size||file.size>MAX_FILE_BYTES)throw new Error('Chaque fichier doit faire moins de 1 Mo.');const type=file.name.split('.').pop()?.toLowerCase();if(!type||!['txt','md','pdf','docx'].includes(type))throw new Error('Choisissez un fichier TXT, Markdown, PDF texte ou DOCX.');const bytes=new Uint8Array(await file.arrayBuffer());let content='';
+- if(type==='pdf'){if(plainHeader(bytes)!=='%PDF-')throw new Error('Le contenu ne correspond pas à un PDF.');const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');const worker=await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');pdf.GlobalWorkerOptions.workerSrc=worker.default;const doc=await pdf.getDocument({data:bytes,isEvalSupported:false,useSystemFonts:false}).promise;try{if(doc.numPages>50)throw new Error('La limite est de 50 pages par PDF.');for(let n=1;n<=doc.numPages;n++){const page=await doc.getPage(n),text=await page.getTextContent();content+=text.items.map(item=>'str'in item?item.str:'').join(' ')+'\n';if(content.length>200000)throw new Error('Le texte extrait est trop volumineux.')}}finally{await doc.destroy()}}
++ if(type==='pdf')content=await withTextPdf(bytes,async pdf=>{
++  let found='';
++  for(let page=1;page<=pdf.pages;page++){
++   found+=(await pdf.pageText(page))+'\n';
++   if(found.length>200000)throw Error('Le texte extrait est trop volumineux.');
++  }
++  return found;
++ });
+  else if(type==='docx'){validateDocxArchive(bytes);const m=await import('mammoth/mammoth.browser.js');content=(await (m.default||m).extractRawText({arrayBuffer:bytes.buffer})).value}
+  else content=plainText(bytes);return{name:file.name,type,content:checkedText(content)};
+ }
+-function plainHeader(bytes:Uint8Array){return String.fromCharCode(...bytes.slice(0,5))}
+--- a/src/document-limits.ts
++++ b/src/document-limits.ts
+@@ -1,4 +1,4 @@
+ export const MAX_FILE_BYTES=1048576;
+-export function validateDocxArchive(bytes:Uint8Array){const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break}if(end<0)throw new Error('Archive DOCX invalide.');const count=view.getUint16(end+10,true),size=view.getUint32(end+12,true),offset=view.getUint32(end+16,true);if(count>128||offset+size>bytes.length)throw new Error('Ce DOCX dépasse les limites de traitement.');let cursor=offset,total=0;for(let i=0;i<count;i++){if(cursor+46>bytes.length||view.getUint32(cursor,true)!==0x02014b50)throw new Error('Archive DOCX invalide.');if(view.getUint16(cursor+8,true)&1)throw new Error('Les documents chiffrés ne sont pas pris en charge.');total+=view.getUint32(cursor+24,true);if(total>8*1024*1024)throw new Error('Le contenu décompressé de ce DOCX est trop volumineux.');cursor+=46+view.getUint16(cursor+28,true)+view.getUint16(cursor+30,true)+view.getUint16(cursor+32,true)}return true}
++export function validateDocxArchive(bytes:Uint8Array,format:'DOCX'|'XLSX'='DOCX'){const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--)if(view.getUint32(i,true)===0x06054b50){end=i;break}if(end<0)throw new Error('Archive '+format+' invalide.');const count=view.getUint16(end+10,true),size=view.getUint32(end+12,true),offset=view.getUint32(end+16,true);if(count>128||offset+size>bytes.length)throw new Error('Ce '+format+' dépasse les limites de traitement.');let cursor=offset,total=0;for(let i=0;i<count;i++){if(cursor+46>bytes.length||view.getUint32(cursor,true)!==0x02014b50)throw new Error('Archive '+format+' invalide.');if(view.getUint16(cursor+8,true)&1)throw new Error('Les documents chiffrés ne sont pas pris en charge.');total+=view.getUint32(cursor+24,true);if(total>8*1024*1024)throw new Error('Le contenu décompressé de ce '+format+' est trop volumineux.');cursor+=46+view.getUint16(cursor+28,true)+view.getUint16(cursor+30,true)+view.getUint16(cursor+32,true)}return true}
+ export function plainText(bytes:Uint8Array){const result=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim();if(result.includes('\0'))throw new Error('Format binaire non pris en charge.');return result}
+ export function checkedText(value:string){const s=value.trim();if(s.length<20)throw new Error('Aucun texte exploitable : les documents scannés nécessitent une reconnaissance de caractères.');if(s.length>200000)throw new Error('Le texte extrait dépasse 200 000 caractères.');return s}
+--- /dev/null
++++ b/src/document-pdf.ts
+@@ -0,0 +1,41 @@
++import {MAX_FILE_BYTES} from './document-limits.ts';
++
++export const textPdfPageLimit=50;
++export type TextPdf={pages:number;pageText:(page:number)=>Promise<string>};
++
++// Shared local PDF reader. Callers explicitly decide which pages to read.
++export async function withTextPdf<T>(bytes:Uint8Array,run:(pdf:TextPdf)=>Promise<T>,signal?:AbortSignal):Promise<T>{
++ signal?.throwIfAborted();
++ if(!bytes.length||bytes.length>MAX_FILE_BYTES)throw Error('Chaque fichier doit faire moins de 1 Mo.');
++ if(String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('Le contenu ne correspond pas à un PDF.');
++ const pdf=await import('pdfjs-dist/legacy/build/pdf.mjs');
++ const worker=await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
++ signal?.throwIfAborted();
++ pdf.GlobalWorkerOptions.workerSrc=worker.default;
++ const task=pdf.getDocument({data:bytes,isEvalSupported:false,useSystemFonts:false});
++ let disposal:Promise<void>|undefined;
++ const dispose=()=>disposal??=task.destroy();
++ const abort=()=>{void dispose().catch(()=>{});};
++ signal?.addEventListener('abort',abort,{once:true});
++ try{
++  const doc=await task.promise;
++  signal?.throwIfAborted();
++  if(doc.numPages>textPdfPageLimit)throw Error('La limite est de 50 pages par PDF.');
++  const result=await run({
++   pages:doc.numPages,
++   async pageText(pageNumber){
++    signal?.throwIfAborted();
++    if(!Number.isSafeInteger(pageNumber)||pageNumber<1||pageNumber>doc.numPages)throw Error('Choisissez une page de ce PDF.');
++    const page=await doc.getPage(pageNumber);
++    try{
++     const content=await page.getTextContent();
++     signal?.throwIfAborted();
++     return content.items.map(item=>'str'in item?item.str:'').join(' ');
++    }finally{page.cleanup();}
++   },
++  });
++  signal?.throwIfAborted();
++  return result;
++ }catch(error){signal?.throwIfAborted();throw error;}
++ finally{signal?.removeEventListener('abort',abort);await dispose().catch(()=>{});}
++}
+--- /dev/null
++++ b/src/guided-handover-dossier.ts
+@@ -0,0 +1,12 @@
++import type {Client,State} from './types';
++
++export function guidedDossierPlans(data:State,client:Client) {
++ const active=new Set(['collecte','revue','prête']);
++ return (data.handoverPlans??[]).flatMap(plan=>{
++  if(plan.tenant!==client.tenant||plan.client!==client.id)return [];
++  const matches=data.campaigns.filter(row=>row.id===plan.campaignId&&row.tenant===client.tenant&&row.clientIds.includes(client.id)
++   &&active.has(row.status.toLowerCase()));
++  if(matches.length!==1)return [];
++  return [{plan,campaign:matches[0]}];
++ });
++}
+--- /dev/null
++++ b/src/guided-handover-source.ts
+@@ -0,0 +1,31 @@
++import {api} from './api';
++import {excerptLimit,type Evidence} from './conversation-handover-draft';
++import type {Client,Source} from './types';
++
++const usable=(body:unknown,ref:Evidence,client:Client):body is Source=>{
++ const s=body as Source|undefined;
++ return !!s&&s.id===ref.id&&s.version===ref.version&&s.tenant===client.tenant&&s.client===client.id&&s.status==='ready'&&!s.deleted&&typeof s.text==='string';
++};
++
++// Preview exact, short passages, never write back a downloaded source or send it to a model.
++export function guidedSourcePassages(text:string): string[] {
++ const sample=text.slice(0,200_000);
++ const scored=new Map<string,number>();
++ const keywords=/\b(?:échéance|justificatifs?|factures?|manquants?|blocage|responsable|relance|déclaration|vérifier|priorité|deadline)\b/giu;
++ const lines=sample.split(/\r?\n/).flatMap(line=>line.length<=excerptLimit?[line]:line.match(/.{1,360}(?:\s|$)/gu)??[]);
++ for(const line of lines){
++  const quote=line.trim();
++  if(quote.length<12||quote.length>excerptLimit||quote.includes('\0')||scored.has(quote))continue;
++  const score=[...quote.matchAll(keywords)].length;
++  if(score||scored.size<3)scored.set(quote,score);
++ }
++ return [...scored.entries()].sort((a,b)=>b[1]-a[1]).slice(0,3).map(([quote])=>quote);
++}
++
++export async function readGuidedSource(ref:Evidence,client:Client,cardText:(id:string,version:number)=>string|undefined,signal?:AbortSignal) {
++ if(ref.kind==='card')return guidedSourcePassages(cardText(ref.id,ref.version)??'');
++ if(ref.kind!=='source')return [];
++ const source=await api<Source>('/sources/'+encodeURIComponent(ref.id),'GET',undefined,signal);
++ if(!usable(source,ref,client))throw Error('Le justificatif a changé ou n’est plus disponible.');
++ return guidedSourcePassages(source.text??'');
++}
+--- /dev/null
++++ b/src/handover-document-evidence.ts
+@@ -0,0 +1,71 @@
++import {MAX_FILE_BYTES} from './document-limits.ts';
++import {withTextPdf} from './document-pdf.ts';
++import {evidenceCellLimit,evidenceColumnLimit,evidenceRowLimit,readEvidenceSheetCells,readEvidenceSheetNames} from './portfolio-workbook.ts';
++
++export type HandoverDocumentOutline={kind:'pdf';pages:number}|{kind:'xlsx';sheets:string[]};
++export type HandoverDocumentSelection={kind:'pdf';page:number}|{kind:'xlsx';sheet:string;range:string};
++export type HandoverDocumentPreview={
++ kind:'pdf'|'xlsx';fileName:string;passages:{location:string;text:string}[];truncated:boolean;
++};
++export const handoverEvidenceFileAccept='.pdf,.xlsx';
++const passageLimit=400;
++const countLimit=8;
++
++function fileKind(file:File){
++ if(!file.size||file.size>MAX_FILE_BYTES)throw Error('Choisissez un fichier non vide de 1 Mo maximum.');
++ const kind=file.name.split('.').at(-1)?.toLowerCase();
++ if(kind!=='pdf'&&kind!=='xlsx')throw Error('Choisissez un PDF texte ou un tableur XLSX.');
++ return kind;
++}
++export async function inspectHandoverEvidenceFile(file:File,signal?:AbortSignal):Promise<HandoverDocumentOutline>{
++ signal?.throwIfAborted();
++ if(fileKind(file)==='xlsx')return {kind:'xlsx',sheets:await readEvidenceSheetNames(file,signal)};
++ return withTextPdf(new Uint8Array(await file.arrayBuffer()),async pdf=>({kind:'pdf',pages:pdf.pages}),signal);
++}
++
++function decodeCell(cell:string){
++ const reference=/^([A-Z]{1,2})([1-9]\d{0,2})$/u.exec(cell);
++ if(!reference)return;
++ return {r:Number(reference[2])-1,c:[...reference[1]].reduce((value,character)=>value*26+character.charCodeAt(0)-64,0)-1};
++}
++export function parseHandoverEvidenceRange(value:string){
++ const addresses=value.trim().toUpperCase().split(':');
++ const s=decodeCell(addresses[0]),e=decodeCell(addresses[1]??addresses[0]);
++ if(addresses.length>2||!s||!e||e.r<s.r||e.c<s.c||e.r>=evidenceRowLimit||e.c>=evidenceColumnLimit||
++  (e.r-s.r+1)*(e.c-s.c+1)>evidenceCellLimit)
++  throw Error('Indiquez une plage de 24 cellules maximum, par exemple A1:D5 (lignes 1 à 250, colonnes A à BL).');
++ return {s,e};
++}
++
++function pdfPassages(text:string,page:number){
++ if(!text.trim())throw Error('Aucun texte lisible sur cette page. Les scans sans texte ne sont pas pris en charge.');
++ const entries:HandoverDocumentPreview['passages']=[];
++ let rest=text.trim();
++ while(rest&&entries.length<countLimit){
++  const window=rest.slice(0,passageLimit),space=window.lastIndexOf(' ');
++  // Preserve exact parser text and avoid splitting a normal word when possible.
++  const end=rest.length>passageLimit&&space>=200?space:window.length;
++  entries.push({location:'Page '+page,text:rest.slice(0,end)});
++  rest=rest.slice(end).trimStart();
++ }
++ return {passages:entries,truncated:rest.length>0};
++}
++
++// One user-selected file and one explicit page or range; nothing is sent, stored,
++// or made into a versioned dossier proof. Labels are coordinates, not proof IDs.
++export async function readHandoverEvidenceSelection(file:File,selection:HandoverDocumentSelection,signal?:AbortSignal):Promise<HandoverDocumentPreview>{
++ signal?.throwIfAborted();
++ const kind=fileKind(file);
++ if(kind!==selection.kind)throw Error('Choisissez une page ou une plage du fichier sélectionné.');
++ const fileName=file.name.slice(0,180);
++ if(selection.kind==='pdf'){
++  const result=await withTextPdf(new Uint8Array(await file.arrayBuffer()),async pdf=>pdfPassages(await pdf.pageText(selection.page),selection.page),signal);
++  return {kind,fileName,...result};
++ }
++ const cells=await readEvidenceSheetCells(file,selection.sheet,parseHandoverEvidenceRange(selection.range),signal);
++ if(!cells.length)throw Error('Sélectionnez des cellules contenant des valeurs, hors formules.');
++ return {kind,fileName,
++  passages:cells.slice(0,countLimit).map(({cell,text})=>({location:selection.sheet+' · '+cell,text:text.slice(0,passageLimit)})),
++  truncated:cells.length>countLimit||cells.some(cell=>cell.text.length>passageLimit),
++ };
++}
+--- /dev/null
++++ b/src/handover-readiness.css
+@@ -0,0 +1,199 @@
++/* Recipient notes: only current validated notes, without changing dossier layout. */
++.dossier-surface.handover-readiness {
++  display:grid;
++  gap:4px;
++  min-inline-size:0;
++  max-inline-size:100%;
++  box-sizing:border-box;
++  margin-block-end:12px;
++  padding:10px var(--dossier-padding,14px);
++  overflow-wrap:anywhere;
++}
++.handover-readiness > h2 {
++  margin:0;
++  color:var(--ui-text,#272e30);
++  font-size:15px;
++  line-height:1.4;
++}
++.handover-readiness > ul {
++  min-inline-size:0;
++  margin:0;
++  padding-inline-start:1.12em;
++}
++.handover-readiness > ul > li {min-inline-size:0;}
++.handover-readiness > ul > li::marker {color:var(--ui-secondary,#4d5659);}
++.handover-readiness .dossier-link {
++  display:inline-flex;
++  align-items:center;
++  gap:6px;
++  min-height:44px;
++  max-inline-size:100%;
++  white-space:normal;
++  text-align:start;
++}
++.handover-readiness .dossier-link > span {min-inline-size:0;overflow-wrap:anywhere;}
++.handover-readiness .dossier-link > svg {flex:none;}
++.handover-readiness .dossier-link:focus-visible,
++.conversation-draft-mode > button:focus-visible {
++  outline:2px solid var(--ui-accent,#245de0);
++  outline-offset:2px;
++}
++.conversation-draft-mode {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:center;
++  justify-self:start;
++  gap:4px;
++  min-inline-size:0;
++  max-inline-size:100%;
++  padding:3px;
++  box-sizing:border-box;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:9px;
++  background:var(--ui-quiet,#eeede8);
++}
++.conversation-draft-mode > button {
++  min-height:44px;
++  max-inline-size:100%;
++  padding:6px 9px;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  font-size:12px;
++}
++.conversation-draft-mode > button[aria-pressed='true'] {
++  border-color:var(--ui-accent-border,#c9d9ff);
++  background:var(--ui-accent-bg,#ebf1ff);
++  color:var(--ui-text,#272e30);
++}
++
++/* Guided interview steps stay in normal flow; the existing dialog owns scroll. */
++.guided-handover {
++  display:grid;
++  gap:14px;
++  min-inline-size:0;
++  max-inline-size:100%;
++  color:var(--ui-text,#272e30);
++  overflow-wrap:anywhere;
++}
++.guided-handover .guided-handover-heading {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:baseline;
++  justify-content:space-between;
++  gap:4px 12px;
++  min-inline-size:0;
++}
++.guided-handover .guided-handover-heading :is(h2,h3,h4),
++.guided-handover .guided-handover-question :is(h3,h4),
++.guided-handover .guided-handover-complete :is(h3,h4) {
++  margin:0;
++  line-height:1.35;
++  letter-spacing:normal;
++}
++.guided-handover :is(.guided-handover-summary,.guided-handover-tip,.guided-handover-progress),
++.guided-handover .guided-handover-dictation > p,
++.guided-handover .guided-handover-complete > p {
++  margin:0;
++  min-inline-size:0;
++  font-size:13px;
++  line-height:1.5;
++  color:var(--ui-secondary,#4d5659);
++}
++.guided-handover .guided-handover-progress {font-size:12px;font-weight:650;}
++.guided-handover .guided-handover-topics {
++  display:grid;
++  grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr));
++  gap:6px;
++  min-inline-size:0;
++  margin:0;
++  padding:0;
++  list-style:none;
++}
++.guided-handover .guided-handover-topic {min-inline-size:0;}
++.guided-handover .guided-handover-topic > button {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:center;
++  gap:2px 6px;
++  inline-size:100%;
++  block-size:100%;
++  min-height:44px;
++  box-sizing:border-box;
++  padding:7px 9px;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:8px;
++  background:var(--ui-surface,#fdfcf9);
++  color:var(--ui-text,#272e30);
++  font:inherit;
++  font-size:12px;
++  line-height:1.4;
++  text-align:start;
++  white-space:normal;
++  overflow-wrap:anywhere;
++}
++.guided-handover .guided-handover-topic > button:not(:disabled) {cursor:pointer;}
++.guided-handover .guided-handover-topic[data-state='active'] > button {
++  border-color:var(--ui-accent-border,#c9d9ff);
++  background:var(--ui-accent-bg,#ebf1ff);
++  font-weight:650;
++}
++.guided-handover .guided-handover-topic > button svg {flex:none;}
++.guided-handover .guided-handover-topic > button small {font-size:11px;color:var(--ui-secondary,#4d5659);}
++.guided-handover .guided-handover-question,
++.guided-handover .guided-handover-complete {
++  display:grid;
++  gap:10px;
++  min-inline-size:0;
++  box-sizing:border-box;
++  padding:12px 14px;
++  border:1px solid var(--ui-border,#ddded7);
++  border-radius:10px;
++  background:var(--ui-surface,#fdfcf9);
++}
++.guided-handover .guided-handover-context {
++  min-inline-size:0;
++  margin:0;
++  padding-inline-start:8px;
++  border-inline-start:2px solid var(--ui-rule,#e6e6df);
++  color:var(--ui-secondary,#4d5659);
++  font-size:13px;
++}
++.guided-handover .guided-handover-question > label {
++  display:grid;
++  gap:4px;
++  min-inline-size:0;
++}
++.guided-handover .guided-handover-question textarea {
++  box-sizing:border-box;
++  inline-size:100%;
++  min-inline-size:0;
++  max-inline-size:100%;
++  min-height:96px;
++  resize:vertical;
++}
++.guided-handover .guided-handover-actions {
++  display:flex;
++  flex-wrap:wrap;
++  align-items:center;
++  gap:6px 10px;
++  min-inline-size:0;
++}
++.guided-handover .guided-handover-actions > :is(a,button),
++.guided-handover .guided-handover-dictation > :is(a,button),
++.guided-handover .guided-handover-question > .dossier-link {
++  min-height:44px;
++  max-inline-size:100%;
++  white-space:normal;
++  overflow-wrap:anywhere;
++  text-align:start;
++}
++.guided-handover :is(.guided-handover-topic,.guided-handover-actions,.guided-handover-dictation) > :is(a,button):focus-visible,
++.guided-handover .guided-handover-question > .dossier-link:focus-visible {
++  outline:2px solid var(--ui-accent,#245de0);
++  outline-offset:2px;
++}
++@media (max-width:520px) {
++  .guided-handover {gap:10px;}
++  .guided-handover :is(.guided-handover-question,.guided-handover-complete) {padding:10px 12px;}
++  .guided-handover .guided-handover-question textarea {font-size:16px;}
++}
+--- a/src/portfolio-workbook.ts
++++ b/src/portfolio-workbook.ts
+@@ -1,3 +1,5 @@
++import {validateDocxArchive} from './document-limits.ts';
++
+ export type PortfolioCell = string | number | boolean | null;
+ export type PortfolioSheet = {sheet: string; data: PortfolioCell[][]};
+ 
+@@ -5,6 +7,11 @@
+ export const portfolioFileLimit = 1024 * 1024;
+ const rowLimit = 5_000;
+ const cellLimit = 250_000;
++const workbookOptions={dense:true,cellDates:true,cellFormula:false,cellHTML:false};
++export const evidenceRowLimit=250;
++export const evidenceColumnLimit=64;
++export const evidenceCellLimit=24;
++
+ 
+ class PortfolioFileError extends Error {}
+ 
+@@ -42,7 +49,7 @@
+   try {
+     const bytes = new Uint8Array(await file.arrayBuffer());
+     const {read, utils} = await import('xlsx');
+-    const options = {dense: true, cellDates: true, cellFormula: false, cellHTML: false, sheetRows: rowLimit + 1};
++    const options = {...workbookOptions, sheetRows: rowLimit + 1};
+     let workbook;
+     if (ext === '.csv' || ext === '.tsv') {
+       const text = decodeTable(bytes);
+@@ -79,3 +86,61 @@
+     throw new PortfolioFileError('Impossible de lire ce fichier. Vérifiez son format ou exportez à nouveau votre tableau.');
+   }
+ }
++
++
++type EvidenceWorkbookRange={s:{r:number;c:number};e:{r:number;c:number}};
++function visibleEvidenceSheets(workbook:import('xlsx').WorkBook){
++  return (workbook.Workbook?.Sheets??[]).flatMap(row=>
++    row.Hidden===0&&typeof row.name==='string'&&workbook.SheetNames.includes(row.name)?[row.name]:[]);
++}
++
++async function evidenceWorkbookInput(file:File,signal?:AbortSignal){
++  signal?.throwIfAborted();
++  if(!file.name.toLowerCase().endsWith('.xlsx'))throw Error('Choisissez un tableur XLSX.');
++  if(!file.size||file.size>portfolioFileLimit)throw Error('Choisissez un fichier non vide de 1 Mo maximum.');
++  const bytes=new Uint8Array(await file.arrayBuffer());
++  signal?.throwIfAborted();
++  if(!startsWith(bytes,[0x50,0x4b,0x03,0x04]))throw Error('Le contenu ne correspond pas à un XLSX.');
++  validateDocxArchive(bytes,'XLSX');
++  const parser=await import('xlsx');
++  signal?.throwIfAborted();
++  return {bytes,parser};
++}
++
++export async function readEvidenceSheetNames(file:File,signal?:AbortSignal){
++  const {bytes,parser}=await evidenceWorkbookInput(file,signal);
++  // Empty sheet filter: parse workbook metadata (including hidden flags), not worksheet cells.
++  const workbook=parser.read(bytes,{...workbookOptions,sheets:[],sheetRows:1,type:'array'});
++  signal?.throwIfAborted();
++  if(workbook.SheetNames.length>20)throw Error('Choisissez un tableur de 20 feuilles maximum.');
++  const sheets=visibleEvidenceSheets(workbook);
++  if(!sheets.length)throw Error('Ce tableur ne contient pas de feuille visible.');
++  return sheets;
++}
++
++export async function readEvidenceSheetCells(file:File,sheetName:string,range:EvidenceWorkbookRange,signal?:AbortSignal){
++  const {s,e}=range;
++  if(![s.r,s.c,e.r,e.c].every(Number.isSafeInteger)||s.r<0||s.c<0||e.r<s.r||e.c<s.c||
++    e.r>=evidenceRowLimit||e.c>=evidenceColumnLimit||(e.r-s.r+1)*(e.c-s.c+1)>evidenceCellLimit)
++    throw Error('Sélectionnez une petite plage de 24 cellules maximum.');
++  const {bytes,parser}=await evidenceWorkbookInput(file,signal);
++  const metadata=parser.read(bytes,{...workbookOptions,sheets:[],sheetRows:1,type:'array'});
++  if(metadata.SheetNames.length>20||!visibleEvidenceSheets(metadata).includes(sheetName))
++    throw Error('Choisissez une feuille visible de ce tableur.');
++  // Read only the chosen sheet and only up to the end of the selected rows.
++  // Read formula flags to omit cached formula values; nothing is evaluated or exposed.
++  const workbook=parser.read(bytes,{...workbookOptions,cellFormula:true,sheets:[sheetName],sheetRows:e.r+1,type:'array'});
++  signal?.throwIfAborted();
++  const sheet=Object.hasOwn(workbook.Sheets,sheetName)?workbook.Sheets[sheetName]:undefined;
++  if(!sheet)throw Error('La feuille sélectionnée est introuvable.');
++  const selected:{cell:string;text:string}[]=[];
++  for(let r=s.r;r<=e.r;r++)for(let c=s.c;c<=e.c;c++){
++    const cell=parser.utils.encode_cell({r,c});
++    const value=sheet['!data']?.[r]?.[c]??sheet[cell];
++    if(!value||value.f!==undefined||value.F!==undefined||value.t==='e'||value.v==null)continue;
++    const raw=typeof value.w==='string'?value.w:normalizeCell(value.v);
++    const text=raw==null?'':String(raw).trim();
++    if(text&&!text.includes('\0'))selected.push({cell,text});
++  }
++  return selected;
++}
+--- /dev/null
++++ b/tests/guided-handover.test.mjs
+@@ -0,0 +1,171 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {buildGuidedHandover} from '../shared/guided-handover.mjs';
++
++const tenant='cabinet-a',client='atelier-lumiere',campaign='december-vat',plan='vat-atelier-december';
++const select={clientId:client,campaignId:campaign,planId:plan,today:'2026-12-17'};
++const fields=['workflow','owner','deadline','blocker','evidence'];
++function row(id,overrides={}){
++  return {id,tenant,client,version:4,...overrides};
++}
++function fixture(){
++  const member=(id,name)=>({id,tenant,role:'contributor',access:[client],name,active:true});
++  return {
++    user:member('actor','Léa'),tenant:{id:tenant},conversationHandoverDraftsEnabled:true,
++    clients:[row(client,{status:'actif'})],
++    campaigns:[row(campaign,{clientIds:[client],status:'revue'})],
++    handoverPlans:[row(plan,{campaignId:campaign,ownerId:' titular ',
++      nextAction:'Relancer les deux pièces encore attendues.',due:'2026-12-09',
++      blocker:'Facture fournisseur absente.',vat:{deadline:'2026-12-20',cardId:'proof-card',completed:false}})],
++    members:[member('titular','Camille'),member('replacement','Thomas')],
++    vatCovers:[row('cover-a',{campaignId:campaign,planId:plan,ownerId:'titular',replacementId:'replacement',
++      start:'2026-12-10',end:'2026-12-22',entries:[{id:'entry-a',text:'Internal entry for the fixture'}]})],
++    cards:[row('proof-card',{title:'Fiche de collecte validée',status:'published',content:'PRIVATE CARD BODY',
++      sourceIds:['proof-source'],sourceVersions:{'proof-source':4}})],
++    sources:[row('proof-source',{name:'Transmission du 16 décembre',status:'ready',text:'PRIVATE SOURCE BODY'})],
++    tasks:[row('follow-up',{campaignId:campaign,done:false,vatFollowUp:{planId:plan,coverId:'cover-a',entryId:'entry-a'},
++      evidence:{kind:'source',id:'proof-source',version:4,quote:'PRIVATE TASK QUOTE'}})],
++  };
++}
++function input(){
++  const value=fixture();value.handoverPlans[0].ownerId='titular';return value;
++}
++const codes=items=>items.map(item=>item.topic);
++const frozen=value=>{
++  if(value!==null&&typeof value==='object'){
++    Object.freeze(value);for(const member of Object.values(value))frozen(member);
++  }
++  return value;
++};
++
++test('known context stays version linked, exact, deterministic, and never becomes drafted speech',()=>{
++  const state=frozen(input()), scope=frozen({...select}), result=buildGuidedHandover(state,scope);
++  assert.deepEqual(result,buildGuidedHandover(state,scope));
++  assert.equal(result.status,'open');
++  assert.deepEqual(result.scope,{tenantId:tenant,clientId:client,campaignId:campaign,planId:plan,planVersion:4});
++  assert.deepEqual(result.knownFacts.map(({topic,value})=>[topic,value]),[
++    ['workflow','Relancer les deux pièces encore attendues.'],['owner','Thomas'],
++    ['deadline','2026-12-20'],['blocker','Facture fournisseur absente.'],
++  ]);
++  assert.deepEqual(result.knownFacts[1].ref,{kind:'vat-cover',id:'cover-a',version:4});
++  assert.deepEqual(result.evidence,[
++    {kind:'card',id:'proof-card',version:4,title:'Fiche de collecte validée'},
++    {kind:'source',id:'proof-source',version:4,title:'Transmission du 16 décembre'},
++  ]);
++  assert.deepEqual(result.missingQuestions,[]);
++  assert.deepEqual(result.draft,{items:[],missingFields:fields});
++  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Internal entry|captureId/);
++});
++
++test('only explicit confirmed unique writer answers enter the unsaved draft, without replacing context',()=>{
++  const state=input();state.handoverPlans[0].blocker='';
++  const answers=frozen([
++    {topic:'workflow',answer:'  Contrôler les règlements.  ',confirmed:true},
++    {topic:'owner',answer:'Ancien responsable',confirmed:false},
++    {topic:'deadline',answer:'x'.repeat(401),confirmed:true},
++    {topic:'blocker',answer:'L’avoir est manquant.',confirmed:true},
++    {topic:'blocker',answer:'Aucun blocage.',confirmed:true},
++    {topic:'evidence',answer:'Citation sans preuve',confirmed:true},
++  ]);
++  const result=buildGuidedHandover(frozen(state),select,answers);
++  assert.equal(result.canDraft,true);
++  assert.deepEqual(result.draft.items,[{kind:'conversation',topic:'workflow',quote:'Contrôler les règlements.'}]);
++  assert.equal(result.knownFacts[0].value,'Relancer les deux pièces encore attendues.');
++  assert.deepEqual(codes(result.missingQuestions),['blocker']);
++  assert.deepEqual(result.draft.missingFields,['owner','deadline','blocker','evidence']);
++  const confirmed=buildGuidedHandover(state,select,[{topic:'blocker',answer:'Aucun blocage signalé.',confirmed:true}]);
++  assert.deepEqual(confirmed.missingQuestions,[]);
++  for(const disallowed of [{...state,conversationHandoverDraftsEnabled:false},
++    {...state,user:{...state.user,role:'reader'}}]){
++    const r=buildGuidedHandover(disallowed,select,answers);
++    assert.equal(r.canDraft,false);assert.deepEqual(r.draft.items,[]);
++  }
++});
++
++test('foreign, unmatched, inaccessible, duplicated, archived and closed selections yield no data',()=>{
++  const resolver=changes=>{
++    const state=input();changes(state);return buildGuidedHandover(state,select);
++  };
++  for(const change of [
++    s=>{s.user.tenant='foreign'},s=>{s.user.active=false},s=>{s.user.access=[]},
++    s=>{s.clients[0].status='archivé'},s=>{s.campaigns[0].clientIds=['another']},
++    s=>{s.campaigns[0].status='transmise'},s=>{s.handoverPlans[0].client='another'},
++    s=>{s.handoverPlans[0].tenant='foreign'},s=>{s.handoverPlans[0].campaignId='another'},
++    s=>{s.handoverPlans[0].vat.completed=true},s=>{s.handoverPlans[0].version=0},
++    s=>{s.handoverPlans.push({...s.handoverPlans[0]})},
++  ]){
++    const r=resolver(change);assert.equal(r.status,'unavailable');assert.equal(r.scope,null);
++    assert.deepEqual(r.knownFacts,[]);assert.deepEqual(r.evidence,[]);assert.deepEqual(r.draft.items,[]);
++  }
++  for(const s of [{...select,planId:''},{...select,campaignId:'another'},{...select,clientId:'another'}])
++    assert.equal(buildGuidedHandover(input(),s).status,'unavailable');
++});
++
++test('cover is bound to the exact active plan; ambiguous, revoked or unprovable access never falls back to titular',()=>{
++  const base=input();
++  for(const modify of [
++    s=>{s.vatCovers.push({...s.vatCovers[0],id:'cover-b'})},
++    s=>{s.vatCovers[0].ownerId='wrong-titular'},
++    s=>{s.vatCovers[0].start='2026-02-31'},
++    s=>{s.members[1].active=false},
++    s=>{s.members[1].access=[]},
++    s=>{delete s.members[1].tenant;delete s.members[1].access},
++  ]){
++    const state=input();modify(state);const r=buildGuidedHandover(state,select);
++    assert.ok(!r.knownFacts.some(f=>f.topic==='owner'));
++    assert.ok(r.missingQuestions.some(q=>q.topic==='owner'));
++    assert.doesNotMatch(JSON.stringify(r),/Camille|Thomas/);
++  }
++  const offPeriod=structuredClone(base);
++  offPeriod.vatCovers[0].returnedAt='2026-12-15T12:00:00.000Z';
++  const r=buildGuidedHandover(offPeriod,select);
++  assert.deepEqual(r.knownFacts.find(f=>f.topic==='owner'),{
++    topic:'owner',label:'Responsable de la reprise',value:'Camille',
++    ref:{kind:'handover-plan',id:plan,version:4},
++  });
++  assert.ok(!codes(buildGuidedHandover(base,{...select,today:undefined}).knownFacts).includes('owner'));
++});
++
++test('missing VAT dates do not use general due, task dates or another period; a general plan keeps its own date',()=>{
++  const state=input();
++  state.handoverPlans[0].vat.deadline='2026-02-31';state.handoverPlans[0].nextAction='';state.handoverPlans[0].blocker='';
++  state.handoverPlans.push(row('prev-plan',{campaignId:'past',vat:{deadline:'2026-11-20'},nextAction:'Wrong period'}));
++  state.tasks[0].due='2026-12-25';
++  const r=buildGuidedHandover(state,select);
++  assert.deepEqual(codes(r.missingQuestions),['workflow','deadline','blocker']);
++  assert.doesNotMatch(JSON.stringify(r),/2026-12-09|2026-12-25|2026-11-20|Wrong period/);
++  state.handoverPlans[0].vat=null;
++  const general=buildGuidedHandover(state,select);
++  assert.equal(general.knownFacts.find(x=>x.topic==='deadline')?.value,'2026-12-09');
++  assert.deepEqual(general.evidence,[]);
++});
++
++test('exact follow-up link, source revision, dossier and publication status are required',()=>{
++  for(const change of [
++    s=>{s.vatCovers[0].campaignId='previous'},
++    s=>{s.vatCovers[0].entries.push({id:'entry-a'})},
++    s=>{s.tasks[0].vatFollowUp.planId='previous'},
++    s=>{s.tasks[0].campaignId='previous'},
++    s=>{s.sources[0].client='another'},
++    s=>{s.sources[0].tenant='foreign'},
++    s=>{s.sources[0].deleted=true},
++    s=>{s.sources[0].version=5},
++    s=>{s.sources.push({...s.sources[0]})},
++  ]){
++    const state=input();change(state);const r=buildGuidedHandover(state,select);
++    assert.deepEqual(r.evidence.map(v=>v.id),['proof-card']);
++    assert.doesNotMatch(JSON.stringify(r),/Transmission du 16 décembre|PRIVATE/);
++  }
++  const state=input();state.cards[0].invalidated=true;state.sources[0].status='parsing';
++  const r=buildGuidedHandover(state,select);
++  assert.deepEqual(r.evidence,[]);assert.deepEqual(codes(r.missingQuestions),['evidence']);
++});
++
++test('reader source links require a current published card with exact proof version',()=>{
++  const state=input();state.user.role='reader';
++  assert.deepEqual(buildGuidedHandover(state,select).evidence.map(x=>x.id),['proof-card','proof-source']);
++  state.cards[0].sourceVersions['proof-source']=3;
++  assert.deepEqual(buildGuidedHandover(state,select).evidence.map(x=>x.id),['proof-card']);
++  state.cards[0].status='draft';
++  assert.deepEqual(buildGuidedHandover(state,select).evidence,[]);
++});
+--- /dev/null
++++ b/tests/handover-document-evidence.test.mjs
+@@ -0,0 +1,51 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import XLSX from 'xlsx';
++import {inspectHandoverEvidenceFile,parseHandoverEvidenceRange,readHandoverEvidenceSelection} from '../src/handover-document-evidence.ts';
++
++function fixture(){
++ const book=XLSX.utils.book_new();
++ const month=XLSX.utils.aoa_to_sheet([['Dossier fictif','Statut','Calcul'],['Atelier Test','Facture à vérifier',22],['Interne','HORS PLAGE','Hors plage']]);
++ month.C2.f='10+12'; // Cached numeric value, not selected as proof.
++ XLSX.utils.book_append_sheet(book,month,'Décembre');
++ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Novembre privé']]),'Novembre');
++ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Note cachée à ne pas afficher']]),'Cachée');
++ book.Workbook={Sheets:[{Hidden:0},{Hidden:0},{Hidden:1}]};
++ return new File([XLSX.write(book,{bookType:'xlsx',type:'array',compression:true})],'suivi-fictif.xlsx');
++}
++test('visible-sheet metadata only; chosen exact range returns displayed values, no formula, hidden or sibling data',async()=>{
++ const file=fixture();
++ assert.deepEqual(await inspectHandoverEvidenceFile(file),{kind:'xlsx',sheets:['Décembre','Novembre']});
++ const result=await readHandoverEvidenceSelection(file,{kind:'xlsx',sheet:'Décembre',range:'a2:c2'});
++ assert.deepEqual(result,{kind:'xlsx',fileName:'suivi-fictif.xlsx',passages:[
++  {location:'Décembre · A2',text:'Atelier Test'},{location:'Décembre · B2',text:'Facture à vérifier'}],truncated:false});
++ assert.ok(!JSON.stringify(result).includes('Novembre'));
++ await assert.rejects(readHandoverEvidenceSelection(file,{kind:'xlsx',sheet:'Cachée',range:'A1'}),/feuille visible/);
++ await assert.rejects(readHandoverEvidenceSelection(file,{kind:'xlsx',sheet:'décembre',range:'A1'}),/feuille visible/);
++ await assert.rejects(readHandoverEvidenceSelection(file,{kind:'xlsx',sheet:'Décembre',range:'C2'}),/hors formules/);
++});
++test('small explicit range only, workbook metadata never authorizes malformed or large selections',()=>{
++ assert.deepEqual(parseHandoverEvidenceRange('a1:d5'),{s:{r:0,c:0},e:{r:4,c:3}});
++ assert.deepEqual(parseHandoverEvidenceRange('BL250'),{s:{r:249,c:63},e:{r:249,c:63}});
++ for(const value of ['','D1:A2','A1:E5','A0','BM1','A251','A1::B2','Décembre!A1','A1,B1'])
++  assert.throws(()=>parseHandoverEvidenceRange(value),/24 cellules/,value);
++});
++test('snippet caps are explicit and a clipped quote never gets an invented ellipsis',async()=>{
++ const book=XLSX.utils.book_new(),text='Extrait local '.repeat(60).trim();
++ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(Array.from({length:12},()=>[text])),'Preuve');
++ const file=new File([XLSX.write(book,{bookType:'xlsx',type:'array',compression:true})],'long.xlsx');
++ const result=await readHandoverEvidenceSelection(file,{kind:'xlsx',sheet:'Preuve',range:'A1:A12'});
++ assert.equal(result.truncated,true);
++ assert.equal(result.passages.length,8);
++ assert.deepEqual(result.passages.map(p=>p.location),Array.from({length:8},(_,i)=>'Preuve · A'+(i+1)));
++ for(const p of result.passages){assert.equal(p.text.length,400);assert.equal(p.text,text.slice(0,400));}
++});
++test('invalid file, mismatched type, null-content and cancellation fail closed before extraction',async()=>{
++ await assert.rejects(inspectHandoverEvidenceFile(new File(['input'],'evidence.xlsm')),/PDF texte/);
++ await assert.rejects(inspectHandoverEvidenceFile(new File(['input'],'evidence.xlsx')),/correspond pas/);
++ await assert.rejects(inspectHandoverEvidenceFile(new File(['input'],'evidence.pdf')),/correspond pas/);
++ await assert.rejects(inspectHandoverEvidenceFile(new File([new Uint8Array(1048577)],'evidence.pdf')),/1 Mo/);
++ await assert.rejects(readHandoverEvidenceSelection(fixture(),{kind:'pdf',page:1}),/fichier sélectionné/);
++ const controller=new AbortController();controller.abort();
++ await assert.rejects(inspectHandoverEvidenceFile(fixture(),controller.signal),{name:'AbortError'});
++});
