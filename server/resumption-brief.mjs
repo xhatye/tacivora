@@ -102,13 +102,13 @@ export function registerResumptionBrief(app,{tenantWork,enable=resumptionBriefEn
   };
   const prepared=await tenantWork(req.accountId,async(db,store,user)=>{
    const context=await getContext(store,user);
-   if(context.facts.length)await reserve(db,user.tenant);
+   if(context.facts.length)context.generate=await reserve(db,user.tenant,store,req.accountId,context.modelId);
    return context;
   });
   if(!prepared.facts.length)return res.json({engine:'none',order:[]});
   let order;
-  try{order=await rank(prepared)}
-  catch(e){if(e?.status===502)throw e;fail('Le classement IA est indisponible. Le brief reste consultable.',503)}
+  try{order=await rank(prepared,prepared.generate)}
+  catch(e){if(e?.status===502||e?.status===429)throw e;fail('Le classement IA est indisponible. Le brief reste consultable.',503)}
   await tenantWork(req.accountId,async(_db,store,user)=>{
    const current=await getContext(store,user);
    if(JSON.stringify(prepared)!==JSON.stringify(current))fail('La reprise ou vos accès ont changé. Actualisez le brief.',409);

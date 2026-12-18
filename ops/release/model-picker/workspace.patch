@@ -1,0 +1,549 @@
+--- a/src/AiControls.tsx
++++ b/src/AiControls.tsx
+@@ -20,5 +20,5 @@
+   <h3><Sparkles size={19} aria-hidden="true"/> Modèle du cabinet</h3>
+   <p>Le modèle peut proposer des brouillons de fiches, suggérer des questions de relance et sélectionner des passages exacts dans les fiches validées.</p>
+-  <dl><div><dt>Mode actuel</dt><dd>{ai.enabled?(ai.realDataEnabled?'IA du cabinet':ai.trialEnabled?'Mes essais IA':'IA sur les dossiers d’essai'):'Recherche documentaire'}</dd></div><div><dt>Quota IA</dt><dd>{ai.dailyLimit} demandes par jour par cabinet</dd></div></dl>
++  <dl><div><dt>Mode actuel</dt><dd>{ai.enabled?(ai.realDataEnabled?'IA du cabinet':ai.trialEnabled?'Mes essais IA':'IA sur les dossiers d’essai'):'Recherche documentaire'}</dd></div><div><dt>Quota IA</dt><dd>{ai.weeklyTokens?ai.weeklyTokens.toLocaleString('fr-FR')+' tokens par semaine':ai.dailyLimit+' demandes par jour par cabinet'}</dd></div></dl>
+   {admin?<label>Modèle pour les demandes écrites<select value={model} disabled={busy} onChange={event=>setModel(event.target.value)}>{ai.models.map(option=><option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
+    :<p>Modèle choisi par l’administrateur · {ai.models.find(option=>option.id===ai.model)?.label}</p>}
+--- a/src/AiUsage.tsx
++++ b/src/AiUsage.tsx
+@@ -9,5 +9,5 @@
+
+ type Quota={kind:'cabinet'|'general'|'dossier'|'voice'|'shared';limit:number;used:number|null;remaining:number|null;saturated:boolean;resetAt:string|null};
+-type Usage={quotas:Quota[];windows?:AiWindow[];daily?:{day:string;used:number}[]};
++type Usage={unit?:"tokens";quotas:Quota[];windows?:AiWindow[];daily?:{day:string;used:number}[]};
+ type ChartPoint={key:string;label:string;shortLabel:string;used:number;tone:string};
+ const labels={cabinet:'Demandes du cabinet',general:'Assistant public et brouillons TVA',dossier:'Chat et documents de la démo',voice:'Dictée de la démo',shared:'Plafond mensuel commun'};
+@@ -108,4 +108,19 @@
+   const quotas=usage?.quotas;
+   const date=new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeStyle:'short'});
++  if(!data.demo&&(usage?.unit==='tokens'||(!usage&&data.ai?.weeklyTokens))){
++    const week=usage?.windows?.find(item=>item.kind==='weekly');
++    const format=(n:number)=>n.toLocaleString('fr-FR');
++    return <section className="panel ai-usage"><header><h2>Tokens du cabinet</h2>
++      <Button variant="secondary" disabled={loading} onClick={()=>setReload(value=>value+1)}><RefreshCw size={15}/>Actualiser</Button></header>
++      {error&&<p role="alert">{error}</p>}
++      {week?<div className="ai-usage-grid"><article><h3>Limite hebdomadaire</h3>
++       <strong>{format(week.used)} / {format(week.limit)} tokens</strong>
++       <progress max={week.limit} value={week.used} aria-label="Tokens utilisés cette semaine"/>
++       <p>{format(week.remaining)} tokens restants</p>
++       <small>Renouvellement le {date.format(new Date(week.resetAt))}</small>
++      </article></div>:loading&&<p role="status">Lecture du compteur…</p>}
++      <p className="muted">Budget partagé entre les membres du cabinet. Les entrées, les réponses et les étapes intermédiaires sont comptées. Une partie du budget est réservée pendant chaque demande.</p>
++    </section>;
++  }
+   const fallback=data.demo?'10 demandes par catégorie et par connexion sur 24 heures. Plafond commun de 240 demandes par mois.':
+     data.ai?`${data.ai.dailyLimit} demandes par jour pour ce cabinet. Plafond commun de ${data.ai.monthlyGlobalLimit} demandes par mois.`:'';
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,2 +1,3 @@
++import ModelSettings from './ModelSettings';
+ import {ProductIcon} from './ProductIcon';
+ import {handoverEvidence} from './conversation-handover-draft';
+@@ -647,5 +648,5 @@
+   const[tab,setTab]=useState(initialTab==='usage'?'usage':'general'),[invite,setInvite]=useState(false),[email,setEmail]=useState(''),[role,setRole]=useState('contributor'),[selectedMember,setSelectedMember]=useState<User|null>(null);
+   return <div className="page-enter"><Heading eyebrow="GESTION DU CABINET" title="Paramètres du cabinet" description="Gérez les membres, les autorisations et le journal des modifications."/><SettingsSections active={tab} onChange={setTab} allowed={['general','team','security','activity','usage',...(data.user.role==='admin'?['dossier-access']:[])]}>
+-    {tab==='general'&&<CabinetIdentity data={data} mutate={mutate}/>}
++    {tab==='general'&&<><CabinetIdentity data={data} mutate={mutate}/><ModelSettings data={data} mutate={mutate} go={setTab}/></>}
+     {tab==='usage'&&<AiUsage data={data}/>}
+     {tab==='dossier-access'&&data.user.role==='admin'&&<DossierAccess data={data} mutate={mutate}/>}
+--- a/src/chat-history.ts
++++ b/src/chat-history.ts
+@@ -25,5 +25,5 @@
+ type HelpTurn={kind:'help';id:string;text:string;created:string}&ChatHelp;
+ type AssistantTurn={kind:'assistant';id:string;text:string;created:string;response:PublicAiAnswer;helpContext?:ChatHelp};
+-type ContextTurn={kind:'context';id:string;text:string;created:string;answer:string;engine:'ai'|'workspace';
++type ContextTurn={chatModelId?:string;kind:'context';id:string;text:string;created:string;answer:string;engine:'ai'|'workspace';
+   context:ChatContextRef[];references:ChatContextAnswer['references'];destination?:{view:View;label:string;clientId?:string};
+   point?:{clientId:string;title:string};revision?:'proposed'|'saved';agent?:AgentDraft;ontology?:OntologyAnswer};
+--- a/src/chat-model.css
++++ b/src/chat-model.css
+@@ -1,23 +1,3 @@
+-.rollback-model-menu.tc-models{
+- width:min(354px,calc(100vw - 16px));overflow:auto;max-height:calc(100dvh - 16px);
+- overscroll-behavior:contain;scrollbar-width:thin;transform:none!important;animation:none!important;
+- border-radius:10px;padding:5px;line-height:1.35;
+-}
+-.tc-models .rollback-model-heading{padding:9px 9px 7px}
+-.tc-models .rollback-model-row{min-height:37px;box-sizing:border-box;gap:9px;padding:8px 9px;transition:background .15s,color .15s}
+-.tc-models .rollback-model-tier{grid-template-columns:18px auto minmax(0,1fr) 16px}
+-.tc-models .rollback-model-name{text-align:right;overflow:hidden;text-overflow:ellipsis}
+-.tc-models .model-more,.tc-models .model-flyout button{grid-template-columns:1fr auto}
+-.tc-models .model-more,.tc-models .vendor-row{color:var(--ui-muted);font-weight:600}
+-.tc-models .model-more{margin-top:7px}
+-.tc-models .model-more svg{transition:rotate .16s}
+-.tc-models .model-more[aria-expanded=true] svg{rotate:90deg}
+-.tc-models .vendor-row[aria-expanded=true]{background:var(--ui-hover);color:var(--ui-text)}
+-.tc-models .vendor-row img,.tc-providers img{display:block;box-sizing:border-box;background:#fff;padding:2px;border-radius:4px}
+-.tc-models .model-flyout{z-index:3;position:fixed;box-sizing:border-box;border:1px solid var(--ui-border);background:var(--ui-surface);color:var(--ui-text);width:232px;padding:5px;border-radius:10px;box-shadow:0 6px 24px #0002}
+-.tc-models .inline-models{position:static;width:auto;box-shadow:none;padding:2px 0 2px 24px;border:0}
+-.rollback-model-trigger>span{display:block;max-width:9em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+-.tc-models .rollback-model-row:focus-visible,.tc-settings button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+-.tc-settings{max-width:960px;color:var(--ui-text);font-size:14px}
++.tc-settings{margin:28px 0;min-width:0;max-width:960px;color:var(--ui-text);font-size:14px}
+ .tc-settings h2{margin:0 0 22px;font-size:26px;letter-spacing:-.035em}
+ .tc-settings h3{margin:28px 0 14px;font-size:16px}
+@@ -30,5 +10,5 @@
+ .tc-providers>div>span{flex:1;min-width:0;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+ .tc-providers small{display:block;color:var(--ui-muted);font-size:13px;font-weight:400;margin-top:3px}
+-.tc-providers img{padding:4px;border-radius:7px}
++.tc-providers img{box-sizing:border-box;display:block;background:#fff;flex:none;padding:4px;border-radius:7px}
+ .tc-settings .tc-switch{display:inline-flex;flex:none;align-items:center;justify-content:flex-start;background:#82858a;border-radius:20px!important;width:36px;min-width:36px;height:21px;min-height:21px;border:0;padding:3px;transition:background .16s}
+ .tc-switch>span{width:15px;height:15px;background:white;border-radius:50%;box-shadow:0 1px 3px #0003;transition:translate .16s}
+@@ -36,5 +16,7 @@
+ .tc-switch[aria-checked=true]>span{translate:15px 0}
+ .tc-switch:disabled{opacity:.55}
+-@media(max-width:540px){.tc-providers>div{padding:14px 12px;gap:10px}.tc-settings nav button{padding:6px}.tc-models .rollback-model-row{gap:7px;min-height:41px}}
+-@media(prefers-reduced-motion:no-preference){.tc-models:popover-open .rollback-model-row,.tc-models .model-flyout{animation:tc-vendor-in .14s ease-out}@keyframes tc-vendor-in{from{opacity:0}to{opacity:1}}}
++@media(max-width:540px){.tc-providers>div{padding:14px 12px;gap:10px}.tc-settings nav button{padding:6px}}
++
+ @media(prefers-reduced-motion:reduce){.tc-settings .tc-switch,.tc-switch>span,.tc-models .model-more svg,.tc-models .rollback-model-row{transition:none}}
++
++.tc-settings button:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+--- a/src/chat-model.ts
++++ b/src/chat-model.ts
+@@ -2,5 +2,5 @@
+ import {gemmaModel} from '../shared/workers-ai-models.mjs';
+
+-export type ChatModel={id:string;label:string;provider:string;limit:number;enabled:boolean;binding:string;policyUrl:string;host:string;version:string;eu:boolean;euOnly:boolean;revision:number};
++export type ChatModel={id:string;label:string;provider:string;enabled:boolean;binding:string;policyUrl:string;host:string;version:string;eu:boolean;euOnly:boolean;revision:number};
+ export const modelEvent='tacivora-chat-model';
+ // The published account and chat may load as separate bundles.
+@@ -10,7 +10,8 @@
+ export function modelsFor(data:State){
+  const base=data.ai?.models?.find(m=>m.id===data.ai?.model)||gemmaModel;
+- const others=data.demo?[]:data.ai?.chatModels?.filter(m=>m.enabled)??[];
++ const others=!data.demo&&data.ai?.available&&data.ai.cabinetEnabled&&data.ai.realDataEnabled&&data.ai.weeklyTokens?
++  data.ai.chatModels?.filter(m=>m.enabled&&(!m.euOnly||m.eu))??[]:[];
+  const all=[{...base,label:base.label.replace(' de Google',''),provider:'Google',eu:false},...others];
+- const selected=all.find(m=>m.id===selections.get(key(data)))||all[0];
++ const selected=all.find(m=>m.id===selections.get(key(data)))||others.find(m=>m.id==='gpt-5.6-terra')||others[0]||all[0];
+  return {all,selected,base};
+ }
+@@ -26,2 +27,7 @@
+  return names.map(name=>({name,models:all.filter(m=>providerName(m)===name)}));
+ }
++
++export function selectedChatId(data:State){
++ const {base,selected}=modelsFor(data);
++ return selected.id===base.id?undefined:selected.id;
++}
+--- a/src/CloudSettings.tsx
++++ b/src/CloudSettings.tsx
+@@ -1,2 +1,3 @@
++import ModelSettings from './ModelSettings';
+ import SettingsSections from './SettingsSections';
+ import {DossierAccess,MemberAccessDialog} from './MemberAccess';
+@@ -23,5 +24,5 @@
+  async function invitePerson(e:FormEvent){e.preventDefault();await run(async()=>{const result=await mutate('/invitations','POST',{email,role,access},'Invitation créée.');setLink(result.link);setMessage(result.message)})}
+  return <div className="page-enter"><Heading eyebrow="GESTION DES MEMBRES ET DES ACCÈS" title="Paramètres du cabinet" description="Votre équipe, les invitations et les droits sur les dossiers."/><SettingsSections active={tab} onChange={setTab} allowed={['general','team','campaigns','ai','security','data','activity','usage',...(admin?['agreement','pilot','billing','dossier-access']:[])]}>
+- {tab==='general'&&<CabinetIdentity data={data} mutate={mutate}/>}
++ {tab==='general'&&<><CabinetIdentity data={data} mutate={mutate}/><ModelSettings data={data} mutate={mutate} go={setTab}/></>}
+  {tab==='usage'&&<AiUsage data={data}/>}
+  {tab==='dossier-access'&&admin&&<DossierAccess data={data} mutate={mutate}/>}
+--- a/src/DossierAssistant.tsx
++++ b/src/DossierAssistant.tsx
+@@ -1,2 +1,3 @@
++import {selectedChatId} from './chat-model';
+ import {canUseDossierAi} from './feature-access';
+ import {sourceChatDraftIsCurrent,type SourceChatDraft} from './source-chat-draft';
+@@ -27,5 +28,4 @@
+ import {canDictate} from './VoiceInput';
+ import ChatAnswer from './ChatAnswer';
+-import AiUsageMeter from './AiUsageMeter';
+ import './sourced-search.css';
+ import './chat-dock-header.css';
+@@ -222,5 +222,5 @@
+       const answer=chatFilePreviewResponse(await api<unknown>(
+         '/clients/'+encodeURIComponent(clientId)+'/chat-attachment-preview','POST',
+-        chatFileExcerptInput(value,excerpt),ctrl.signal),excerpt);
++        {...chatFileExcerptInput(value,excerpt),modelId:selectedChatId(data)},ctrl.signal),excerpt);
+       if(ctrl.signal.aborted)return false;
+       if(!answer)throw new Error('La réponse ne peut pas être reliée à l’extrait. Aucun dossier n’a été modifié.');
+@@ -270,5 +270,5 @@
+         const raw=mode==='public-demo'
+           ?await askPublicAi<unknown>('demo-context-chat',{...body,persona:data.user.id},signal)
+-          :await api<unknown>('/chat/context','POST',body,signal);
++          :await api<unknown>('/chat/context','POST',{...body,modelId:selectedChatId(data)},signal);
+         result=parseSourceChatReadReply(raw,ref);
+       }
+@@ -308,8 +308,10 @@
+     setPending(value);
+     try{
+-      const result=await askOntology(request,answers);
++      const modelId=selectedChatId(data);
++      const history=answers.filter(turn=>('kind' in turn&&turn.kind==='context'?turn.chatModelId:undefined)===modelId);
++      const result=await askOntology(request,history,modelId);
+       setThreads(current=>appendChatTurn(storageKey,current,threadId,clientId,{
+         kind:'context',id:crypto.randomUUID(),text:value,created:new Date().toISOString(),
+-        answer:result.answer,engine:'ai',context:[],references:[],ontology:result,
++        answer:result.answer,engine:'ai',context:[],references:[],ontology:result,chatModelId:modelId,
+       }));
+       setSelection({scope:clientId,id:threadId});
+@@ -446,5 +448,4 @@
+           </div>
+         </aside>}
+-        <AiUsageMeter demo={data.demo} cabinet={data.tenant.name} refreshKey={answers.length+':'+pending+':'+dictating} onManage={()=>navigate('settings',undefined,'usage')}/>
+         <div className="workspace-glyph-region chat-context-blank">
+           <WorkspaceGlyphs className="workspace-glyph-fill"/>
+@@ -679,8 +680,5 @@
+         {sourceReadStatus==='stopped'&&<p className="home-search-status" aria-hidden="true">{stoppedSourceNotice}</p>}
+         {assistantError&&<p className="home-search-status" role="alert">{assistantError}</p>}
+-        <p className="sourced-search-note">
+-          {data.demo&&<span>Utilisez uniquement des données fictives dans cet espace.</span>}
+-          <button className="text-button chat-usage-link" onClick={()=>navigate('settings',undefined,'usage')}>Usage et limites de l’IA</button>
+-        </p>
++          {data.demo&&<p className="sourced-search-note">Utilisez uniquement des données fictives dans cet espace.</p>}
+       </section>
+       {previewCard&&citation&&<aside id="citation-preview" className="citation-preview" aria-label="Fiche citée"
+--- a/src/ModelSettings.tsx
++++ b/src/ModelSettings.tsx
+@@ -1,2 +1,4 @@
++import {icons,providers} from './provider-icons';
++import AiUsage from './AiUsage';
+ import {useState} from 'react';
+ import {Modal} from './ui';
+@@ -12,9 +14,10 @@
+ export default function ModelSettings({data,mutate,go}:Props){
+  const [pending,setPending]=useState<Change|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[limits,setLimits]=useState(false);
+- const models=data.ai?.chatModels??[],euOnly=models[0]?.euOnly??false;
++ const admin=!data.demo&&data.user.role==='admin';
++ const models=data.demo?[]:data.ai?.chatModels??[],euOnly=models[0]?.euOnly??false;
+  const available=models.filter(m=>!euOnly||m.eu);
+  const enabled=(items:ChatModel[])=>items.length>0&&items.every(m=>m.enabled);
+  async function save(change:Change){
+-  if(busy)return;
++  if(busy||!admin)return;
+   setBusy(true);setError('');
+   try{
+@@ -32,22 +35,23 @@
+  return <div className="tc-settings">
+  <h2>Modèles IA</h2>
+- <nav aria-label="Modèles IA">{['Fournisseurs','Limites'].map((name,i)=><button type="button" key={name} aria-pressed={limits===!!i} onClick={()=>setLimits(!!i)}>{name}</button>)}<button type="button" onClick={()=>go('team')}>Membres</button><button type="button" onClick={()=>go('ai')}>Paramètres</button></nav>
+- {limits?<><div className="tc-providers">
+- <div><span>Chat du cabinet<small>Plafond commun à tous les modèles</small></span><strong>{data.ai?.dailyLimit??0} / jour</strong></div>
+- {models.map(m=><div key={m.id}><span>{m.label}<small>{m.enabled?'Autorisé':'Désactivé'}</small></span><strong>{m.limit} / mois</strong></div>)}</div>
+- <button className="text-button" onClick={()=>go('usage')}>Consulter l’utilisation</button></>:<>
++ <nav aria-label="Modèles IA">{['Fournisseurs','Limites'].map((name,i)=><button type="button" key={name} aria-pressed={limits===!!i} onClick={()=>setLimits(!!i)}>{name}</button>)}<button type="button" onClick={()=>go('team')}>Membres</button></nav>
++ {limits?<AiUsage data={data}/>:<>
+  <div className="tc-providers">
+- <div><img src="/model-icons/Google.svg" width="30" height="30" alt=""/><span>Google<small>{modelsFor(data).base.label.replace(' de Google','')} · Modèle par défaut</small></span><button type="button" className="text-button" onClick={()=>go('ai')}>Gérer</button></div>
++ <div><img src={icons.Google} width="30" height="30" alt=""/><span>Google<small>{modelsFor(data).base.label.replace(' de Google','')}{modelsFor(data).base.label.includes('Gemma 4')?' · Modèle démo':''}</small></span>{admin&&<button type="button" className="text-button" onClick={()=>go('ai')}>Gérer</button>}</div>
+  </div>
+  <h3>Modèles supplémentaires</h3>
+- {models.length?<div className="tc-providers">
+- <div><span>Hébergement dans l’UE uniquement<small>Limite les modèles supplémentaires du chat. Le modèle par défaut et la dictée restent inchangés.</small></span><Toggle label="Hébergement dans l’UE uniquement" checked={euOnly} disabled={busy} click={()=>void save({models:[],enable:false,euOnly:!euOnly})}/></div>
+- <div><span>Tous les fournisseurs disponibles</span><Toggle label="Tous les fournisseurs disponibles" checked={enabled(available)} disabled={busy||!available.length} click={()=>request(available)}/></div>
+- {byProvider(models).map(({name,models:group})=>{
++ <div className="tc-providers">
++ <div><span>Hébergement dans l’UE uniquement<small>Limite les modèles supplémentaires du chat. Le modèle par défaut et la dictée restent inchangés.</small></span><Toggle label="Hébergement dans l’UE uniquement" checked={euOnly} disabled={busy||!admin||!models.length} click={()=>void save({models:[],enable:false,euOnly:!euOnly})}/></div>
++ <div><span>Tous les fournisseurs disponibles</span><Toggle label="Tous les fournisseurs disponibles" checked={enabled(available)} disabled={busy||!admin||!available.length} click={()=>request(available)}/></div>
++ {providers.filter(p=>p.name!=='Google').map(({name,models:labels})=>{
++  const group=byProvider(models).find(p=>p.name===name)?.models??[];
+   const items=group.filter(m=>available.includes(m));
+-  return <div key={name}><img src={'/model-icons/'+name+'.svg'} width="30" height="30" alt=""/><span>{name}<small>{group.map(m=>m.label).join(', ')}{group.every(m=>m.eu)?' · UE':!items.length?' · Hors sélection UE':''}</small></span>
+-  <Toggle label={name} checked={enabled(items)} disabled={busy||!items.length} click={()=>request(items)}/></div>
++  return <div key={name}><img src={icons[name]} width="30" height="30" alt=""/><span>{name}
++    <small>{group.length?group.map(m=>m.label).join(', '):labels.filter(label=>!label.startsWith('GPT-OSS')).join(', ')}
++    {group.length?(group.every(m=>m.eu)?' · UE':!items.length?' · Hors sélection UE':''):' · Indisponible'}</small></span>
++    <Toggle label={name} checked={enabled(items)} disabled={!admin||busy||!items.length} click={()=>request(items)}/></div>
+  })}
+- </div>:<p>{data.ai?.realDataEnabled?'Aucun fournisseur supplémentaire configuré pour cet abonnement.':'Activez les outils des dossiers réels dans IA & connecteurs pour accéder aux fournisseurs configurés.'}</p>}
++ </div>
++ {!models.length&&<p className="muted">{data.demo?'Les autres modèles sont réservés aux abonnements professionnels.':data.ai?.realDataEnabled?'Aucun fournisseur supplémentaire configuré pour cet abonnement.':'L’accès aux modèles supplémentaires dépend de votre abonnement et des autorisations du cabinet.'}</p>}
+  </>}
+  {error&&!pending&&<p role="alert">{error}</p>}
+--- a/src/OntologyPlan.tsx
++++ b/src/OntologyPlan.tsx
+@@ -11,5 +11,5 @@
+ const labels:Record<string,string>={import_document:'Classer le document',create_instruction:'Créer une consigne',create_task:'Créer une action',update_task:'Modifier l’action',create_point:'Ajouter un point',close_point:'Clore le point',prepare_handover:'Préparer la passation',update_handover_plan:'Organiser la reprise',revise_document:'Modifier le document'};
+
+-export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[]):Promise<OntologyAnswer>{
++export async function askOntology(request:HomeQuestion,turns:VisibleChatTurn[],modelId?:string):Promise<OntologyAnswer>{
+  if(request.documents.some(document=>document.sourceDraftTenant))throw Error('Ce document est joint en lecture seule.');
+  if(request.localExcerpt)throw new Error('Cet extrait de fichier nécessite la lecture privée du chat.');
+@@ -24,5 +24,5 @@
+  const context=request.documents.filter(doc=>doc.id&&doc.kind&&doc.version).map(doc=>({id:doc.id,kind:doc.kind,version:doc.version}));
+  const uploads=request.documents.filter(doc=>!doc.id).map(doc=>({name:doc.name,text:doc.text}));
+- return api('/ontology/chat','POST',{question:request.text,scope:request.clientId,context,uploads,history,...deadlinePreviewCapability()});
++ return api('/ontology/chat','POST',{modelId,question:request.text,scope:request.clientId,context,uploads,history,...deadlinePreviewCapability()});
+ }
+
+--- /dev/null
++++ b/src/provider-icons.ts
+@@ -0,0 +1,40 @@
++/*!
++MIT License
++
++Copyright (c) 2023 LobeHub
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
++
++
++*/
++export const icons:Record<string,string>={
++ "Anthropic": "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJjdXJyZW50Q29sb3IiIGZpbGwtcnVsZT0iZXZlbm9kZCIgaGVpZ2h0PSIxZW0iIHN0eWxlPSJmbGV4Om5vbmU7bGluZS1oZWlnaHQ6MSIgdmlld0JveD0iMCAwIDI0IDI0IiB3aWR0aD0iMWVtIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5BbnRocm9waWM8L3RpdGxlPjxwYXRoIGQ9Ik0xMy44MjcgMy41MmgzLjYwM0wyNCAyMGgtMy42MDNsLTYuNTctMTYuNDh6bS03LjI1OCAwaDMuNzY3TDE2LjkwNiAyMGgtMy42NzRsLTEuMzQzLTMuNDYxSDUuMDE3bC0xLjM0NCAzLjQ2SDBMNi41NyAzLjUyMnptNC4xMzIgOS45NTlMOC40NTMgNy42ODcgNi4yMDUgMTMuNDhIMTAuN3oiPjwvcGF0aD48L3N2Zz4=",
++ "DeepSeek": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkRlZXBTZWVrPC90aXRsZT48cGF0aCBkPSJNMjMuNzQ4IDQuNDgyYy0uMjU0LS4xMjQtLjM2NC4xMTMtLjUxMi4yMzQtLjA1MS4wMzktLjA5NC4wOS0uMTM3LjEzNi0uMzcyLjM5Ny0uODA2LjY1Ny0xLjM3My42MjYtLjgyOS0uMDQ2LTEuNTM3LjIxNC0yLjE2My44NDgtLjEzMy0uNzgyLS41NzUtMS4yNDgtMS4yNDctMS41NDgtLjM1Mi0uMTU2LS43MDgtLjMxMS0uOTU1LS42NS0uMTcyLS4yNDEtLjIxOS0uNTEtLjMwNS0uNzc0LS4wNTUtLjE2LS4xMS0uMzIzLS4yOTMtLjM1LS4yLS4wMzEtLjI3OC4xMzYtLjM1Ni4yNzYtLjMxMy41NzItLjQzNCAxLjIwMi0uNDIyIDEuODQuMDI3IDEuNDM2LjYzMyAyLjU4IDEuODM4IDMuMzkzLjEzNy4wOTMuMTcyLjE4Ny4xMjkuMzIzLS4wODIuMjgtLjE4LjU1Mi0uMjY2LjgzMy0uMDU1LjE3OS0uMTM3LjIxNy0uMzI5LjE0YTUuNTI2IDUuNTI2IDAgMDEtMS43MzYtMS4xOGMtLjg1Ny0uODI4LTEuNjMxLTEuNzQyLTIuNTk3LTIuNDU4YTExLjM2NSAxMS4zNjUgMCAwMC0uNjg5LS40NzFjLS45ODUtLjk1Ny4xMy0xLjc0My4zODgtMS44MzYuMjctLjA5OC4wOTMtLjQzMi0uNzc5LS40MjgtLjg3Mi4wMDQtMS42Ny4yOTUtMi42ODcuNjg0YTMuMDU1IDMuMDU1IDAgMDEtLjQ2NS4xMzcgOS41OTcgOS41OTcgMCAwMC0yLjg4My0uMTAyYy0xLjg4NS4yMS0zLjM5IDEuMTAyLTQuNDk3IDIuNjIzQy4wODIgOC42MDYtLjIzMSAxMC42ODQuMTUyIDEyLjg1Yy40MDMgMi4yODQgMS41NjkgNC4xNzUgMy4zNiA1LjY1MyAxLjg1OCAxLjUzMyAzLjk5NyAyLjI4NCA2LjQzOCAyLjE0IDEuNDgyLS4wODUgMy4xMzMtLjI4NCA0Ljk5NC0xLjg2LjQ3LjIzNC45NjIuMzI3IDEuNzguMzk3LjYzLjA1OSAxLjIzNi0uMDMgMS43MDUtLjEyOC43MzUtLjE1Ni42ODQtLjgzNy40MTktLjk2MS0yLjE1NS0xLjAwNC0xLjY4Mi0uNTk1LTIuMTEzLS45MjYgMS4wOTYtMS4yOTYgMi43NDYtMi42NDIgMy4zOTItNy4wMDMuMDUtLjM0Ny4wMDctLjU2NSAwLS44NDUtLjAwNC0uMTcuMDM1LS4yMzcuMjMtLjI1NmE0LjE3MyA0LjE3MyAwIDAwMS41NDUtLjQ3NWMxLjM5Ni0uNzYzIDEuOTYtMi4wMTUgMi4wOTMtMy41MTcuMDItLjIzLS4wMDQtLjQ2Ny0uMjQ3LS41ODh6TTExLjU4MSAxOGMtMi4wODktMS42NDItMy4xMDItMi4xODMtMy41Mi0yLjE2LS4zOTIuMDI0LS4zMjEuNDcxLS4yMzUuNzYzLjA5LjI4OC4yMDcuNDg2LjM3MS43MzkuMTE0LjE2Ny4xOTIuNDE2LS4xMTMuNjAzLS42NzMuNDE2LTEuODQyLS4xNC0xLjg5Ny0uMTY3LTEuMzYxLS44MDItMi41LTEuODYtMy4zMDEtMy4zMDctLjc3NC0xLjM5My0xLjIyNC0yLjg4Ny0xLjI5OC00LjQ4Mi0uMDItLjM4Ni4wOTMtLjUyMi40NzctLjU5MmE0LjY5NiA0LjY5NiAwIDAxMS41MjktLjAzOWMyLjEzMi4zMTIgMy45NDYgMS4yNjUgNS40NjggMi43NzQuODY4Ljg2IDEuNTI1IDEuODg3IDIuMjAyIDIuODkxLjcyIDEuMDY2IDEuNDk0IDIuMDgyIDIuNDggMi45MTQuMzQ4LjI5Mi42MjUuNTE0Ljg5MS42NzctLjgwMi4wOS0yLjE0LjExLTMuMDU0LS42MTR6bTEtNi40NGEuMzA2LjMwNiAwIDAxLjQxNS0uMjg3LjMwMi4zMDIgMCAwMS4yLjI4OC4zMDYuMzA2IDAgMDEtLjMxLjMwNy4zMDMuMzAzIDAgMDEtLjMwNC0uMzA4em0zLjExIDEuNTk2Yy0uMi4wODEtLjM5OS4xNTEtLjU5LjE2YTEuMjQ1IDEuMjQ1IDAgMDEtLjc5OC0uMjU0Yy0uMjc0LS4yMy0uNDctLjM1OC0uNTUyLS43NThhMS43MyAxLjczIDAgMDEuMDE2LS41ODhjLjA3LS4zMjctLjAwOC0uNTM3LS4yMzktLjcyNy0uMTg3LS4xNTYtLjQyNi0uMTk5LS42ODgtLjE5OWEuNTU5LjU1OSAwIDAxLS4yNTQtLjA3OGMtLjExLS4wNTQtLjItLjE5LS4xMTQtLjM1OC4wMjgtLjA1NC4xNi0uMTg2LjE5Mi0uMjEuMzU2LS4yMDIuNzY3LS4xMzYgMS4xNDYuMDE2LjM1Mi4xNDQuNjE4LjQwOCAxLjAwMS43ODIuMzkxLjQ1MS40NjIuNTc2LjY4NS45MTQuMTc2LjI2NS4zMzYuNTM3LjQ0NS44NDguMDY3LjE5NS0uMDE5LjM1NC0uMjUuNDUyeiIgZmlsbD0iIzRENkJGRSI+PC9wYXRoPjwvc3ZnPg==",
++ "Google": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPkdvb2dsZTwvdGl0bGU+PHBhdGggZD0iTTIzIDEyLjI0NWMwLS45MDUtLjA3NS0xLjU2NS0uMjM2LTIuMjVoLTEwLjU0djQuMDgzaDYuMTg2Yy0uMTI0IDEuMDE0LS43OTcgMi41NDItMi4yOTQgMy41NjlsLS4wMjEuMTM2IDMuMzMyIDIuNTMuMjMuMDIyQzIxLjc3OSAxOC40MTcgMjMgMTUuNTkzIDIzIDEyLjI0NXoiIGZpbGw9IiM0Mjg1RjQiPjwvcGF0aD48cGF0aCBkPSJNMTIuMjI1IDIzYzMuMDMgMCA1LjU3NC0uOTc4IDcuNDMzLTIuNjY1bC0zLjU0Mi0yLjY4OGMtLjk0OC42NDgtMi4yMiAxLjEtMy44OTEgMS4xYTYuNzQ1IDYuNzQ1IDAgMDEtNi4zODYtNC41NzJsLS4xMzIuMDExLTMuNDY1IDIuNjI4LS4wNDUuMTI0QzQuMDQzIDIwLjUzMSA3LjgzNSAyMyAxMi4yMjUgMjN6IiBmaWxsPSIjMzRBODUzIj48L3BhdGg+PHBhdGggZD0iTTUuODQgMTQuMTc1QTYuNjUgNi42NSAwIDAxNS40NjMgMTJjMC0uNzU4LjEzOC0xLjQ5MS4zNjEtMi4xNzVsLS4wMDYtLjE0Ny0zLjUwOC0yLjY3LS4xMTUuMDU0QTEwLjgzMSAxMC44MzEgMCAwMDEgMTJjMCAxLjc3Mi40MzYgMy40NDcgMS4xOTcgNC45MzhsMy42NDItMi43NjN6IiBmaWxsPSIjRkJCQzA1Ij48L3BhdGg+PHBhdGggZD0iTTEyLjIyNSA1LjI1M2MyLjEwOCAwIDMuNTI5Ljg5MiA0LjM0IDEuNjM4bDMuMTY3LTMuMDMxQzE3Ljc4NyAyLjA4OCAxNS4yNTUgMSAxMi4yMjUgMSA3LjgzNCAxIDQuMDQzIDMuNDY5IDIuMTk3IDcuMDYybDMuNjMgMi43NjNhNi43NyA2Ljc3IDAgMDE2LjM5OC00LjU3MnoiIGZpbGw9IiNFQjQzMzUiPjwvcGF0aD48L3N2Zz4=",
++ "OpenAI": "data:image/svg+xml;base64,PHN2ZyBmaWxsPSJjdXJyZW50Q29sb3IiIGZpbGwtcnVsZT0iZXZlbm9kZCIgaGVpZ2h0PSIxZW0iIHN0eWxlPSJmbGV4Om5vbmU7bGluZS1oZWlnaHQ6MSIgdmlld0JveD0iMCAwIDI0IDI0IiB3aWR0aD0iMWVtIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjx0aXRsZT5PcGVuQUk8L3RpdGxlPjxwYXRoIGQ9Ik05LjIwNSA4LjY1OHYtMi4yNmMwLS4xOS4wNzItLjMzMy4yMzgtLjQyOGw0LjU0My0yLjYxNmMuNjE5LS4zNTcgMS4zNTYtLjUyMyAyLjExNy0uNTIzIDIuODU0IDAgNC42NjIgMi4yMTIgNC42NjIgNC41NjYgMCAuMTY3IDAgLjM1Ny0uMDI0LjU0N2wtNC43MS0yLjc1OWEuNzk3Ljc5NyAwIDAwLS44NTYgMGwtNS45NyAzLjQ3M3ptMTAuNjA5IDguOFYxMi4wNmMwLS4zMzMtLjE0My0uNTctLjQyOS0uNzM3bC01Ljk3LTMuNDczIDEuOTUtMS4xMThhLjQzMy40MzMgMCAwMS40NzYgMGw0LjU0MyAyLjYxN2MxLjMwOS43NiAyLjE4OSAyLjM3OCAyLjE4OSAzLjk0OCAwIDEuODA4LTEuMDcgMy40NzMtMi43NiA0LjE2M3pNNy44MDIgMTIuNzAzbC0xLjk1LTEuMTQyYy0uMTY3LS4wOTUtLjIzOS0uMjM4LS4yMzktLjQyOFY1Ljg5OWMwLTIuNTQ1IDEuOTUtNC40NzIgNC41OTEtNC40NzIgMSAwIDEuOTI3LjMzMyAyLjcxMi45MjhMOC4yMyA1LjA2N2MtLjI4NS4xNjYtLjQyOC40MDQtLjQyOC43Mzd2Ni44OTh6TTEyIDE1LjEyOGwtMi43OTUtMS41N3YtMy4zM0wxMiA4LjY1OGwyLjc5NSAxLjU3djMuMzNMMTIgMTUuMTI4em0xLjc5NiA3LjIzYy0xIDAtMS45MjctLjMzMi0yLjcxMi0uOTI3bDQuNjg2LTIuNzEyYy4yODUtLjE2Ni40MjgtLjQwNC40MjgtLjczN3YtNi44OThsMS45NzQgMS4xNDJjLjE2Ny4wOTUuMjM4LjIzOC4yMzguNDI4djUuMjMzYzAgMi41NDUtMS45NzQgNC40NzItNC42MTQgNC40NzJ6bS01LjYzNy01LjMwM2wtNC41NDQtMi42MTdjLTEuMzA4LS43NjEtMi4xODgtMi4zNzgtMi4xODgtMy45NDhBNC40ODIgNC40ODIgMCAwMTQuMjEgNi4zMjd2NS40MjNjMCAuMzMzLjE0My41NzEuNDI4LjczOGw1Ljk0NyAzLjQ0OS0xLjk1IDEuMTE4YS40MzIuNDMyIDAgMDEtLjQ3NiAwem0tLjI2MiAzLjljLTIuNjg4IDAtNC42NjItMi4wMjEtNC42NjItNC41MTkgMC0uMTkuMDI0LS4zOC4wNDctLjU3bDQuNjg2IDIuNzFjLjI4Ni4xNjcuNTcxLjE2Ny44NTYgMGw1Ljk3LTMuNDQ4djIuMjZjMCAuMTktLjA3LjMzMy0uMjM3LjQyOGwtNC41NDMgMi42MTZjLS42MTkuMzU3LTEuMzU2LjUyMy0yLjExNy41MjN6bTUuODk5IDIuODNhNS45NDcgNS45NDcgMCAwMDUuODI3LTQuNzU2QzIyLjI4NyAxOC4zMzkgMjQgMTUuODQgMjQgMTMuMjk2YzAtMS42NjUtLjcxMy0zLjI4Mi0xLjk5OC00LjQ0OC4xMTktLjUuMTktLjk5OS4xOS0xLjQ5OCAwLTMuNDAxLTIuNzU5LTUuOTQ3LTUuOTQ2LTUuOTQ3LS42NDIgMC0xLjI2LjA5NS0xLjg4LjMxQTUuOTYyIDUuOTYyIDAgMDAxMC4yMDUgMGE1Ljk0NyA1Ljk0NyAwIDAwLTUuODI3IDQuNzU3QzEuNzEzIDUuNDQ3IDAgNy45NDUgMCAxMC40OWMwIDEuNjY2LjcxMyAzLjI4MyAxLjk5OCA0LjQ0OC0uMTE5LjUtLjE5IDEtLjE5IDEuNDk5IDAgMy40MDEgMi43NTkgNS45NDYgNS45NDYgNS45NDYuNjQyIDAgMS4yNi0uMDk1IDEuODgtLjMwOWE1Ljk2IDUuOTYgMCAwMDQuMTYyIDEuNzEzeiI+PC9wYXRoPjwvc3ZnPg==",
++ "Qwen": "data:image/svg+xml;base64,PHN2ZyBoZWlnaHQ9IjFlbSIgc3R5bGU9ImZsZXg6bm9uZTtsaW5lLWhlaWdodDoxIiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIxZW0iIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHRpdGxlPlF3ZW48L3RpdGxlPjxwYXRoIGQ9Ik0xOS43MTMgMi44MjVoLTUuOTA3YzAtLjI1MS0uMDY2LS41MDMtLjE5Ni0uNzI4TDEyLjgxOS43MjhBMS40NiAxLjQ2IDAgMCAwIDExLjU1OSAwaC0xLjU4Yy0uNTIgMC0xIC4yNzUtMS4yNi43MjhsLTIuNDIgNC4xOWExLjQ1IDEuNDUgMCAwIDAgMCAxLjQ1M2wuNzkxIDEuMzdjLjI2LjQ0OC43NC43MjcgMS4yNi43MjdoMTEuMzZjLjUyIDAgMS0uMjc1IDEuMjYtLjcyOGwuNzktMS4zN2ExLjQ1IDEuNDUgMCAwIDAgMC0xLjQ1MWwtLjc5LTEuMzdhMS40NiAxLjQ2IDAgMCAwLTEuMjYtLjcyOHpNLjE5NSA5LjkwNWwyLjk1MSA1LjExNWExLjQ2IDEuNDYgMCAwIDAtLjUzMS41MzFsLS43OTEgMS4zN2ExLjQ1IDEuNDUgMCAwIDAgMCAxLjQ1MmwuNzkgMS4zN2MuMjYuNDQ4Ljc0LjcyNyAxLjI2LjcyN2g0Ljg0Yy41MiAwIDEtLjI3NSAxLjI2LS43MjhsLjc5LTEuMzdhMS40NSAxLjQ1IDAgMCAwIDAtMS40NTFMNS4wODYgNy4wODNhMS40NiAxLjQ2IDAgMCAwLTEuMjYtLjcyOGgtMS41OGMtLjUyIDAtMSAuMjc2LTEuMjYuNzI4bC0uNzkgMS4zN2ExLjQ1IDEuNDUgMCAwIDAgMCAxLjQ1Mm0xNS44ODggMTMuMzY3IDIuOTUxLTUuMTE1Yy4yMTcuMTI1LjQ2OS4xOTYuNzI4LjE5NmgxLjU4MmMuNTIgMCAxLS4yNzUgMS4yNi0uNzI4bC43OS0xLjM3YTEuNDUgMS40NSAwIDAgMCAwLTEuNDUxbC0yLjQyLTQuMTkxYTEuNDYgMS40NiAwIDAgMC0xLjI1OS0uNzI4aC0xLjU4MmMtLjUyIDAtMSAuMjc2LTEuMjU5LjcyOGwtNS42NzggOS44MzhhMS40NSAxLjQ1IDAgMCAwIDAgMS40NTJsLjc5IDEuMzdjLjI2LjQ0OC43NC43MjcgMS4yNi43MjdoMS41ODJjLjUyIDAgMS0uMjc1IDEuMjYtLjcyOHoiIGZpbGw9IiMwODJkZmYiPjwvcGF0aD48L3N2Zz4="
++};
++export const providers=[
++ {name:'OpenAI',models:['GPT-5.6 Luna','GPT-5.6 Terra','GPT-OSS 20B','GPT-OSS 120B']},
++ {name:'Anthropic',models:['Claude Sonnet 5.5','Claude Opus 5.5']},
++ {name:'Qwen',models:['Qwen 3.5']},
++ {name:'DeepSeek',models:['DeepSeek V3.2']},
++ {name:'Google',models:['Gemma 4']},
++];
++
+--- a/src/rollback-model-selector.css
++++ b/src/rollback-model-selector.css
+@@ -19,20 +19,29 @@
+ .rollback-model-menu .rollback-model-row{box-sizing:border-box}
+ .rollback-model-row:focus-visible{outline:2px solid var(--ui-accent);outline-offset:-2px}
+-.rollback-model-catalog{margin:4px 5px 0;padding-top:5px}
+-.rollback-model-catalog[data-follows-current]{border-top:1px solid var(--ui-border)}
+-.rollback-model-catalog-title{padding:5px;color:var(--ui-muted);font-size:12px;font-weight:600}
+-.rollback-model-catalog .rollback-model-row{grid-template-columns:18px minmax(0,1fr) max-content;gap:8px;padding:7px 6px}
+-.rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:var(--ui-muted);cursor:default}
+-.rollback-model-catalog .rollback-model-row[aria-disabled=true]:not(:focus-visible):hover{background:transparent}
+-.rollback-model-catalog .rollback-model-lock{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;line-height:1.3}
+-.rollback-model-catalog .rollback-model-lock>svg{flex:none}
+-.rollback-model-menu .rollback-model-tier>span{overflow-wrap:anywhere;white-space:normal!important}
+-@media(max-width:540px){.rollback-model-catalog .rollback-model-row{gap:6px}}
+-@media(forced-colors:active){.rollback-model-catalog .rollback-model-row[aria-disabled=true]{color:GrayText}}
++.rollback-model-menu.model-picker{width:min(352px,calc(100vw - 16px));padding:5px;border-radius:10px;transform:none!important;translate:none!important;scale:none!important}
++.model-picker .rollback-model-heading{padding:9px 10px 6px}
++.model-picker .rollback-model-row{min-height:38px;gap:9px;padding:8px 10px;line-height:1.35}
++.model-picker .tier-choice{grid-template-columns:18px auto minmax(0,1fr) 16px;font-weight:600}
++.model-picker .tier-choice small{font-size:12px;margin:0;text-align:right;font-weight:500;overflow-wrap:anywhere}
++.model-picker .rollback-model-row[aria-disabled=true]{cursor:default;color:var(--ui-muted)}
++.model-picker .rollback-model-row[aria-disabled=true]:not(:focus-visible):hover{background:transparent}
++.model-picker .model-more,.model-picker .model-vendor,.model-picker .model-flyout button{grid-template-columns:minmax(0,1fr) 16px}
++.model-picker .model-more,.model-picker .model-vendor{font-weight:600;color:var(--ui-muted)}
++.model-picker .model-more{margin-top:7px}
++.model-picker .model-more[aria-expanded=true]>svg{rotate:90deg}
++.model-picker .model-vendor[aria-expanded=true]{background:var(--ui-hover);color:var(--ui-text)}
++.model-picker .model-flyout{position:fixed;z-index:2;width:236px;box-sizing:border-box;max-height:calc(100dvh - 16px);overflow:auto;background:var(--ui-surface);padding:5px;border:1px solid var(--ui-border);border-radius:10px;box-shadow:0 6px 22px #0002}
++.model-picker .model-flyout.is-inline{position:static;width:auto;box-shadow:none;padding:0 0 0 16px;border:0}
++.model-picker .rollback-model-status{margin:8px 10px 6px}
++@media(max-width:540px){.model-picker .rollback-model-row{min-height:42px;gap:6px;padding:8px}.model-picker .tier-choice small{font-size:11px}}
++@media(prefers-reduced-motion:no-preference){
++ .model-picker .model-more>svg{transition:rotate .16s ease}
++ .model-picker .model-vendor,.model-picker .model-flyout{animation:model-picker-enter .15s ease-out}
++ @keyframes model-picker-enter{from{opacity:0}to{opacity:1}}
++}
++@media(forced-colors:active){.model-picker .rollback-model-row[aria-disabled=true]{color:GrayText}}
+
+-.rollback-model-menu .rollback-model-identity{line-height:1.25}
+-.rollback-model-menu .rollback-model-identity>small{margin-top:2px;line-height:1.2}
+-@media(max-width:360px){
+- .rollback-model-catalog .rollback-model-row{grid-template-columns:18px minmax(0,1fr);column-gap:8px;row-gap:2px;align-items:start}
+- .rollback-model-catalog .rollback-model-lock{grid-column:2;justify-content:flex-start}
+-}
++.model-picker .model-vendor{grid-template-columns:19px minmax(0,1fr) 16px}
++.model-picker .model-vendor img{display:block;box-sizing:border-box;padding:2px;background:white;border-radius:4px}
++.model-picker .rollback-model-row[aria-checked=true]{color:var(--ui-text)}
++.model-picker .rollback-model-status[data-ai-state=active],.model-picker .rollback-model-status[data-ai-state=demo]{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;padding:0;margin:0}
+--- a/src/RollbackModelSelector.tsx
++++ b/src/RollbackModelSelector.tsx
+@@ -1,4 +1,4 @@
+-import {useEffect,useId,useRef,useState} from 'react';
+-import {Check,ChevronDown,LockKeyhole,Settings2} from 'lucide-react';
++import {useEffect,useLayoutEffect,useId,useRef,useState} from 'react';
++import {Check,ChevronDown,ChevronRight,LockKeyhole,Settings2} from 'lucide-react';
+ import type {State,View} from './types';
+ import {describeWorkspaceModel,isHostedGemmaDemo} from './rollback-model-description';
+@@ -6,16 +6,10 @@
+ import './rollback-model-selector.css';
+
+-// Preview names only; these rows never select a model or call a provider.
+-const otherModels=[['oss20','GPT-OSS 20B'],['oss120','GPT-OSS 120B']] as const;
+-
+-type IconKind='base'|'gemma'|'oss20'|'oss120';
+-function ModelIcon({kind='base'}:{kind?:IconKind}){
+- // Neutral in-house symbols, not logos of the model authors or hosting service.
+- return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+-  strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-model-icon={kind}>
+-  {kind==='gemma' ? <><path d="M10 2.8 17.2 10 10 17.2 2.8 10 10 2.8Z"/><path d="m5.8 7 4.2 3 4.2-3M10 10v7"/></>
+-  : kind==='oss20' ? <><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M6.5 10h7"/></>
+-  : kind==='oss120' ? <><rect x="3" y="3" width="14" height="14" rx="3"/><path d="M6.5 8h7M6.5 12h7"/></>
+-  : <><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 6.5v7M12 6.5v7"/></>}
++import {icons,providers} from './provider-icons';
++import {modelsFor,modelEvent,selectModel} from './chat-model';
++function TierIcon({level=2}:{level?:number}){
++ return <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
++  <rect x="2" y="3" width="16" height="14" rx="3"/>
++  {[6,10,14].slice(0,level).map(x=><path key={x} d={'M'+x+' 6.5v7'} strokeLinecap="round"/>)}
+  </svg>;
+ }
+@@ -29,5 +23,5 @@
+ }
+
+-export default function RollbackModelSelector({data,navigate,disabled=false,clientId,cabinet}:{
++export default function RollbackModelSelector({data,disabled=false,clientId,cabinet}:{
+  data:State;navigate:(view:View,client?:string,tab?:string)=>void;disabled?:boolean;clientId?:string;cabinet?:boolean;
+ }){
+@@ -38,5 +32,47 @@
+  const hostedDemoGemma=data.demo===true&&hasHostedDemoGemma();
+  const label=describeWorkspaceModel(data,{clientId,cabinet,hostedDemoGemma});
+- const lockReason=data.demo===true||data.realDataAccess==='subscription-required'?'Bientôt pour les abonnés':'Bientôt disponible';
++ const [more,setMore]=useState(false),[provider,setProvider]=useState('');
++ const flyout=useRef<HTMLDivElement>(null);
++ const [,refresh]=useState(0);
++ useEffect(()=>{
++  const update=()=>refresh(n=>n+1);
++  window.addEventListener(modelEvent,update);return ()=>window.removeEventListener(modelEvent,update);
++ },[]);
++ const {all,selected,base}=modelsFor(data);
++ const available=label.availability==='active'||label.gemma;
++ const choices=available?all:[];
++ const tiers=['Démo','Standard','Premium'];
++ const names=[base.label.replace(' de Google',''),'GPT-5.6 Terra','Claude Opus 5.5'];
++ const index=names.indexOf(selected.label);
++ const trigger=available?index<0?selected.label:index===0&&!label.gemma?label.button:tiers[index]:label.button;
++ const option=(name:string)=>{
++  const model=choices.find(m=>m.label===name);
++  const active=!!model&&model.id===selected.id;
++  return {active,model,props:{'aria-checked':active,'aria-disabled':!model,title:model?name:lockReason,
++   onClick:model?()=>{selectModel(data,model.id);close()}:undefined}};
++ };
++ const lockReason='Indisponible dans cet espace';
++ const selectedVendor=()=>panel.current?.querySelector<HTMLButtonElement>('[data-vendor][aria-expanded=true]');
++ useLayoutEffect(()=>{
++  if(!provider||!open)return;
++  const placeSub=()=>{
++   const p=panel.current,sub=flyout.current,row=selectedVendor();
++   if(!p||!row||!sub)return;
++   const box=p.getBoundingClientRect();
++   const width=236;
++   const left=innerWidth-box.right>=width+8?box.right-2:box.left-width+2;
++   sub.classList.toggle('is-inline',left<8);
++   sub.style.left=left+'px';
++   sub.style.top=Math.max(8,Math.min(row.getBoundingClientRect().top,innerHeight-sub.offsetHeight-8))+'px';
++  };
++  placeSub();
++  window.addEventListener('resize',placeSub);
++  window.addEventListener('scroll',placeSub,true);
++  return ()=>{window.removeEventListener('resize',placeSub);window.removeEventListener('scroll',placeSub,true)};
++ },[open,provider,position]);
++ const openVendor=(name:string,focus=false)=>{
++  setProvider(name);
++  if(focus)requestAnimationFrame(()=>flyout.current?.querySelector('button')?.focus());
++ };
+  const items=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button[data-model-item]')??[]);
+  useEffect(()=>{
+@@ -46,4 +82,5 @@
+    const shown=menu.matches(':popover-open');
+    setOpen(shown);
++   if(!shown){setMore(false);setProvider('');menu.scrollTop=0}
+   };
+   menu.addEventListener('toggle',toggle);
+@@ -95,8 +132,14 @@
+     panel.current?.showPopover();
+    }}>
+-   <ModelIcon kind={label.gemma?'gemma':'base'}/><span title={label.button}>{label.button}</span><ChevronDown size={15} aria-hidden="true"/>
++   <TierIcon level={available?index+1||2:1}/><span title={available?selected.label:label.button}>{trigger}</span><ChevronDown size={15} aria-hidden="true"/>
+   </button>
+-  <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" aria-describedby={id+'-status'} className="rollback-model-menu" style={position} onKeyDown={event=>{
++  <div ref={panel} id={id} popover="auto" tabIndex={-1} role="menu" aria-label="Modèle de l’IA" aria-describedby={id+'-status'} className="rollback-model-menu model-picker" style={position} onKeyDown={event=>{
+    if(!(event.target instanceof HTMLElement)||event.target.closest('[role=dialog]'))return;
++   const vendor=event.target.closest<HTMLButtonElement>('[data-vendor]')?.dataset.vendor;
++   if(event.key==='ArrowRight'&&vendor){event.preventDefault();openVendor(vendor,true);return}
++   if(provider&&(event.key==='ArrowLeft'||event.key==='Escape')){
++    event.preventDefault();event.stopPropagation();selectedVendor()?.focus();setProvider('');return;
++   }
++   if(event.key==='ArrowLeft'&&more){event.preventDefault();setMore(false);panel.current?.querySelector<HTMLButtonElement>('[data-more]')?.focus();return}
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close()}
+    if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+@@ -110,18 +153,39 @@
+    }
+   }}>
+-   <div className="rollback-model-heading" aria-hidden="true">Modèle</div>
+-   {label.checked ? <button type="button" className={'rollback-model-row'+(label.detail&&!label.gemma?' rollback-model-tier':'')} role="menuitemradio" data-model-item tabIndex={-1}
+-    aria-checked="true" onClick={close}>
+-    <ModelIcon kind={label.gemma?'gemma':'base'}/>
+-    <span className="rollback-model-identity">{label.checked}{label.gemma&&<small>{label.detail}</small>}</span>
+-    {label.detail&&!label.gemma&&<span className="rollback-model-name">{label.detail}</span>}<Check size={17} aria-hidden="true"/>
+-   </button> : null}
+-   <div className="rollback-model-catalog" data-follows-current={label.checked?'true':undefined} role="group" aria-labelledby={id+'-catalog'}>
+-    <div id={id+'-catalog'} className="rollback-model-catalog-title">Autres modèles</div>
+-    {otherModels.map(([key,name])=><button key={key} type="button" className="rollback-model-row" role="menuitemradio" data-model-item tabIndex={-1}
+-     aria-disabled="true" aria-checked="false" aria-label={name} aria-describedby={id+'-provider-'+key+' '+id+'-lock-'+key}>
+-     <ModelIcon kind={key}/><span className="rollback-model-identity">{name}<small id={id+'-provider-'+key}>OpenAI</small></span>
+-     <span id={id+'-lock-'+key} className="rollback-model-lock"><LockKeyhole size={13} aria-hidden="true"/>{lockReason}</span>
+-    </button>)}
++   <div className="rollback-model-heading" aria-hidden="true">Niveau du modèle</div>
++   {tiers.map((tier,i)=>{
++    const name=names[i],{active,model,props}=option(name);
++    if(i===0&&!label.checked)return null;
++    return <button type="button" className="rollback-model-row tier-choice" key={tier} role="menuitemradio" data-model-item tabIndex={-1}
++     {...props} onPointerEnter={()=>setProvider('')}>
++     <TierIcon level={i+1}/><span>{i===0&&!label.gemma?label.button:tier}</span><small>{i===0&&!label.gemma?label.detail:name}</small>
++     {active?<Check size={16} aria-hidden="true"/>:!model&&<LockKeyhole size={13} aria-hidden="true"/>}
++    </button>
++   })}
++   <button type="button" className="rollback-model-row model-more" role="menuitem" data-model-item data-more tabIndex={-1}
++    aria-expanded={more} aria-controls={id+'-catalog'} onClick={()=>{setProvider('');setMore(!more)}}>
++    Plus de modèles<ChevronRight size={16} aria-hidden="true"/>
++   </button>
++   <div id={id+'-catalog'} role="group" aria-label="Fournisseurs" hidden={!more}>
++    {more&&providers.map(({name,models},index)=>{
++     const expanded=provider===name;
++     return <div key={name}>
++      <button type="button" className="rollback-model-row model-vendor" role="menuitem" data-model-item data-vendor={name} tabIndex={-1}
++       aria-haspopup="menu" aria-expanded={expanded} aria-controls={expanded?id+'-vendor-'+index:undefined}
++       onPointerEnter={e=>{if(e.pointerType==='mouse'&&innerWidth>=850)openVendor(name)}}
++       onClick={e=>{if(expanded&&(innerWidth<850||flyout.current?.classList.contains('is-inline'))&&e.detail)setProvider('');else openVendor(name,!e.detail)}}>
++       <img src={icons[name]} width="19" height="19" alt=""/>{name}<ChevronRight size={16} aria-hidden="true"/>
++      </button>
++      {expanded&&<div ref={flyout} role="menu" aria-label={name} className="model-flyout" id={id+'-vendor-'+index}>
++       {models.map(model=>{
++        const {active,model:enabled,props}=option(model);
++        return <button type="button" key={model} className="rollback-model-row" role="menuitemradio" data-model-item tabIndex={-1}
++         {...props}>
++         {model}{active?<Check size={16} aria-hidden="true"/>:!enabled&&<LockKeyhole size={13} aria-hidden="true"/>}
++        </button>
++       })}
++      </div>}
++     </div>
++    })}
+    </div>
+    <p id={id+'-status'} className="rollback-model-status" data-ai-state={label.availability}>{label.status}</p>
+@@ -129,8 +193,5 @@
+     <Settings2 size={18}/><span>Voir les conditions d’essai</span>
+    </button>}
+-   {label.settings&&
+-    <button type="button" className="rollback-model-row" role="menuitem" data-model-item tabIndex={-1} onClick={()=>{close();navigate('settings',undefined,'ai')}}>
+-     <Settings2 size={18}/><span>Paramètres de l’IA</span>
+-    </button>}
++
+   </div>
+  </>;
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -20,5 +20,5 @@
+ export type VatHandover={period:string;deadline:string|null;missingDocuments:string;lastCheck:string;lastCheckDate?:string|null;watchPoint?:string;documentStatus?:'expected'|'received'|'review'|null;cardId:string|null;completed:boolean};
+ export type HandoverPlan=RecordBase&{campaignId:string;ownerId:string;nextAction:string;due:string|null;blocker:string;vat?:VatHandover|null};
+-export type State={chatAttachmentPreviewEnabled?:boolean;conversationHandoverCustomQuestionsEnabled?:boolean;conversationHandoverActionsEnabled?:boolean;conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
++export type State={chatAttachmentPreviewEnabled?:boolean;conversationHandoverCustomQuestionsEnabled?:boolean;conversationHandoverActionsEnabled?:boolean;conversationHandoverDraftsEnabled?:boolean;resumptionContextEnabled?:boolean;vatFollowUpWriteEnabled?:boolean;demoTemporary?:boolean;demoAiClients?:string[];demoAiContext?:string[];handoverPlans?:HandoverPlan[];vatCovers?:VatCover[];handoverQuestions?:HandoverQuestion[];ai?:{weeklyTokens?:number;chatModels?:import("./chat-model").ChatModel[];available:boolean;enabled:boolean;cabinetEnabled?:boolean;trialEnabled?:boolean;model:string;models:{id:string;label:string}[];mode:string;realDataEnabled?:boolean;realDataEligible?:boolean;realFeaturesPolicyHash?:string;realFeaturesVersion?:string;zeroRetention:boolean;dailyLimit:number;monthlyGlobalLimit:number};user:User;tenant:{id?:string;name:string;description:string;onboardingStep?:number};clients:Client[];campaigns:Campaign[];cards:Card[];sources:Source[];interviews:Interview[];tasks:Task[];points:Point[];questions:Answer[];members:User[];audit:Audit[];invitations:{id:string;email:string;role:string;status:string;expires:string;delivery?:string;access?:string[]}[];usage:{questions:number;generations:number};engine:string;demo:boolean;realDataAllowed:boolean;realDataAccess?:'ready'|'preparing'|'subscription-required'|'agreement-required'};
+ export type View='matrix'|'vat'|'imports'|'dashboard'|'campaigns'|'clients'|'knowledge'|'review'|'assistant'|'settings'|'profile';
+ export const BLOCKS=[{key:'context',name:'Contexte',question:'Que faut-il savoir sur ce dossier et ses interlocuteurs ?'},{key:'cycle',name:'Cycle de travail',question:'Comment se déroule le travail récurrent sur ce dossier ?'},{key:'specifics',name:'Particularités',question:'Quelles exceptions votre successeur doit-il connaître ?'},{key:'controls',name:'Contrôles',question:'Quels contrôles permettent de vérifier que tout est en ordre ?'},{key:'ongoing',name:'En cours',question:'Quels points restent ouverts et qui doit les reprendre ?'},{key:'handover',name:'Reprise',question:'Par quoi votre successeur devrait-il commencer ?'}];
