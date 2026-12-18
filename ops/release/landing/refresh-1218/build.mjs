@@ -26,7 +26,7 @@ function swap(html,needle,replacement){
 const prefix='/product/parcours-1218/'
 const media=['accueil','dossier','entretien','fiche','passations','tva','recherche']
 fs.mkdirSync(join(output,prefix),{recursive:true})
-for(const file of [...media.map(x=>x+'.webp'),'assistant.mp4']){
+for(const file of [...media.map(x=>x+'.webp'),'assistant.mp4','laptop.webp','iphone.webp']){
   fs.copyFileSync(new URL('media/'+file,import.meta.url),join(output,prefix,file))
 }
 write('landing-steps.js',swap(read('landing-steps.js'),/<div class="hi-phone">.*?Fiche et sources réunies<\/span>/,local('review.html').trim()))
@@ -44,6 +44,16 @@ write('gallery-1218.js',swap(gallery,"'/product/assistant.mp4'","'"+prefix+"assi
 let home=swap(read('index.html'),'/visuels-gallery-20261217.js','/gallery-1218.js')
 home=swap(home,/    const dossierPhone=[\s\S]*?    const hero=/,'    const hero=')
 home=home.replaceAll('.pv-hero-devices,.hi-card-2','.pv-hero-devices')
+// Render identical mockups on first paint and after the public app remounts.
+const devices=local('devices.html').trim()
+home=swap(home,/<figure class="pv-hero-devices"[^>]*>[^]*?<\/figure>/,
+  '<figure class="pv-hero-devices">'+devices+'</figure>')
+home=swap(home,/    if\(figure&&[^]*?    const hero=/,
+  '    if(figure && !figure.querySelector(".tc-laptop")) figure.innerHTML='+JSON.stringify(devices)+';\n    const hero=')
+home=swap(home,/\.pv-home \.pv-hero-devices:not[^]*?<\/style>/,local('devices.css')+'</style>')
+home=home.replace(/<link rel="preload" as="image" [^>]*(?:surface-laptop|iphone-orange)[^>]*>/gi,'')
+home=swap(home,'/product/ecran-atelier-dossier-20261217.webp',prefix+'laptop.webp')
+home=swap(home,'/product/ecran-atelier-tva-20261217.webp',prefix+'iphone.webp')
 for(const id of media)home=swap(home,'/product/portfolio-'+id+'.webp',prefix+id+'.webp')
 home=swap(home,'</head>','<link rel="stylesheet" href="/landing-1218.css"><script type="module" src="/connectors-1218.js"></script></head>')
 const faq=swap(read('faq.html'),'</head>','<script type="module" src="/faq-1218.js"></script></head>')
