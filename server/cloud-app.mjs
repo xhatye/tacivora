@@ -1,3 +1,4 @@
+import {accountUsage} from './weekly-tokens.mjs';
 import {registerBusinessAudit} from './business-audit.mjs';
 import {registerRealFeatures} from './feature-access.mjs';
 import {visibleTaskEvidence} from '../shared/task-evidence.mjs';
@@ -21,7 +22,7 @@ import {answerFromSources} from './documentary.mjs';
 import {BLOCKS} from './seed.mjs';
 import {registerAiRoutes,aiState} from './ai-routes.mjs';
 import {registerPublicAi} from './public-ai.mjs';
-import {cabinetAiUsage,publicAiUsage,reservePublicAi} from './ai-usage.mjs';
+import {publicAiUsage,reservePublicAi} from './ai-usage.mjs';
 import {cronAuthorized,runOffsiteBackup,backupStatus,operationsStatus} from './offsite-backup.mjs';
 import {monitorAuthorized,readiness} from './pilot-readiness.mjs';
 import {maintainTenant} from './retention.mjs';
@@ -93,7 +94,7 @@ export function createCloudApp({authenticate,resolveIdentity=identity,sendInvita
  });
  app.use('/api',async(req,res,next)=>{let userId;try{if(authenticate)userId=await authenticate(req);else{const request=new Request(origin()+req.originalUrl,{method:req.method,headers:new Headers(Object.entries(req.headers).filter(([,v])=>typeof v==='string'))});const result=await clerk().authenticateRequest(request,{authorizedParties:[origin(),...(process.env.NODE_ENV!=='production'?['http://localhost:5173','http://127.0.0.1:5173']:[])]});const auth=result.toAuth();userId=auth?.userId;req.accountSessionId=auth?.sessionId}}catch{return res.status(401).json({error:'Votre session est invalide ou a expiré. Reconnectez-vous.'})}if(!userId)return res.status(401).json({error:'Connectez-vous pour accéder à votre cabinet.'});req.accountId=userId;if(req.method!=='GET')await limited('write:'+userId,120);next()});
  app.get('/api/ai/usage',async(req,res)=>{
-  const usage=await tenantWork(req.accountId,(db,_store,user)=>cabinetAiUsage(db,user.tenant,aiBudgetNamespace));
+  const usage=await tenantWork(req.accountId,(db,store,user)=>accountUsage(db,store,user,aiBudgetNamespace));
   res.set('Cache-Control','no-store').json(usage);
  });
  billing.registerRoutes(app);

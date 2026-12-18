@@ -1,3 +1,5 @@
+import {accountBudget,weeklyTokens} from './weekly-tokens.mjs';
+import {modelAccess,paidPlan,registerModelConsent,selectChatModel} from './chat-models.mjs';
 import {realFeatureState,requireDossierFeatures} from './feature-access.mjs';
 import {validateAudio,validateTranscript} from './voice-input.mjs';
 import {interviewText} from './generated/handover-logic.mjs';
@@ -23,12 +25,14 @@ export async function aiState(store,user,realCabinetAllowed){
  const trial=await store.get('ai-trial:'+user.id,'ai-trial-settings',user.tenant);
  const cabinetEnabled=aiAvailable()&&settings?.enabled===true&&(settings.processor??'vercel-google')===aiProcessor();
  const trialEnabled=aiAvailable()&&trial?.enabled===true&&trial.processor===aiProcessor()&&trial.actorId===user.id&&settings?.pausedAll!==true;
- return {available:aiAvailable(),enabled:cabinetEnabled||trialEnabled,cabinetEnabled,trialEnabled,
+ const weekly=weeklyTokens[await paidPlan(store,user.tenant)];
+ const chatModels=weekly&&realFeatures.enabled&&cabinetEnabled?await modelAccess(store,user):[];
+ return {chatModels,available:aiAvailable(),enabled:cabinetEnabled||trialEnabled,cabinetEnabled,trialEnabled,
   resumptionBriefEnabled:resumptionBriefEnabled()&&(cabinetEnabled||trialEnabled),
   model:isAiModel(settings?.model)?settings.model:activeAiModels()[0].id,models:activeAiModels(),
   mode:realFeatures.enabled&&cabinetEnabled?'cabinet':'fictional-only',realDataEnabled:realFeatures.enabled&&cabinetEnabled,
   realDataEligible:realFeatures.eligible,realFeaturesPolicyHash:realFeatures.policyHash,realFeaturesVersion:realFeatures.version,
-  zeroRetention:false,dailyLimit:CABINET_AI_DAILY,monthlyGlobalLimit:CABINET_AI_MONTHLY};
+  zeroRetention:false,...(weekly?{weeklyTokens:weekly}:{dailyLimit:CABINET_AI_DAILY,monthlyGlobalLimit:CABINET_AI_MONTHLY})};
 }
 async function requireEnabled(store,user,realCabinetAllowed,dossier){const state=await aiState(store,user,realCabinetAllowed);if(!state.enabled||dossier?.dataScope==='real'&&!state.cabinetEnabled)fail('Activez l’IA dans les paramètres du cabinet, ou choisissez la recherche documentaire.',503);return state}
 
@@ -55,8 +59,10 @@ async function reserve(db,tenant,namespace){
  for(const [key] of limits)await db.query("insert into tacivora_private.rate_limits(key,count,expires) values($1,1,now()+interval '40 days') on conflict(key) do update set count=tacivora_private.rate_limits.count+1",[key]);
 }
 export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instructionModel=organizeWithModel,contextModel=answerWithContext,agentModel=planAgent,budgetNamespace='production',realCabinetAllowed}){
- registerOntologyRoutes(app,{tenantWork,reserve:(db,tenant)=>reserve(db,tenant,budgetNamespace),access:async(store,user,dossier)=>{
-  const state=await requireEnabled(store,user,realCabinetAllowed);
+ registerModelConsent(app,tenantWork,(store,user)=>aiState(store,user,realCabinetAllowed));
+ const budget=accountBudget({tenantWork,namespace:budgetNamespace,legacy:reserve,access:(store,user)=>requireEnabled(store,user,realCabinetAllowed)});
+ registerOntologyRoutes(app,{tenantWork,reserve:budget,access:async(store,user,dossier,authorized)=>{
+  const state=authorized??await requireEnabled(store,user,realCabinetAllowed);
   if(dossier){
    if(dossier.dataScope!=='fictional'&&!state.realDataEnabled)return false;
    await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
@@ -64,7 +70,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   }
   return dossier?true:state;
  }});
- registerResumptionBrief(app,{tenantWork,reserve:(db,tenant)=>reserve(db,tenant,budgetNamespace),
+ registerResumptionBrief(app,{tenantWork,reserve:budget,
   requireContext:(store,user,dossier)=>requireDossierFeatures(store,user,dossier,realCabinetAllowed),
   requireAi:async(store,user,dossier)=>{
    await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
@@ -101,35 +107,36 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   };
   const ctx=await tenantWork(req.accountId,async(db,store,user)=>{
    const next=await prepare(store,user);
-   await reserve(db,user.tenant,budgetNamespace,store);
+   next.generate=await budget(db,user.tenant,store,req.accountId,next.modelId);
    return next;
   });
   let proposed;
-  try{proposed=await agentModel({question:'Propose uniquement les tâches de reprise concrètes et vérifiables que ces extraits justifient. Ne suppose ni dates ni responsables.',...ctx});}
-  catch{fail('Aucune proposition IA disponible. Aucun changement n’a été appliqué.',503);}
+  try{proposed=await agentModel({question:'Propose uniquement les tâches de reprise concrètes et vérifiables que ces extraits justifient. Ne suppose ni dates ni responsables.',...ctx},ctx.generate);}
+  catch(error){if([403,409,429].includes(error?.status))throw error;fail('Aucune proposition IA disponible. Aucun changement n’a été appliqué.',503);}
   await tenantWork(req.accountId,async(_db,store,user)=>{
    if(hash(JSON.stringify(await prepare(store,user)))!==hash(JSON.stringify(ctx)))fail('La note ou les droits ont changé. Relancez la proposition.',409);
   });
   res.json(narrowHandoverActionProposal(proposed,ctx.items));
  });
  app.post('/api/clients/:id/chat-attachment-preview',async(req,res)=>{
-  const input=parseChatAttachmentPreview(req.body),client=req.params.id;
+  const {modelId:requested,...preview}=req.body??{};
+  const input=parseChatAttachmentPreview(preview),client=req.params.id;
   const authorize=async(store,user)=>{
    requireRole(user,['admin','manager','contributor']);
    const dossier=await checkAccess(store,user,client);
    if(['archived','archivé','archivée'].includes(String(dossier.status??'').toLowerCase()))fail('Ce dossier n’est plus disponible.',404);
    await requireDossierFeatures(store,user,dossier,realCabinetAllowed);
-   const modelId=(await requireEnabled(store,user,realCabinetAllowed,dossier)).model;
+   const modelId=selectChatModel(await requireEnabled(store,user,realCabinetAllowed,dossier),requested);
    return {modelId,actor:user.id,tenant:user.tenant,version:dossier.version};
   };
   const authorized=await tenantWork(req.accountId,async(db,store,user)=>{
    const next=await authorize(store,user);
-   await reserve(db,user.tenant,budgetNamespace,store);
+   next.generate=await budget(db,user.tenant,store,req.accountId,next.modelId);
    return next;
   });
   let result;
-  try{result=await contextModel({question:input.question,items:previewContextFromExcerpts(input.excerpts),editable:false,modelId:authorized.modelId});}
-  catch{fail('La lecture des extraits est indisponible. Rien n’a été enregistré dans le dossier.',503);}
+  try{result=await contextModel({question:input.question,items:previewContextFromExcerpts(input.excerpts),editable:false,modelId:authorized.modelId},authorized.generate);}
+  catch(error){if([403,409,429].includes(error?.status))throw error;fail('La lecture des extraits est indisponible. Rien n’a été enregistré dans le dossier.',503);}
   await tenantWork(req.accountId,async(_db,store,user)=>{
    if(hash(JSON.stringify(await authorize(store,user)))!==hash(JSON.stringify(authorized)))fail('Le dossier ou vos droits ont changé. Relancez la lecture.',409);
   });
@@ -139,7 +146,7 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   const question=text(req.body?.question,1000),refs=contextRefs(req.body?.context);
   const getContext=async(store,user)=>{
    if(req.body?.plan===true)requireRole(user,['admin','manager']);
-   const {model}=await requireEnabled(store,user,realCabinetAllowed);
+   const model=selectChatModel(await requireEnabled(store,user,realCabinetAllowed),req.body?.modelId);
    const items=await Promise.all(refs.map(async ref=>{
     const row=await checkAccess(store,user,ref.id,ref.kind==='card'?'cards':'sources');
     const dossier=await checkAccess(store,user,row.client);
@@ -156,12 +163,12 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
   };
   const prepared=await tenantWork(req.accountId,async(db,store,user)=>{
    const context=await getContext(store,user);
-   await reserve(db,user.tenant,budgetNamespace);
+   context.generate=await budget(db,user.tenant,store,req.accountId,context.modelId);
    return context;
   });
   let result;
-  try{result=await (req.body?.plan===true?agentModel:contextModel)({question,...prepared})}
-  catch{fail('L’IA n’a pas pu lire le contexte. Réessayez dans quelques instants.',503)}
+  try{result=await (req.body?.plan===true?agentModel:contextModel)({question,...prepared},prepared.generate)}
+  catch(error){if([403,409,429].includes(error?.status))throw error;fail('L’IA n’a pas pu lire le contexte. Réessayez dans quelques instants.',503)}
   await tenantWork(req.accountId,async(_db,store,user)=>{
    const current=await getContext(store,user);
    if(hash(JSON.stringify(current))!==hash(JSON.stringify(prepared)))fail('Le contexte ou les droits ont changé pendant la demande.',409);
@@ -179,14 +186,13 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
    if(dossier.dataScope==='real'&&req.body?.processingConsent!==true)fail('Confirmez l’envoi de cette consigne au service IA.');
    return (await requireEnabled(store,user,realCabinetAllowed,dossier)).model;
   };
-  const modelId=await tenantWork(req.accountId,async(db,store,user)=>{
+  const {modelId,generate}=await tenantWork(req.accountId,async(db,store,user)=>{
    const id=await getModel(store,user);
-   await reserve(db,user.tenant,budgetNamespace);
-   return id;
+   return {modelId:id,generate:await budget(db,user.tenant,store,req.accountId,id)};
   });
   let result;
-  try{result=await instructionModel({content,modelId})}
-  catch{fail('Le classement par IA est indisponible. La proposition locale reste disponible.',503)}
+  try{result=await instructionModel({content,modelId},generate)}
+  catch(error){if([403,409,429].includes(error?.status))throw error;fail('Le classement par IA est indisponible. La proposition locale reste disponible.',503)}
   await tenantWork(req.accountId,async(_db,store,user)=>{await getModel(store,user)});
   res.json(result);
  });
@@ -213,14 +219,15 @@ export function registerAiRoutes(app,{tenantWork,model=callGroundedModel,instruc
    if(previous?.status==='completed'&&purpose==='followup'&&previous.result)return{cached:previous.result};
    if(previous)fail('Cette demande IA a déjà été préparée ou est en cours. Actualisez et consultez les éléments du dossier.',409);
    if(purpose==='draft'&&(await store.list('cards',user.tenant)).some(c=>c.inputHash===fingerprint&&!c.invalidated))fail('Ces sources ont déjà été préparées avec l’IA. Relisez les brouillons existants.',409);
-   await reserve(db,user.tenant,budgetNamespace);
+   const generate=await budget(db,user.tenant,store,req.accountId,modelId);
    const run=await store.put('ai-runs',user.tenant,req.params.id,{purpose,fingerprint,status:'pending',model:modelId,prompt:PROMPT_VERSION,authorId:user.id,reservedUsd:0.02});
-   return {items,run};
+   return {items,run,generate};
   });
   if(prepared.cached){res.json(prepared.cached);return}
   let generated;
-  try{generated=await model({purpose,items:prepared.items,question,audio,modelId:prepared.run.model})}catch{
+  try{generated=await model({purpose,items:prepared.items,question,audio,modelId:prepared.run.model},prepared.generate)}catch(error){
    await tenantWork(req.accountId,async(db,store,user)=>{const r=await store.get(prepared.run.id,'ai-runs',user.tenant);if(r)await store.update(r,r.version,{...payload(r),status:'failed',reason:'provider-unavailable'})}).catch(()=>{});
+   if(error?.status===429)throw error;
    fail('Le service IA n’a pas répondu correctement. Aucun résultat n’a été enregistré. Réessayez ou choisissez le mode documentaire.',503);
   }
   try{

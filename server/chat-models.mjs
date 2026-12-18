@@ -17,20 +17,20 @@ export function catalogFor(plan,env=process.env){
  if(!['essentiel','equipe','groupe'].includes(plan))return [];
  let config;try{config=JSON.parse(env.TACIVORA_CHAT_MODELS||'{}')}catch{return []}
  return catalog.flatMap(([id,label,provider])=>{
-  const settings=config?.[provider],limit=settings?.plans?.[plan]?.[id];
+  const settings=config?.[provider],allowed=settings?.plans?.[plan]?.[id];
   const endpoint=provider==='OpenAI'?'https://api.openai.com/v1/chat/completions':provider==='Anthropic'?'https://api.anthropic.com/v1/messages':https(settings?.endpoint);
   const policyUrl=https(settings?.policyUrl),version=settings?.version;
   const key=env['TACIVORA_'+provider.toUpperCase()+'_API_KEY'];
-  if(!Number.isSafeInteger(limit)||limit<1||!endpoint||!policyUrl||!key?.trim()||typeof version!=='string'||!version.trim())return [];
+  if(allowed!==true||!endpoint||!policyUrl||!key?.trim()||typeof version!=='string'||!version.trim())return [];
   const host=new URL(endpoint).hostname;
   // Global API endpoints do not guarantee EU execution.
   const eu=provider==='Private'&&settings.verifiedRegion==='EU';
-  return [{id,label,provider,limit,eu,host,version,policyUrl,policyHash:sha([id,provider,endpoint,policyUrl,version,eu]),endpoint,key}];
+  return [{id,label,provider,eu,host,version,policyUrl,policyHash:sha([id,provider,endpoint,policyUrl,version,eu]),endpoint,key}];
  });
 }
 export async function paidPlan(store,tenant,env=process.env){
  const row=await store.get('billing:'+tenant,'billing',tenant);
- if(row?.mode!==(env.STRIPE_MODE||'test')||!row?.paidAccess||row.status!=='active'||row.riskReview)return null;
+ if(!['live','test'].includes(row?.mode)||row.mode!==(env.STRIPE_MODE||'test')||row?.paidAccess!==true||row.multipleSubscriptions||row.status!=='active'||row.riskReview)return null;
  return ['essentiel','equipe','groupe'].includes(row.plan)?row.plan:null;
 }
 const consentId=tenant=>'model-consent:'+sha(tenant);
@@ -78,7 +78,7 @@ export function registerModelConsent(app,tenantWork,access){
 }
 export function selectChatModel(state,id){
  if(id===undefined||id===state.model)return state.model;
- if(!state.realDataEnabled||!state.cabinetEnabled||!state.chatModels?.some(m=>m.enabled&&m.id===id))fail('Ce modèle n’est pas autorisé pour ce cabinet.',403);
+ if(!state.realDataEnabled||!state.cabinetEnabled||!state.chatModels?.some(m=>m.enabled&&(!m.euOnly||m.eu)&&m.id===id))fail('Ce modèle n’est pas autorisé pour ce cabinet.',403);
  return id;
 }
 export function providerAdapter(id,env=process.env,send=fetch){
@@ -101,9 +101,12 @@ export function providerAdapter(id,env=process.env,send=fetch){
   const response=await send(model.endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(35000),headers,body:JSON.stringify(body)});
   if(!response.ok)fail('Le modèle sélectionné est indisponible. Réessayez ou choisissez un autre modèle.',503);
   const data=await response.json();
+  const usage=model.provider==='Anthropic'
+    ?{inputTokens:(data.usage?.input_tokens??NaN)+(data.usage?.cache_read_input_tokens??0)+(data.usage?.cache_creation_input_tokens??0),outputTokens:data.usage?.output_tokens}
+    :{inputTokens:data.usage?.prompt_tokens,outputTokens:data.usage?.completion_tokens};
   if(data.stop_reason==='max_tokens'||data.choices?.[0]?.finish_reason==='length')throw Error('Incomplete output');
   const raw=model.provider==='Anthropic'?data.content?.find(c=>c.type==='text')?.text:data.choices?.[0]?.message?.content;
   if(typeof raw!=='string'||raw.length>64000)throw Error('Invalid output');
-  return {output:JSON.parse(raw)};
+  return {output:JSON.parse(raw),usage};
  };
 }

@@ -39,6 +39,7 @@ for(const mode of ['home','side','full']){
    await p.locator('#workspace-sidebar').getByRole('button',{name:'Chat',exact:true}).click();
  }
  const trigger=p.locator(mode==='side'?'#workspace-chat-dock .rollback-model-trigger:visible':'.rollback-model-trigger:visible').last();
+ assert.equal((await trigger.innerText()).trim(),'Démo');
  await trigger.click();
  const menu=p.locator('.rollback-model-menu:visible');
  const more=menu.getByText('Plus de modèles',{exact:true});
@@ -53,6 +54,9 @@ for(const mode of ['home','side','full']){
  assert.match(await menu.locator('.tier-choice[aria-checked=true]').innerText(),/Gemma 4/);
  assert.equal(await menu.getByText('Utilisation').count(),0);
  assert.equal(await menu.locator('[data-vendor]').count(),5);
+ assert.equal(await menu.getByText(/Paramètres|Basique/).count(),0);
+ assert.equal(await menu.locator('[data-vendor] img').evaluateAll(imgs=>imgs.filter(i=>i.naturalWidth).length),5);
+ assert.equal(await menu.locator('.tier-choice').nth(1).getAttribute('aria-disabled'),'true');
  await choice.focus();await p.keyboard.press('Enter');
  await p.keyboard.press('Escape');
  await vendor.waitFor();
@@ -66,6 +70,18 @@ for(const mode of ['home','side','full']){
  assert.deepEqual(errors,[]);
  console.log('PASS model menu',mode,width);
  }
+ const sidebar=p.getByRole('button',{name:'Ouvrir la navigation',exact:true});if(await sidebar.isVisible())await sidebar.click();
+ await p.getByRole('button',{name:'Paramètres du cabinet',exact:true}).first().click();
+ const settings=p.locator('.tc-settings');
+ await settings.waitFor();
+ assert.equal(await settings.locator('img').count(),5);
+ assert.equal(await settings.getByRole('switch').count(),6);
+ assert.equal(await settings.locator('button[role=switch]:enabled').count(),0);
+ assert.match(await settings.innerText(),/Gemma 4 · Modèle démo/);
+ assert.equal(await settings.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+ await settings.screenshot({path:resolve(qa,'settings-'+width+'.png')});
+ assert.deepEqual(errors,[]);
+ console.log('PASS model settings',width);
  await p.close();
 }
 }finally{await b.close()}
