@@ -1,0 +1,39 @@
+/* Position the two transparent exports by their visible bounds. */
+.pv-home .pv-hero-devices > :is(.tc-laptop,.tc-phone) {
+  position:absolute;
+  display:block;
+  overflow:hidden;
+  pointer-events:none;
+  -webkit-box-reflect:below 3px linear-gradient(transparent 72%,#ffffff1c);
+}
+.tc-laptop {
+  left:0;
+  bottom:6%;
+  width:90%;
+  aspect-ratio:3202/2025;
+}
+.tc-phone {
+  right:0;
+  bottom:0;
+  width:23%;
+  aspect-ratio:1551/3205;
+}
+.pv-hero-devices :is(.tc-phone,.tc-laptop) img {
+  position:absolute;
+  display:block;
+  max-width:none;
+  height:auto;
+}
+.tc-laptop img {
+  width:calc(100% * 4000 / 3202);
+  left:calc(-100% * 399 / 3202);
+  top:calc(-100% * 374 / 2025);
+}
+.tc-phone img {
+  width:calc(100% * 2665 / 1551);
+  left:calc(-100% * 557 / 1551);
+  top:calc(-100% * 477 / 3205);
+}
+@media (max-width:800px) {
+  .tc-phone { width:26% }
+}
