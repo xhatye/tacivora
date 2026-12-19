@@ -1,0 +1,78 @@
+.pv-site.pv-home .pv-hero-copy .pv-actions{display:flex!important;flex-wrap:wrap;gap:16px 22px!important;align-items:center}
+.pv-site.pv-home .pv-hero-copy .pv-actions>a{margin:0!important;width:fit-content!important;max-width:100%}
+.pv-site.pv-home .pv-hero-copy .pv-actions .pv-white{padding-inline:19px!important;font-size:clamp(14px,1.15vw,18px)!important}
+.pv-site.pv-home .pv-hero-copy .pv-actions .pv-hero-guide{font-size:clamp(14px,1vw,17px)!important}
+.cv-free{flex-basis:100%;font-size:13px;font-weight:450;color:#e3eaff}
+#root:has(.pv-home) .tc-banner{width:min(380px,calc(100% - 24px))!important;padding:13px 15px!important;bottom:12px!important;right:84px!important;left:auto!important;gap:5px!important;max-height:46dvh;overflow:auto}
+#root:has(.pv-home) .tc-banner :is(h2,p,.tc-actions){margin:0!important}
+#root:has(.pv-home) .tc-banner .tc-symbol{display:none}
+#root:has(.pv-home) .tc-banner h2{font-size:14px!important}
+#root:has(.pv-home) .tc-banner :is(p,a){font-size:12px!important;line-height:1.4!important}
+#root:has(.pv-home) .tc-banner .tc-button{min-height:36px!important;height:auto!important;padding:7px!important;font-size:13px!important}
+#root:has(.pv-home) .tc-banner .tc-actions{padding-top:6px;display:flex;gap:8px}
+@media(max-width:850px){#root:has(.pv-home) .tc-banner{right:12px!important;z-index:2147483645!important}}
+.pv-home #produit.lv-value{display:block!important;position:relative!important;height:0!important;min-height:0!important;padding:0!important;margin:0!important;overflow:hidden!important}
+.pv-home #produit.lv-value .lv-wrap{display:none!important}
+.pv-home .cv-band{width:min(1280px,90%);display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,112px);margin:clamp(54px,7vw,114px) auto;align-items:start;color:#24272b;scroll-margin-top:106px}
+.cv-band>*{min-width:0}
+.pv-home .cv-band small{display:block;text-transform:uppercase;letter-spacing:.11em;font-size:12px;color:#0047ff;font-weight:700}
+.pv-home .cv-band h2{font-size:clamp(30px,3.3vw,54px);letter-spacing:-.05em;line-height:1.09;font-weight:500;margin:15px 0 23px;text-wrap:balance}
+.pv-home .cv-band p,.cv-band dd{margin:0;line-height:1.55;color:#576174;font-size:clamp(15px,1.15vw,18px)}
+.pv-home .cv-band a{color:#0047ff;font-weight:550;font-size:16px}
+.cv-band a:hover{text-decoration:underline}
+#estimation{align-items:center}
+.cv-fields{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:28px}
+.cv-band label{display:grid;gap:8px;font-size:14px;font-weight:550}
+.cv-band :is(input,select){border-radius:8px;border:1px solid #d5dae4;background:white;padding:12px;width:100%;font:inherit;font-size:16px;min-width:0;color:#24272b;box-shadow:none}
+.cv-band input:invalid{border-color:#b33212}
+.cv-result{border-radius:18px;background:#172abe;color:#fff;padding:clamp(24px,3vw,44px)}
+.cv-result label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.cv-result select{width:auto;max-width:100%;cursor:pointer;font-size:14px}
+.cv-result output{display:block;margin:26px 0 18px;font-size:17px}
+.cv-result strong{display:block;font-weight:550;font-size:clamp(52px,5vw,82px);letter-spacing:-.055em;line-height:1.12;overflow-wrap:anywhere}
+.cv-result span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid #ffffff47;padding:13px 0;font-size:16px}
+.cv-result span:first-of-type{margin-top:24px}
+.cv-result span:last-of-type{padding-bottom:0;font-size:19px}
+.pv-home .cv-result p{font-size:13px;color:#e0e6ff}
+.cv-band dl{margin:0}
+.cv-band dt,.cv-band summary{font-size:clamp(17px,1.35vw,22px);font-weight:550;letter-spacing:-.025em}
+.cv-band dd{margin:6px 0 20px}
+.cv-band details{border-top:1px solid #cdd1d7}
+.cv-band details:last-child{border-bottom:1px solid #cdd1d7}
+.cv-band summary{display:flex;align-items:center;justify-content:space-between;gap:15px;cursor:pointer;list-style:none;padding:20px 0}
+.cv-band summary::-webkit-details-marker{display:none}
+.cv-band summary:after{content:'+';font-size:24px;color:#0047ff}
+.cv-band details[open] summary:after{content:'−'}
+.pv-home .cv-band details p{padding:0 0 20px}
+.cv-plans{width:100%;margin:24px 0 12px;text-align:left}
+.pv-home .cv-plans a{display:block;border-top:1px solid #ccd2db;padding:15px 0;font-size:15px;line-height:1.55;color:#576174}
+.cv-plans span{display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;font-size:20px;letter-spacing:-.03em;color:#24272b;font-weight:600}
+.cv-plans b,.cv-plans a:hover span{color:#0047ff}
+.pv-home #essai-en-equipe .pv-offer-pricing{display:block!important;font-size:14px!important;margin:0 0 24px!important;line-height:1.5!important}
+@media(max-width:800px){
+ .pv-home .cv-band{grid-template-columns:1fr;gap:28px}
+ .cv-fields{gap:14px 10px}
+ .cv-fields label{font-size:13px;grid-template-rows:1fr auto}
+ .pv-home .cv-band h2{margin-bottom:14px}
+ .cv-result span{font-size:15px}
+ .pv-site.pv-home .pv-hero-copy .pv-actions{justify-content:center;gap:12px!important}
+}
+
+.pv-home #protections dd{margin:6px 0 22px;text-align:left}
+.pv-site.pv-home .pv-hero-copy .pv-actions{justify-content:flex-start!important}
+.pv-site.pv-home .pv-hero-copy .cv-free{text-align:left}
+#root:has(.pv-home) .tc-banner{background:white!important}
+#root:has(.pv-home) .tc-banner .tc-actions button{flex:1}
+@media(max-width:850px) and (max-height:740px){
+ #root:has(.pv-home) .tc-banner{max-height:26dvh}
+ .pv-site.pv-home .pv-hero-copy .pv-actions{gap:9px!important}
+}
+
+
+@media(max-width:480px) and (max-height:740px){
+ .pv-site.pv-home .pv-hero-layout{padding-top:24px!important}
+ .pv-site.pv-home .pv-hero-copy{padding-top:0!important}
+ .pv-site.pv-home .pv-hero-copy #pv-hero-title{font-size:clamp(25px,7.3vw,31px)!important;margin:10px 0!important}
+ .pv-site.pv-home .pv-hero-copy>p{font-size:15px!important;line-height:1.42!important;margin:10px 0 16px!important}
+ #root:has(.pv-home) .tc-banner{padding:10px 12px!important;max-height:32dvh}
+}
