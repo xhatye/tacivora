@@ -1,0 +1,28 @@
+/* Keep the target stationary by anchoring the animation to the left edge. */
+.pv-navigation-panel :is(.pv-drawer-main,.pv-drawer-columns) a,
+.public-faq-nav a {
+  transform-origin: left center;
+  transition: color .18s, background-color .18s, transform .2s cubic-bezier(.2,.7,.2,1);
+}
+.public-faq-nav a svg { transition:opacity .18s, transform .18s }
+.public-faq-nav a[aria-current=location] svg { opacity:1 }
+.public-faq-nav a:focus-visible,
+.pv-navigation-panel a:focus-visible { outline:2px solid #0047ff;outline-offset:3px }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .pv-navigation-panel :is(.pv-drawer-main,.pv-drawer-columns) a:is(:hover,:focus-visible) {
+    color:#1734c7;
+    transform:translateX(4px) scale(1.025);
+  }
+  .public-faq-nav a:is(:hover,:focus-visible) { transform:translateX(2px) }
+  .public-faq-nav a:hover svg { opacity:1;transform:translateX(2px) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .pv-navigation-panel :is(.pv-drawer-main,.pv-drawer-columns) a,
+  .public-faq-nav a,.public-faq-nav a svg { transition:none }
+}
+@media (max-width:720px) and (min-height:540px) {
+  .pv-site .public-faq .public-faq-nav {
+    position:sticky;top:76px;z-index:3;box-shadow:0 6px 18px #1723380a;
+  }
+  .pv-site .public-faq .public-faq-topic {scroll-margin-top:calc(88px + var(--faq-height,126px))}
+}

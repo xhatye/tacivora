@@ -1,0 +1,32 @@
+/* The user-supplied frame has 399px of transparent left margin and 374px above it. */
+.pv-home .tc-laptop::after{
+ content:"";position:absolute;inset:3.64% 8.67% 9.25%;
+ background:#f9f9f9 url('/product/accueil-clair.png') center / 100% 100% no-repeat;
+ border-radius:1.06% / 1.6%
+}
+.pv-home .source-preview{
+ background:white;border:1px solid #dfe3e9;border-radius:16px;overflow:hidden;padding:clamp(16px,2.4vw,36px);min-width:0
+}
+.source-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-bottom:1px solid #dfe3e9;padding-bottom:22px}
+.source-picker button{display:flex;align-items:center;gap:8px;font-size:clamp(13px,1vw,15px);padding:11px 8px;background:transparent;color:#313844;border:none;border-radius:8px;cursor:pointer;font-weight:550;letter-spacing:-.02em}
+.source-picker img,#tc-example img{object-fit:contain;flex-shrink:0}
+.source-picker button:hover{background:#f4f6fb}
+.source-picker button[aria-pressed=true]{background:#eaf0ff;color:#003bcf}
+.source-picker button:focus-visible{outline:2px solid #0047ff;outline-offset:1px}
+.pv-home #outils-en-preparation .source-preview #tc-example{width:100%;text-wrap:wrap;display:block;color:#24272b;text-align:left;font-weight:400;padding:24px 0 0;margin:0;min-height:219px;max-width:none;line-height:1.45;font-size:16px}
+#tc-example header{display:flex;align-items:center;gap:14px}
+#tc-example strong{font-size:clamp(18px,1.35vw,22px);font-weight:550;letter-spacing:-.025em}
+#tc-example small,#tc-example footer{display:block;font-size:14px;color:#58657a;line-height:1.48}
+#tc-example p{margin:18px 0;font-size:17px;line-height:1.5;min-height:3em}
+#tc-example footer{border-top:1px solid #e6e9ef;padding-top:16px}
+.pv-home .lt-ai-chat.reading{display:block;background:white;color:#232730;border-radius:12px;padding:clamp(16px,1.6vw,26px);font-size:clamp(14px,1.2vw,18px);line-height:1.45;box-shadow:0 12px 46px #0e193122}
+.reading header{display:flex;align-items:center;gap:9px;font-weight:600;font-size:.9em}
+.reading p{margin:12px 0;color:#24292f}
+.reading small{display:block;border-top:1px solid #dfe3eb;padding-top:12px;color:#0047e0;font-size:.82em}
+.pv-home .cv-result strong{font-size:clamp(40px,4.3vw,72px);line-height:1.22}
+@media(min-width:861px) and (max-width:1070px),(max-width:525px){.source-picker{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:370px){.source-picker button{font-size:12px;gap:5px;padding-inline:3px}}
+@media(prefers-reduced-motion:no-preference){
+ #tc-example article,.lt-ai-chat.reading{animation:clarity-in .24s ease-out}
+ @keyframes clarity-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+}

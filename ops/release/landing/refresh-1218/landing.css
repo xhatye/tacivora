@@ -1,0 +1,107 @@
+/* Cool the light on the photography, leaving brand colours and captions alone. */
+.pv-home.hi-refined .hi-photo,
+.pv-home.pv-site .lt-ai-video video {
+  filter: saturate(.57) contrast(1.04) brightness(1.02);
+}
+.pv-home .hi-card .hi-visual::before,
+.pv-home.pv-site .lt-ai-video::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(145deg,#2247834a,#2461b527 55%,#0d37624a);
+  mix-blend-mode:color;
+  z-index:1;
+}
+.pv-home.pv-site .lt-ai-video { isolation:isolate }
+.pv-home .lt-mockup-visual img.lt-mockup-photo { filter:saturate(.75) }
+.pv-home.hi-refined .hi-card-2 .hi-capture-source { display:flex;align-items:center;gap:7px }
+.hi-card-2 .hi-capture-source b { font-size:11px;font-weight:600 }
+.hi-card-2 .hi-capture-source i {
+  display:grid;place-items:center;flex:none;width:24px;height:24px;
+  background:#e8efff;color:#163b9f;border-radius:50%;font-size:10px;font-weight:600;font-style:normal;
+}
+.pv-home #outils-en-preparation {
+  display:grid;
+  grid-template-columns:1fr 1.05fr;
+  gap:clamp(32px,5vw,88px);
+  align-items:center;
+  max-width:1280px;
+  margin:clamp(56px,8vw,116px) auto;
+  padding:0 24px;
+  color:#24272c;
+}
+#outils-en-preparation .tc-copy {max-width:530px}
+.tc-copy>span {color:#1640c8;font-size:12px;letter-spacing:.085em;text-transform:uppercase;font-weight:650}
+#outils-en-preparation .tc-copy h2 {
+  margin:14px 0 20px;
+  font-size:clamp(32px,3.55vw,52px);
+  font-weight:500;
+  letter-spacing:-.05em;
+  line-height:1.07;
+}
+#outils-en-preparation .tc-copy p {font-size:clamp(17px,1.45vw,21px);line-height:1.48;color:#303945;margin:0 0 20px}
+#outils-en-preparation .tc-copy p+p {font-size:14px;line-height:1.58;color:#515e70}
+.tc-copy a {display:inline-flex;align-items:center;gap:8px;font-size:15px;color:#073ed9;font-weight:550}
+.tc-copy a::after {content:"→";transition:transform .2s}
+.tc-copy a:hover::after {transform:translateX(4px)}
+.tc-links {
+  isolation:isolate;
+  position:relative;
+  border-radius:16px;
+  overflow:hidden;
+  color:white;
+  container-type:inline-size;
+  background:radial-gradient(ellipse at 50% 57%,#1863ea 0,#163bbb 50%,#122891 100%);
+}
+.tc-links::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(#d0ebff4a .8px,transparent 1px) center / 15px 15px;
+  mask-image:linear-gradient(transparent,#000 46%,transparent 86%);
+}
+.tc-map {position:relative;aspect-ratio:600/260;margin:6cqw 4cqw 0}
+.tc-map svg {position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#aaccff70;stroke-width:1.6}
+.tc-map path.selected {stroke:#fff;stroke-width:3;stroke-linecap:round}
+.tc-sources {position:absolute;top:0;width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
+.tc-sources button {
+  justify-self:center;
+  display:flex;
+  align-items:center;justify-content:center;flex-direction:column;
+  gap:1.2cqw;
+  width:90%;height:14cqw;min-height:44px;
+  font-size:clamp(10px,2.4cqw,15px);
+  letter-spacing:-.02em;
+  font-weight:540;border:1px solid #ffffff50;border-radius:10px;
+  background:#1743b3;color:white;cursor:pointer;padding:0;
+  transition:background .18s, transform .18s, color .18s;
+}
+.tc-sources button img {width:6cqw;height:6cqw;padding:.7cqw;background:white;border-radius:1.2cqw;object-fit:contain}
+.tc-sources button[aria-pressed=true] {color:#122652;background:white;box-shadow:0 5px 16px #071d8552}
+.tc-sources button:focus-visible {outline:2px solid white;outline-offset:3px}
+.tc-core {
+  position:absolute;left:50%;top:77%;transform:translate(-50%,-50%);display:grid;place-items:center;
+  width:14%;aspect-ratio:1;border-radius:25%;background:white;
+  box-shadow:0 8px 26px #00268666,0 0 0 1.5cqw #ffffff18,0 0 0 3cqw #ffffff0f;
+}
+.tc-core img {width:60%;height:60%}
+#outils-en-preparation #tc-example {
+  text-align:center;
+  font-size:clamp(14px,3.1cqw,19px);
+  font-weight:500;line-height:1.4;letter-spacing:-.02em;
+  margin:3cqw auto 4cqw;
+  min-height:2.8em;
+  width:88%;
+  text-wrap:balance;color:white;
+}
+@media (max-width:860px) {
+  .pv-home #outils-en-preparation {grid-template-columns:minmax(0,1fr);max-width:650px;padding-inline:16px;width:100%}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .tc-sources button:hover { transform:translateY(-3px) }
+  .tc-map path.selected {animation:tc-route .55s ease-out}
+  @keyframes tc-route {from{stroke-dasharray:0 420}to{stroke-dasharray:420 420}}
+}
+@media (prefers-reduced-motion:reduce) {
+  .tc-copy a:hover::after { transform:none }
+  .tc-sources button {transition:none}
+}
