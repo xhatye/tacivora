@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import patch from './patch.mjs';
+import {join,resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const [original,base,target]=process.argv.slice(2);
+const read=f=>fs.readFileSync(join(base,f),'utf8').replace(/\r\n/g,'\n');
+const code=fs.readFileSync(original,'utf8');
+const sha=x=>createHash('sha256').update(x).digest('hex');
+if(sha(code)!=='8e82b6611469899bfc59e1236c30ebf81146c7014cdbbdc55985883b4f712a69')throw Error('Expected the exact v90 release');
+const method=read('server/generated/handover-service.mjs').match(/    async syncInterview\(before, after\) \{[\s\S]*?(?=    async importVatPortfolio\()/)[0];
+const {publicCapabilities:c}=await import(pathToFileURL(resolve(base,'shared/public-capabilities.mjs')));
+const guided=read('server/public-capabilities.mjs').match(/function guidedVatDemo[\s\S]*?\n\}/)[0];
+const result=patch(code,method,{pricing:c.pricing,tools:c.tools,connectors:c.connectors},guided);
+if(sha(result)!=='842d9be085ccc29f92f5ca361c9d7f317aeecc51059d9b9b9707d97dc12c507e')throw Error('Output differs from v91');
+fs.writeFileSync(target,result);
+console.log(createHash('sha256').update(result).digest('hex'));
